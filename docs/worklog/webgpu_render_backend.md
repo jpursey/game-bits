@@ -1148,7 +1148,7 @@ Depends on: nothing.
   are byte for byte as before this CL. Windows: `build-render-check-windows`
   in a `workflow_dispatch` run.
 
-### CL8b [~] examples: render-check in the browser
+### CL8b [x] examples: render-check in the browser
 
 Depends on: CL2, CL6, CL7, CL8a, *Programs in the browser* CL5.
 
@@ -1161,7 +1161,8 @@ Depends on: CL2, CL6, CL7, CL8a, *Programs in the browser* CL5.
 **Verify**
 - Standard checks.
 - Web: render-check builds in Release, and each of its seven scripts passes
-  with `tools/run-program.sh`, within the default timeout. Every saved frame
+  with `tools/run-program.sh`, with `--timeout-secs 300` (SwiftShader takes
+  about 0.3 s a frame, so `mesh_pools.txt` takes about 90 s). Every saved frame
   is compared with the Linux frame of the same name: the same things in the
   same places and colors, differing only in multisampled edges, the
   multi-draw line, and the memory figures. The verification comment lists any

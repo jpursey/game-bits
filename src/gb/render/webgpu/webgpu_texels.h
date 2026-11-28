@@ -75,12 +75,12 @@ class WebGpuTexels final : public WebGpuPendingWrite {
   const wgpu::TextureView& GetView() const { return view_; }
   const wgpu::Sampler& GetSampler() const { return sampler_; }
 
-  // Sets every texel in a region to the texel. Fails, having logged why, for
+  // Sets every texel in a region to the texel. Fails, without logging, for
   // part of a layer of a kStaticWrite texture with mipmaps.
   bool Clear(const Region& region, const void* texel);
 
   // Writes a region from texels, whose rows are `stride` texels apart, and
-  // whose slices are `slice_height` rows apart. Fails, having logged why, for
+  // whose slices are `slice_height` rows apart. Fails, without logging, for
   // part of a layer of a kStaticWrite texture with mipmaps.
   bool Set(const Region& region, const void* texels, int stride,
            int slice_height);

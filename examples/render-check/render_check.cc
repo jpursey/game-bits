@@ -1394,7 +1394,9 @@ void RenderCheck::DrawFrameGui() {
   }
   if (ImGui::Button("Reset peaks")) {
     peak_gpu_bytes_ = gpu_bytes_;
-    peak_process_bytes_ = process_bytes_.value_or(0);
+    if (process_bytes_.has_value()) {
+      peak_process_bytes_ = *process_bytes_;
+    }
   }
 }
 
