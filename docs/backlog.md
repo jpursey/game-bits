@@ -49,27 +49,21 @@ The raw form is used to lend a context for the length of a call:
 This breaks the public API for any project that makes a contract from a
 `Context*`.
 
-## clang-cl build
+## SDL release with clang's _m_prefetch
 
-- **Layers:** job
+- **Layers:** build
 - **Size:** small
 - **Feature workflow:** no
 - **Depends on:** nothing
-- **Background:** [Code audit](worklog/code_audit.md),
-  [Linux and Clang](worklog/linux_clang.md)
+- **Background:** the SDL section of the root `CMakeLists.txt`; SDL's `SDL2`
+  branch, whose `SDL_endian.h` checks `_SDL_HAS_BUILTIN(_m_prefetch)`
 
-Game Bits is meant to build with clang-cl as well as MSVC (CMakeSettings.json
-has `x64-Clang-Debug` and `x64-Clang-Release`). Linux and Clang's CL1 fixed what
-clang rejects in portable code, as clang 18 on Linux found it, but clang-cl
-also builds the Windows-only files and with more warnings:
-- `fiber_job_system_test.cc` has an unused lambda capture, an error with
-  warnings as errors.
-
-This was found by clang-tidy, which parses with clang; there may be more in the
-`win_` files once clang-cl builds them. Building needs Visual Studio's "C++
-Clang tools for Windows" component, as the MSVC standard library rejects older
-clang versions. Fix them, build and test both clang configurations, and
-consider building one in CI so it stays working.
+With clang-cl, SDL 2.32.10's `SDL_endian.h` defines `_m_prefetch` itself, which
+C++ rejects where clang has it as a builtin (clang 23 does). The root
+`CMakeLists.txt` defines the include guard SDL defines it behind
+(`__PRFCHWINTRIN_H`) for everything that uses SDL, so it is skipped. SDL's
+`SDL2` branch fixes this, but no release has the fix yet. Once one does, update
+the submodule to it and remove the workaround. *SDL3* would remove it too.
 
 ## ImGui update
 

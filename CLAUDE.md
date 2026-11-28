@@ -2,7 +2,7 @@
 
 This is a shared C++ library defining common functionality used for desktop or command line applications. It is designed as a cross-platform library, with platform-specific details separated from public interfaces and headers.
 
-This library is almost entirely self contained with all dependencies being brought in via submodules, with the exception being a dependency on the Vulkan SDK for graphics which must be installed on the machine. It is developed on Windows, built with Visual Studio 2022 Community and CMake, and also builds on Linux with clang (see Linux below).
+This library is almost entirely self contained with all dependencies being brought in via submodules, with the exception being a dependency on the Vulkan SDK for graphics which must be installed on the machine. It is developed on Windows with VS Code, built with CMake and LLVM's clang-cl (using MSVC's libraries from the Build Tools for Visual Studio 2026), and also builds on Linux with clang (see Linux below).
 
 It is used by other projects via direct inclusion based on the "GB_DIR" environment variable being set to this directory, and Game Bits specific CMake commands (see CMake/GameBitsTargetCommands.cmake for details)
 
@@ -39,35 +39,35 @@ This is a CMake project, starting at the root. The directory structure is as fol
 
 ## Commands
 
-Everything is driven directly by CMake using the Ninja generator, which is exactly what Visual Studio's "open a local folder" CMake integration does (see CMakeSettings.json). Command line builds, IDE builds, and CI all use the same build.
+Everything is driven directly by CMake using the Ninja generator, with the configurations in `CMakePresets.json`, which VS Code's CMake Tools uses too. Command line builds, IDE builds, and CI all use the same build. README.md ("Windows tools") lists what a Windows machine needs installed.
 
 ### Developer environment (once per shell)
 
-CMake and Ninja need an x64 MSVC developer environment; nothing below works without it.
+On Windows, CMake and Ninja need the Build Tools' x64 developer environment, for MSVC's libraries and the Windows SDK; nothing below works without it. Entering it prints that `vswhere.exe` is not recognized, which is harmless.
 
 ```
 # PowerShell
-Import-Module "C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
-Enter-VsDevShell -VsInstallPath "C:\Program Files\Microsoft Visual Studio\2022\Community" -DevCmdArguments "-arch=x64 -host_arch=x64" -SkipAutomaticLocation
+Import-Module "C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+Enter-VsDevShell -VsInstallPath "C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools" -DevCmdArguments "-arch=x64 -host_arch=x64" -SkipAutomaticLocation
 
 # cmd
-call "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat"
+call "C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Auxiliary\Build\vcvars64.bat"
 ```
 
 To also run Debug test binaries, add the debug CRT to PATH in the same shell (see Test below).
 
 ### Configure
 
-These match the `x64-Debug` and `x64-Release` configurations in CMakeSettings.json, so the IDE picks up whatever the command line configures and vice versa. Note that Visual Studio's "x64-Release" is `RelWithDebInfo`, not `Release`. Game Bits builds `RelWithDebInfo` with Release's inlining (`/Ob2` rather than CMake's `/Ob1`), for the whole build including the project using it (see the root `CMakeLists.txt`), so it runs as fast as Release.
+Each preset builds in `out/build/<preset>`. `x64-Debug` and `x64-Release` build with clang-cl, from LLVM on the PATH; `msvc-Debug` and `msvc-Release` build with MSVC's own compiler (cl.exe), as most of CI's Windows jobs do. The release presets are `RelWithDebInfo`, not `Release`. Game Bits builds `RelWithDebInfo` with Release's inlining (`/Ob2` rather than CMake's `/Ob1`), for the whole build including the project using it (see the root `CMakeLists.txt`), so it runs as fast as Release.
 
 ```
-cmake -G Ninja -DCMAKE_BUILD_TYPE=Debug -S . -B out/build/x64-Debug
-cmake -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -S . -B out/build/x64-Release
+cmake --preset x64-Debug
+cmake --preset x64-Release
 ```
 
-Configuring takes about 5 seconds. CMake re-runs it automatically when a `CMakeLists.txt` changes.
+Configuring a new tree takes about 45 seconds. CMake re-runs it automatically when a `CMakeLists.txt` changes.
 
-If configure or build fails with a missing `cl.exe`, `rc.exe`, or Windows SDK path, the tree's cache is left over from an older Visual Studio or Windows SDK version. Delete the build tree and configure again (in the IDE this is "Delete Cache and Reconfigure").
+If configure or build fails with a missing compiler, `rc.exe`, or Windows SDK path, the tree's cache is left over from an older toolset, or from another compiler (`x64-Debug` and `x64-Release` built with MSVC's compiler before they moved to clang-cl). Delete the build tree and configure again (in VS Code this is "CMake: Delete Cache and Reconfigure").
 
 ### Build
 
@@ -76,7 +76,7 @@ cmake --build out/build/x64-Debug
 cmake --build out/build/x64-Debug --target gb_base_test
 ```
 
-A full build is 530 steps and takes about 35 seconds on a 32 core machine; incremental builds take a few seconds.
+A full build is about 940 steps; incremental builds take a few seconds.
 
 Game Bits code (everything under `src/gb`) compiles with warnings as errors (`/WX` on MSVC, `-Werror` on Clang). Third-party code does not.
 
@@ -101,31 +101,31 @@ Debug binaries link the non-redistributable debug CRT, which is not on PATH even
 
 ```
 # PowerShell
-$env:PATH = "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Redist\MSVC\14.44.35112\debug_nonredist\x64\Microsoft.VC143.DebugCRT;" + $env:PATH
+$env:PATH = "C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Redist\MSVC\14.52.37025\debug_nonredist\x64\Microsoft.VC145.DebugCRT;" + $env:PATH
 
 # bash
-export PATH="/c/Program Files/Microsoft Visual Studio/2022/Community/VC/Redist/MSVC/14.44.35112/debug_nonredist/x64/Microsoft.VC143.DebugCRT:$PATH"
+export PATH="/c/Program Files (x86)/Microsoft Visual Studio/18/BuildTools/VC/Redist/MSVC/14.52.37025/debug_nonredist/x64/Microsoft.VC145.DebugCRT:$PATH"
 ```
 
-The `14.44.35112` version directory changes with Visual Studio updates. Only Debug needs this; the release CRT is already in System32.
+The `14.52.37025` version directory changes with Build Tools updates, and `VC145` with the toolset. Only Debug needs this; the release CRT is already in System32.
 
 ### Format
 
-The reference clang-format is the one that ships with Visual Studio (currently 19.1.5), which is also what Visual Studio's Format Document uses:
+The reference clang-format is 19.1.5, installed from PyPI (`python -m pip install --user clang-format==19.1.5`), as cloud sessions also do:
 
 ```
 # PowerShell
-$clangFormat = "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\Llvm\x64\bin\clang-format.exe"
+$clangFormat = "$env:APPDATA\Python\Python314\Scripts\clang-format.exe"
 & $clangFormat -i <files>                  # format in place
 & $clangFormat --dry-run -Werror <files>   # check only
 
 # bash
-CLANG_FORMAT="/c/Program Files/Microsoft Visual Studio/2022/Community/VC/Tools/Llvm/x64/bin/clang-format.exe"
+CLANG_FORMAT="$APPDATA/Python/Python314/Scripts/clang-format.exe"
 "$CLANG_FORMAT" -i <files>
 "$CLANG_FORMAT" --dry-run -Werror <files>
 ```
 
-A `clang-format` on PATH may be a different version, and versions disagree on a few constructs (18 and 19 differ on bare `{ ... }` scope blocks), so use this one. Style comes from `src/.clang-format` (Google style); clang-format finds it automatically for any file under `src/`. Every file under `src/` passes the check, so formatting a touched file only changes the lines you edited.
+`Python314` changes with the Python version. The `clang-format` on PATH is LLVM's, a different version, and versions disagree on a few constructs (18 and 19 differ on bare `{ ... }` scope blocks), so use this one. Style comes from `src/.clang-format` (Google style); clang-format finds it automatically for any file under `src/`. Every file under `src/` passes the check, so formatting a touched file only changes the lines you edited.
 
 ### Run an example
 
@@ -219,7 +219,7 @@ SwiftShader takes about 0.3 s a frame, so a script needs a longer `--timeout-sec
 ### Checks
 
 Every change is checked as follows:
-- It builds cleanly (warnings are errors) in both Debug and Release.
+- It builds cleanly (warnings are errors) in both Debug and Release, with clang-cl on Windows (`x64-Debug` and `x64-Release`). CI also builds with MSVC's compiler.
 - `ctest` passes in Debug.
 - Touched files pass the clang-format check (see Format above).
 - A change to anything a web build compiles (Game Bits' code, its third-party code, or the CMake files) is also checked in both web builds. A session on Linux (a cloud session, or the devcontainer) builds it without threads and with them, and `ctest` passes in each (see Web above). A session on Windows leaves them to CI, which checks both web builds on every run either way.
@@ -232,7 +232,7 @@ A cloud session (see Cloud sessions in the workflow) runs on Linux, where it bui
 - Its environment (`game-bits`) installs the packages, the Vulkan SDK, and the Emscripten SDK above when it starts, with the Vulkan SDK in `/opt/vulkan-sdk` and the Emscripten SDK in `/opt/emsdk`. Each shell command is a new shell, so every command that configures, builds, or runs starts with `source /opt/vulkan-sdk/1.4.363.1/setup-env.sh &&`. Where they are missing (such as in another environment), it installs them as above.
 - It runs as root, so it runs the tests as an ordinary user it adds (see Linux above), who owns the build tree: `useradd -m gbtest` once, then `chown -R gbtest out/build/linux-clang-Debug` and `su gbtest -c "xvfb-run -a ctest --test-dir out/build/linux-clang-Debug --output-on-failure"` from the clone. A web build is the same: it configures and builds as root, after `source /opt/emsdk/emsdk_env.sh &&`, since Emscripten keeps the libraries it compiles in its own cache in `/opt/emsdk`, which is root's, so linking as another user fails. Then `gbtest` owns the tree and runs its tests (`chown -R gbtest out/build/web-Debug`, then `su gbtest -c "ctest --test-dir out/build/web-Debug --output-on-failure"`), which needs nothing from the SDK on its PATH.
 - It formats with the same clang-format version from PyPI, installed in a virtual environment in the session's scratchpad: `python3 -m venv <dir>`, then `<dir>/bin/pip install clang-format==19.1.5`, then `<dir>/bin/clang-format` as above.
-- CI (`.github/workflows/cmake.yml`) runs fourteen jobs at once, in about 20 minutes (the Windows builds and tests): `build-windows-release` and `build-windows-debug` build and test on Windows, `build-block-world` builds block-world on Windows in Release, `build-block-world-linux` builds it on Linux in Release (and runs its `walk.txt` script, and uploads the frames it saves as the run's `block-world-frames` artifact; its `chunk_pool.txt` takes a runner over 15 minutes, so a session that changes what it covers runs it by hand), `build-render-check-windows` and `build-render-check-linux` build render-check in Release (on Linux, it also runs each of its scripts, and uploads the frames they save as the run's `render-check-frames` artifact), `build-render-check-web` builds render-check for the web in Release and runs each of its scripts as a page in headless Chromium, uploading the frames they save as the `render-check-web-frames` artifact, `build-templates-windows` and `build-templates-linux` build `templates/cli` and `templates/sdl` in Release, each as its own project with `GB_DIR` set to the checkout (on Linux, it also runs the sdl template with a pilot script), `build-web-template` builds the sdl template for the web in Debug and runs the page in headless Chromium (a script that passes, one that must fail, and real key presses), then builds it in Release, packages it with `tools/package-artifact.sh`, and runs the packaged page with real key presses, uploading its logs as the `sdl-template-web` artifact, `build-linux-debug` and `build-linux-release` build and test with clang, as an ordinary user, and `build-web` and `build-web-threads` build with Emscripten in Debug, without threads and with them, and run the tests under Node. Every job but the web ones installs the Vulkan SDK with `.github/actions/vulkan-sdk`, at the workflow's `VULKAN_SDK_VERSION`, and the other Linux jobs, and `build-web-template` and `build-render-check-web` (for `xvfb-run`), install the packages above with `tools/install-linux-packages.sh`. The web jobs install the Emscripten SDK with `.github/actions/emsdk`, at the workflow's `EMSDK_VERSION`, and a job that runs a page installs Playwright with `.github/actions/playwright`, at the workflow's `PLAYWRIGHT_VERSION`. `build-render-check-web` also installs the Vulkan SDK, for `glslc` and `spirv-opt`, and `naga` with `.github/actions/naga`, at the workflow's `NAGA_VERSION`. It runs by itself for pushes to `main` that change more than docs. On a PR's branch it runs only when started by hand (a `workflow_dispatch` run of the CMake workflow on that branch), which the session does as the workflow's Cloud sessions describes. The PR's verification comment says that anything only an example run on Windows can check, such as block-world drawing there, is left for the user. The Pages workflow (`.github/workflows/pages.yml`) builds Game Bits' web site, `examples/web-demos/index.html` and the sdl template's page (for the web in Release, without threads) in `sdl-template/`, and publishes it with GitHub Pages at https://jpursey.github.io/game-bits/ on each push to `main` that changes more than docs. On a PR's branch, a `workflow_dispatch` run of it builds the site and uploads it as the run's `github-pages` artifact, but doesn't publish it: its `deploy` job runs only on `main`.
+- CI (`.github/workflows/cmake.yml`) runs fifteen jobs at once, in about 20 minutes (the Windows builds and tests): `build-windows-release` and `build-windows-debug` build and test on Windows with MSVC's compiler, `build-windows-clang-debug` with clang-cl, `build-block-world` builds block-world on Windows in Release, `build-block-world-linux` builds it on Linux in Release (and runs its `walk.txt` script, and uploads the frames it saves as the run's `block-world-frames` artifact; its `chunk_pool.txt` takes a runner over 15 minutes, so a session that changes what it covers runs it by hand), `build-render-check-windows` and `build-render-check-linux` build render-check in Release (on Linux, it also runs each of its scripts, and uploads the frames they save as the run's `render-check-frames` artifact), `build-render-check-web` builds render-check for the web in Release and runs each of its scripts as a page in headless Chromium, uploading the frames they save as the `render-check-web-frames` artifact, `build-templates-windows` and `build-templates-linux` build `templates/cli` and `templates/sdl` in Release, each as its own project with `GB_DIR` set to the checkout (on Linux, it also runs the sdl template with a pilot script), `build-web-template` builds the sdl template for the web in Debug and runs the page in headless Chromium (a script that passes, one that must fail, and real key presses), then builds it in Release, packages it with `tools/package-artifact.sh`, and runs the packaged page with real key presses, uploading its logs as the `sdl-template-web` artifact, `build-linux-debug` and `build-linux-release` build and test with clang, as an ordinary user, and `build-web` and `build-web-threads` build with Emscripten in Debug, without threads and with them, and run the tests under Node. Every job but the web ones installs the Vulkan SDK with `.github/actions/vulkan-sdk`, at the workflow's `VULKAN_SDK_VERSION`, and the other Linux jobs, and `build-web-template` and `build-render-check-web` (for `xvfb-run`), install the packages above with `tools/install-linux-packages.sh`. The web jobs install the Emscripten SDK with `.github/actions/emsdk`, at the workflow's `EMSDK_VERSION`, and a job that runs a page installs Playwright with `.github/actions/playwright`, at the workflow's `PLAYWRIGHT_VERSION`. `build-render-check-web` also installs the Vulkan SDK, for `glslc` and `spirv-opt`, and `naga` with `.github/actions/naga`, at the workflow's `NAGA_VERSION`. It runs by itself for pushes to `main` that change more than docs. On a PR's branch it runs only when started by hand (a `workflow_dispatch` run of the CMake workflow on that branch), which the session does as the workflow's Cloud sessions describes. The PR's verification comment says that anything only an example run on Windows can check, such as block-world drawing there, is left for the user. The Pages workflow (`.github/workflows/pages.yml`) builds Game Bits' web site, `examples/web-demos/index.html` and the sdl template's page (for the web in Release, without threads) in `sdl-template/`, and publishes it with GitHub Pages at https://jpursey.github.io/game-bits/ on each push to `main` that changes more than docs. On a PR's branch, a `workflow_dispatch` run of it builds the site and uploads it as the run's `github-pages` artifact, but doesn't publish it: its `deploy` job runs only on `main`.
 
 ## Local sessions
 

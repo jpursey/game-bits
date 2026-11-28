@@ -22,7 +22,8 @@
     // desktop-lite's default of 16, as Mesa's Vulkan drivers can't present to
     // a 16-bit window. 1920x1080 fits render-check's 1280x800 window.
     "VNC_RESOLUTION": "1920x1080x24",
-    // Builds use clang, as on CI, including CMake Tools' [Unspecified] kit.
+    // Builds use clang, as on CI. CMake Tools uses CMakePresets.json's
+    // linux-clang presets.
     "CC": "clang",
     "CXX": "clang++",
     // For the templates, and projects made from them, which find Game Bits
@@ -61,10 +62,6 @@
           "${workspaceFolder}",
           "${workspaceFolder}/examples/render-check"
         ],
-        // The build directories CLAUDE.md and README.md use on Linux.
-        "cmake.buildDirectory": "${sourceDirectory}/out/build/linux-clang-${buildType}",
-        "cmake.generator": "Ninja",
-
         // Source Control shows only Game Bits' own changes, not the
         // submodules', and doesn't warn that there are too many to open.
         "git.detectSubmodules": false

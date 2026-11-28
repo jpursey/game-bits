@@ -81,18 +81,30 @@ gb_external_libraries()
 # Third party source
 ###############################################################################
 
-# The following is necessary to prevent warnings that result in errors.
-set(GB_3P_MSVC_COMPILE_OPTIONS 
-  /wd4005  # L1: Macro redefinition
-  /wd4068  # L1: Unknown pragma
-  /wd4189  # L3: Local variable is initialized but not referenced
-  /wd4244  # L3: Conversion from 'type1' to 'type2', possible loss of data
-  /wd4267  # L3: Conversion from 'size_t' to 'type', possible loss of data
-  /wd4800  # L3: Implicit conversion from 'type' to bool, possible loss of data
-  /wd4100  # L4: Unreferenced formal parameter
-  /wd4127  # L4: Consider using 'if constexpr' statement instead
-  /wd4324  # L4: Structure was padded due to alignment specifier
-)
+# The following is necessary to prevent warnings that result in errors. Some
+# third-party projects build themselves with warnings as errors where MSVC is
+# set (-WX), which clang-cl gets too, and each new clang adds warnings.
+if (CMAKE_CXX_COMPILER_ID MATCHES "MSVC")
+  set(GB_3P_COMPILE_OPTIONS
+    /wd4005  # L1: Macro redefinition
+    /wd4068  # L1: Unknown pragma
+    /wd4189  # L3: Local variable is initialized but not referenced
+    /wd4244  # L3: Conversion from 'type1' to 'type2', possible loss of data
+    /wd4267  # L3: Conversion from 'size_t' to 'type', possible loss of data
+    /wd4800  # L3: Implicit conversion from 'type' to bool, possible loss of data
+    /wd4100  # L4: Unreferenced formal parameter
+    /wd4127  # L4: Consider using 'if constexpr' statement instead
+    /wd4324  # L4: Structure was padded due to alignment specifier
+  )
+elseif (MSVC)
+  set(GB_3P_COMPILE_OPTIONS
+    -Wno-error
+    -Wno-macro-redefined
+  )
+  if (GB_HAS_CHARACTER_CONVERSION)
+    list(APPEND GB_3P_COMPILE_OPTIONS -Wno-character-conversion)
+  endif()
+endif()
 
 # Turn CMake global variables BUILD_TESTING and BUILD_SHARED_LIBS explicitly off
 # while building dependencies.
@@ -132,9 +144,7 @@ endif()
 ####### re2
 
 add_subdirectory("${GB_THIRD_PARTY_DIR}/re2")
-if (CMAKE_CXX_COMPILER_ID MATCHES "MSVC")
-  target_compile_options(re2 PRIVATE ${GB_3P_MSVC_COMPILE_OPTIONS})
-endif()
+target_compile_options(re2 PRIVATE ${GB_3P_COMPILE_OPTIONS})
 
 ####### glm
 
@@ -154,12 +164,9 @@ add_subdirectory("${GB_THIRD_PARTY_DIR}/googletest")
 set_target_properties(gmock gmock_main gtest gtest_main PROPERTIES FOLDER External/googletest)
 unset(INSTALL_GTEST)
 unset(gtest_force_shared_crt)
-if (CMAKE_CXX_COMPILER_ID MATCHES "MSVC")
-  target_compile_options(gtest PRIVATE ${GB_3P_MSVC_COMPILE_OPTIONS})
-endif()
-if (CMAKE_CXX_COMPILER_ID MATCHES "MSVC")
-  target_compile_options(gmock PRIVATE ${GB_3P_MSVC_COMPILE_OPTIONS})
-endif()
+foreach(_target gmock gmock_main gtest gtest_main)
+  target_compile_options(${_target} PRIVATE ${GB_3P_COMPILE_OPTIONS})
+endforeach()
 
 ####### flatbuffers
 
@@ -232,9 +239,7 @@ target_include_directories(ccd PUBLIC
 )
 set_target_properties(ccd PROPERTIES FOLDER External/ccd)
 target_compile_definitions(ccd PUBLIC CCD_STATIC_DEFINE)
-if (CMAKE_CXX_COMPILER_ID MATCHES "MSVC")
-  target_compile_options(ccd PRIVATE ${GB_3P_MSVC_COMPILE_OPTIONS})
-endif()
+target_compile_options(ccd PRIVATE ${GB_3P_COMPILE_OPTIONS})
 
 ####### SDL
 # A static library, for windowing and input, so its audio and its own renderer
@@ -250,6 +255,23 @@ add_subdirectory("${GB_THIRD_PARTY_DIR}/SDL")
 set_target_properties(SDL2-static SDL2main PROPERTIES FOLDER External/SDL)
 add_library(sdl2 ALIAS SDL2-static)
 add_library(sdl2_main ALIAS SDL2main)
+
+# With clang-cl, SDL_endian.h defines _m_prefetch itself, behind the include
+# guard of clang's own header for it, which C++ rejects where clang has it as a
+# builtin. Defining that guard skips SDL's definition, as the builtin needs none.
+# It skips clang's header too, so _m_prefetchw isn't declared for SDL's users.
+if (MSVC AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  include(CheckCXXSourceCompiles)
+  check_cxx_source_compiles("
+    #if !__has_builtin(_m_prefetch)
+    #error
+    #endif
+    int main() { return 0; }"
+    GB_HAS_BUILTIN_M_PREFETCH)
+  if (GB_HAS_BUILTIN_M_PREFETCH)
+    target_compile_definitions(SDL2-static INTERFACE __PRFCHWINTRIN_H)
+  endif()
+endif()
 unset(SDL_TEST)
 unset(SDL_AUDIO)
 unset(SDL_RENDER)
