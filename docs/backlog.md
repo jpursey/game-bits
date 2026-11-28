@@ -264,6 +264,43 @@ threaded program work there.
   thread need their WebGPU objects made on the main thread, such as at the
   next `EndFrame()`.
 
+## render-check checks face culling
+
+- **Layers:** examples (render-check)
+- **Size:** small
+- **Feature workflow:** no
+- **Depends on:** nothing
+- **Background:** `examples/render-check/render_check.cc`,
+  `src/gb/render/material_config.h` (`CullMode`)
+
+Every material render-check draws with sets `CullMode::kNone`, as gb_imgui's
+does, so nothing it draws shows whether a backend culls the right faces. The
+WebGPU backend culled front faces instead of back ones until block-world, the
+first thing drawn with the default `kBack`, showed it. Add a check to
+render-check: the same quad wound both ways, drawn with `kBack`, `kFront`,
+and `kNone`, in a frame a script saves, so each backend's frames show which
+faces it keeps.
+
+## A render backend for an SDL window
+
+- **Layers:** render (a new library beside `gb_render_vulkan_sdl`)
+- **Size:** small
+- **Feature workflow:** no
+- **Depends on:** *WebGPU render backend*
+- **Background:** `examples/render-check/render_check_backend.h`,
+  `examples/block-world/block_world_backend.h`
+
+render-check and block-world each have an interface of their own that picks
+the platform's render backend (`RenderCheckBackend`, `BlockWorldBackend`),
+with a `vulkan_` and a `webgpu_` file. Both hold the same three things: the
+flags `SDL_CreateWindow()` needs, creating the `RenderBackend` for an SDL
+window (Vulkan's with its `SdlVulkanWindow`, WebGPU's for the page's canvas),
+and initializing ImGui's SDL support for it. Every project that runs on both
+will write them again. A small library could give them once, picked by the
+build as platform files are, leaving each program only what is its own (as
+render-check's GPU memory count and multi-draw switch are). It adds a public
+API, so its shape is agreed before it is built.
+
 ## Clamp to border on the web
 
 - **Layers:** build, render
