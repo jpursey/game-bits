@@ -195,8 +195,8 @@ sub-libraries (organized as subdirectories).
 While Game Bits code is designed to be cross platform, it is mainly developed
 and maintained on Windows with Visual Studio 2022, building with CMake and the
 Ninja generator. It also builds and passes its tests on Linux with clang, and
-the RenderCheck example and the templates build there too, though BlockWorld
-doesn't yet. On Linux, it also builds for the web with Emscripten, where its
+the RenderCheck and BlockWorld examples and the templates build and run there
+too. On Linux, it also builds for the web with Emscripten, where its
 tests and command line programs run under Node (see
 [Building for the web](#building-for-the-web)). CMake 3.15 or later is
 required; the copy that ships with Visual Studio is what is normally used. On
@@ -517,6 +517,19 @@ which walks forward and saves frames before and after:
 
 ```
 .\tools\run-program.ps1 -Exe bin\block_world.exe -Script examples\block-world\scripts\walk.txt
+```
+
+On Linux, it builds with clang, in a shell with the Vulkan SDK's environment
+set up (see [CLAUDE.md](CLAUDE.md)), and is written to `bin/block_world`. Its
+scripts run with [tools/run-program.sh](tools/run-program.sh), drawing with
+Mesa's lavapipe driver where there is no GPU. `chunk_pool.txt` draws a large
+world, which takes about 8 minutes on lavapipe, so it needs a longer timeout.
+CI runs only `walk.txt`, as `chunk_pool.txt` takes a CI runner over 15 minutes:
+
+```
+cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -S examples/block-world -B examples/block-world/out/build/linux-clang-Release
+cmake --build examples/block-world/out/build/linux-clang-Release
+tools/run-program.sh --exe bin/block_world --script examples/block-world/scripts/chunk_pool.txt --timeout-secs 900
 ```
 
 ### Running the RenderCheck example

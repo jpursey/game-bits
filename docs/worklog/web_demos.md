@@ -313,13 +313,19 @@ CL3 and *WebGPU render backend*'s CL8 measure them.
 - **CI:** *WebGPU render backend*'s CL9 runs render-check's seven scripts in
   headless Chromium. This feature adds, beside it:
   - `build-block-world-linux`: block-world natively on Ubuntu (Release,
-    clang), its two scripts on lavapipe, its frames uploaded. `chunk_pool.txt`
-    takes about 8 minutes there, so it gets a 15 minute timeout, and the job
-    runs beside the others, within CI's 20 minutes.
+    clang), `walk.txt` on lavapipe with a 4 minute timeout, its frames
+    uploaded. `chunk_pool.txt` isn't run there: a runner draws on lavapipe
+    about half as fast as a cloud session, so it takes over 15 minutes (see
+    [To confirm](#to-confirm)), which would make this the slowest job in CI
+    by far. A session whose change could affect the mesh pool or the view
+    distance runs it by hand, until the backlog's *A lighter chunk pool
+    script* makes it fast enough to come back to CI.
   - `build-block-world-web`: block-world for the web (Release), and `walk.txt`
-    in headless Chromium, its frames uploaded. `chunk_pool.txt` would take far
-    longer on SwiftShader than on lavapipe for no more coverage than the
-    native run gives, so only `walk.txt` runs there.
+    in headless Chromium, its frames uploaded. Only `walk.txt` runs there, as
+    natively: `chunk_pool.txt` would take far longer on SwiftShader than on
+    lavapipe. So CI checks both builds with `walk.txt` alone, and neither
+    draws the mesh pool, which only a session's run of `chunk_pool.txt`
+    checks.
   - The Pages workflow builds both demos on each push to `main`, so one that
     no longer builds for the web is found there too.
 - **Left for the owner, by hand** (sessions and CI have neither a GPU nor
@@ -337,6 +343,11 @@ Checked in this plan's experiments, on Linux in a cloud session:
 - Block-world builds with clang, natively in Release, with no errors or
   warnings, and draws on lavapipe with both scripts passing (times above).
   (CL1, CL2)
+- On a GitHub runner (CL2's first CI run), block-world builds in 8.1 minutes,
+  `walk.txt` passes in 70 s (42 s in a cloud session), and `chunk_pool.txt`
+  is still running at 900 s, with 4 of its 5 frames saved (447 to 465 s in a
+  cloud session). With both scripts, the job took about 25 minutes, against
+  about 15 for the slowest other job (`build-windows-release`). (CL2)
 - Block-world compiles for the web in Release with only its backend swapped,
   and its pilot steps pass in headless Chromium with a non-drawing backend:
   so nothing but the backend and its assets stand in its way. (CL3)
@@ -392,19 +403,21 @@ Depends on: nothing.
 - A `workflow_dispatch` run passes, with `build-block-world` building it on
   Windows.
 
-### CL2 [ ] CI: block-world on Linux
+### CL2 [x] CI: block-world on Linux
 
 Depends on: CL1.
 
-- `cmake.yml`: `build-block-world-linux`, as in [Checks](#checks), uploading
-  `block-world-frames`.
+- `cmake.yml`: `build-block-world-linux`, as in [Checks](#checks), running
+  `walk.txt` only and uploading `block-world-frames`.
 - CLAUDE.md and README.md: block-world builds and runs on Linux, and how; the
-  Cloud sessions job list.
-- `docs/backlog.md`: *Block-world on Linux* comes out (this is it).
+  Cloud sessions job list, and why CI leaves `chunk_pool.txt` out.
+- `docs/backlog.md`: *Block-world on Linux* comes out (this is it), and *A
+  lighter chunk pool script* goes in.
 
 **Verify**
-- A `workflow_dispatch` run passes, with the new job's artifact holding both
-  scripts' frames, which match a cloud session's run of the same scripts.
+- A `workflow_dispatch` run passes, with the new job's artifact holding
+  `walk.txt`'s frames, which match a cloud session's run of it, and the job
+  no slower than the Windows jobs.
 
 ### CL3 [ ] examples: block-world in the browser
 
@@ -482,7 +495,9 @@ Depends on: CL3, CL4, *WebGPU render backend* CL9.
 Depends on: CL3, *WebGPU render backend* CL9.
 
 - `cmake.yml`: `build-block-world-web`, as in [Checks](#checks), uploading
-  `block-world-web-frames`.
+  `block-world-web-frames`. It runs `walk.txt` only, as CL2's native job
+  does; CL2 found `chunk_pool.txt` too slow for a runner even on lavapipe,
+  so it stays out of this job too.
 - CLAUDE.md's Cloud sessions lists the job.
 
 **Verify**

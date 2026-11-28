@@ -161,19 +161,26 @@ SDK with `.github/actions/vulkan-sdk` ([Graphics on
 Linux](worklog/linux_graphics.md)); the web jobs would need it, and `naga`,
 too.
 
-## Block-world on Linux
+## A lighter chunk pool script
 
-- **Layers:** CI, examples
+- **Layers:** examples
 - **Size:** small
 - **Feature workflow:** no
 - **Depends on:** nothing
-- **Background:** [Web demos](worklog/web_demos.md), whose CL1 and CL2 do
-  this
+- **Background:** [Web demos](worklog/web_demos.md)'s Checks and To confirm;
+  `examples/block-world/scripts/chunk_pool.txt`; `Pilot::AddCondition()`
 
-Block-world builds and runs only on Windows today. *Web demos* builds it on
-Linux, where it compiles with clang unchanged and draws on lavapipe once its
-shaders are compiled by the build (its CL1), and adds it to CI there (its
-CL2). This item comes out with that CL2.
+Block-world's `chunk_pool.txt` draws the same view from its mesh pool, then
+each chunk on its own, then from the pool again, near and at the farthest view
+distance. After each switch it waits a fixed 120 frames for the chunks' meshes
+to be rebuilt, which is most of its 650 or so frames. On lavapipe each frame
+takes about 0.7 s in a cloud session and over twice that on a CI runner, so
+the script takes about 8 minutes in a session and over 15 on a runner, and CI
+runs only `walk.txt`. Have block-world add a pilot condition that holds once
+every chunk in view has its mesh (`AddCondition()`), and have the script wait
+for it (`wait for <condition>`) instead of a fixed count, so it saves each
+frame as soon as the view is drawn. Then, if it is fast enough on a runner,
+add it back to `build-block-world-linux`.
 
 ## Devcontainers for projects built on Game Bits
 
