@@ -110,9 +110,8 @@ class WebGpuTexels final : public WebGpuPendingWrite {
     return GetTextureSizeInBytes(format_, width_, height_);
   }
 
-  // Returns true if the region can be written to a kStaticWrite texture. Part
-  // of a layer of a mipmapped one can't be, which Texture documents, so the
-  // failure isn't logged.
+  // Returns whether the region can be written to a kStaticWrite texture: not
+  // part of a layer of a mipmapped one, which Texture documents as failing.
   bool ValidateStaticWrite(const Region& region) const;
 
   // Marks a region of the CPU copy to be written as the next frame ends.

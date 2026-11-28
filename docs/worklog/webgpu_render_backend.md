@@ -924,10 +924,8 @@ pool), multisampling toggled with a pilot command where `passes.txt` clicks:
   (92), `texture_arrays.txt` 31 s (84), and `textures.txt` 32 s (91). That is
   about 0.3 s a frame after about 6 s of starting up. All but
   `mesh_pools.txt` fit `run-program.sh`'s 60 s timeout; it passes with
-  `--timeout-secs 400`. The same scripts take 3 to 10 s each on Linux, on
-  lavapipe. The scripts stay as they are: CL9's job passes `--timeout-secs`
-  to each page run, one generous timeout for all seven, set from how long
-  they take on a CI runner, which may be slower. (CL8b)
+  `--timeout-secs 300`. The same scripts take 3 to 10 s each on Linux, on
+  lavapipe. (CL8b)
 - `instances.txt`'s GPU bytes stay level as it recreates every instance each
   frame (47.75 MB before, during, and after), as Linux's do. (CL8b)
 - `textures.txt` failed on the page at first: the WebGPU backend logged an
@@ -935,19 +933,17 @@ pool), multisampling toggled with a pilot command where `passes.txt` clicks:
   Texture documents as failing and Vulkan refuses without logging. It
   doesn't log now. (CL8b)
 - The page's frames show what Linux's do, differing in: multisampled and
-  filtered edges (a few hundred to two thousand pixels a frame, by more
-  than 24 in a channel); the GPU memory line (the backend's own count, 47.75
-  MB, against VMA's 81 MB); process memory, which reads "not available", as
-  a web build has no measure of it (`GetProcessMemoryBytes()` returns none);
-  the
-  multi-draw line ("a call per range"); and the two drawn-texture checks,
-  which succeed and show the change (a white square in the kStaticWrite
-  texture's corner, and layer 0 of the drawn array white). `gui.txt`'s
-  `after_over_limit` frame also logs 19 errors to Linux's 2, as the GUI's
-  vertex limit error is logged at most once a second of real time, and the
-  page takes about 19 s over the script's 60 frames; the longer log gives
-  the panel a scroll bar, which narrows its text. That is a difference a slow
-  frame makes, left as it is. (CL8b)
+  filtered edges (a few hundred to two thousand pixels a frame, by more than 24
+  in a channel); the GPU memory line (the backend's own count, 47.75 MB, against
+  VMA's 81 MB); process memory, which reads "not available", as a web build has
+  no measure of it (`GetProcessMemoryBytes()` returns none); the multi-draw line
+  ("a call per range"); and the two drawn-texture checks, which succeed and show
+  the change (a white square in the kStaticWrite texture's corner, and layer 0
+  of the drawn array white). `gui.txt`'s `after_over_limit` frame also logs 19
+  errors to Linux's 2, as the GUI's vertex limit error is logged at most once a
+  second of real time, and the page takes about 19 s over the script's 60
+  frames; the longer log gives the panel a scroll bar, which narrows its text.
+  That is a difference a slow frame makes, left as it is. (CL8b)
 
 - The frame is still encoded beside the passes rather than as one of them:
   `DoEndFrame()` sets up its 4-sample color and depth and the resolve as

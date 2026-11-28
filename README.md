@@ -612,9 +612,8 @@ which draws with SwiftShader where there is no GPU:
 tools/run-program.sh --exe bin/render_check.html --script examples/render-check/scripts/textures.txt --timeout-secs 300
 ```
 
-SwiftShader draws each frame in about 0.3 s, so a script takes 30 to 90 s as a
-page, against 3 to 10 s on Linux, and needs a longer timeout than the 60 s
-default (`mesh_pools.txt`, the longest, takes about 90 s).
+SwiftShader is slow (about 0.3 s a frame), so a script needs a longer
+`--timeout-secs` than the 60 s default.
 
 The page draws what the program draws on Windows and Linux, apart from what
 differs between the backends: its GPU memory figure is the backend's own count

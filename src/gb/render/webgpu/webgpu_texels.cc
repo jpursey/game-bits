@@ -108,12 +108,9 @@ WebGpuTexels::~WebGpuTexels() {
 }
 
 bool WebGpuTexels::ValidateStaticWrite(const Region& region) const {
-  if (mip_levels_ == 1 ||
-      (region.x == 0 && region.y == 0 && region.width == width_ &&
-       region.height == height_)) {
-    return true;
-  }
-  return false;
+  return mip_levels_ == 1 ||
+         (region.x == 0 && region.y == 0 && region.width == width_ &&
+          region.height == height_);
 }
 
 bool WebGpuTexels::Clear(const Region& region, const void* texel) {

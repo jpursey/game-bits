@@ -92,6 +92,10 @@ copyable, which newer clang's `-Wnontrivial-memcall` flags in its headers, so
 `gb_imgui` turns that warning off for every target that links it. Remove that
 if the new version no longer needs it.
 
+render-check's `webgpu_render_check_backend.cc` initializes ImGui's SDL support
+with `ImGui_ImplSDL2_InitForOpenGL(window, nullptr)`, as 1.84 has no
+`InitForOther()`. Switch it to `InitForOther()`.
+
 This changes the ImGui API that projects using `gb_imgui` see, so it needs a
 follow-up in each of them.
 

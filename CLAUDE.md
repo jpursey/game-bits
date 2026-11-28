@@ -214,7 +214,7 @@ cmake --build examples/render-check/out/build/web-Release
 tools/run-program.sh --exe bin/render_check.html --script examples/render-check/scripts/textures.txt --timeout-secs 300
 ```
 
-On SwiftShader a frame takes about 0.3 s, so each script takes 30 to 90 s as a page (`mesh_pools.txt` about 90 s), and needs a longer timeout than the 60 s default. Its frames show what the Linux build's do, apart from what differs between the backends: multisampled edges, the GPU memory line (the backend's own count), the multi-draw line (WebGPU has none), process memory ("not available", as a browser has no measure of it), and the "Update part of the drawn texture" and "Set layer 0 of the drawn array" checks, which succeed on WebGPU, as the page expects (`RenderCheckBackend::CanUpdateDrawnStaticTextures()`).
+SwiftShader takes about 0.3 s a frame, so a script needs a longer `--timeout-secs` than the 60 s default (the worklog has each script's time). Its frames show what the Linux build's do, apart from what differs between the backends: multisampled edges, the GPU memory line (the backend's own count), the multi-draw line (WebGPU has none), process memory ("not available", as a browser has no measure of it), and the "Update part of the drawn texture" and "Set layer 0 of the drawn array" checks, which succeed on WebGPU, as the page expects (`RenderCheckBackend::CanUpdateDrawnStaticTextures()`).
 
 ### Checks
 
