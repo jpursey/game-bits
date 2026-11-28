@@ -327,8 +327,9 @@ do it, the first preferred:
   it.
 - Rewrite naga's output in the step that already renumbers its bindings
   (`GameBitsWgslBindings.cmake`), turning each array layer's `i32(x)` into
-  `i32(round(x))` (WGSL's `round` rounds halves to even, as Vulkan does). That depends on the shape of naga's text, and has to tell
-  a layer's `i32()` from any other.
+  `i32(round(x))` (WGSL's `round` rounds halves to even, as Vulkan does).
+  That depends on the shape of naga's text, and has to tell a layer's
+  `i32()` from any other.
 
 ## Clamp to border on the web
 
