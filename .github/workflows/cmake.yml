@@ -266,10 +266,14 @@ jobs:
 
   # The sdl template is built for the web, as a page, and run in headless
   # Chromium: a script that passes (which also checks that the page read its
-  # packed asset), one that is expected to fail, and real key presses. Every
-  # run's log is uploaded, and if one fails, all of them are printed too, as
-  # run-program.sh prints only a log's Abseil errors and the pilot's summary,
-  # not a page's errors or its abort.
+  # packed asset), one that is expected to fail, and real key presses. Then it
+  # is built in Release, packaged for a Claude artifact with
+  # tools/package-artifact.sh (which checks it fits, and publishes nothing),
+  # and the packaged page is run from its own folder with real key presses, so
+  # it holds everything it needs, its .data included. Every run's log is
+  # uploaded, and if one fails, all of them are printed too, as run-program.sh
+  # prints only a log's Abseil errors and the pilot's summary, not a page's
+  # errors or its abort.
   build-web-template:
     name: build-web-template
     runs-on: ubuntu-latest
@@ -315,6 +319,23 @@ jobs:
         tools/run-program.sh --exe templates/sdl/bin/sdl_template.html --press-keys "A Escape" --out-dir out/run/sdl_template/keys
         grep "Key down: A" out/run/sdl_template/keys/stderr.txt
         grep "Key down: Escape" out/run/sdl_template/keys/stderr.txt
+
+    # An artifact takes a .wasm of at most 15 MB, which only a Release build's
+    # fits. It replaces the Debug page in the template's bin/.
+    - name: Build the sdl template for the web in Release
+      working-directory: ${{github.workspace}}
+      run: |
+        emcmake cmake -G Ninja -DCMAKE_BUILD_TYPE=Release "-DGB_DIR=$PWD" -S templates/sdl -B templates/sdl/out/build/web-release
+        cmake --build templates/sdl/out/build/web-release --target sdl_template
+
+    - name: Package the page for an artifact, and run the package
+      working-directory: ${{github.workspace}}
+      run: |
+        tools/package-artifact.sh templates/sdl/bin/sdl_template.html out/artifact/sdl_template
+        tools/run-program.sh --exe out/artifact/sdl_template/sdl_template.html --press-keys "A Escape" --out-dir out/run/sdl_template/artifact
+        grep "Welcome to the SDL template" out/run/sdl_template/artifact/stderr.txt
+        grep "Key down: A" out/run/sdl_template/artifact/stderr.txt
+        grep "Key down: Escape" out/run/sdl_template/artifact/stderr.txt
 
     - name: Show the pages' logs
       if: failure()
