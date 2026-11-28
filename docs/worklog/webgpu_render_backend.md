@@ -878,7 +878,7 @@ Depends on: CL1, CL3.
 - A material with `RasterMode::kLine`, and a shader with an error, each fail
   to create with an error and no uncaptured WebGPU error.
 
-### CL5 [ ] render: textures, samplers, and storage buffers
+### CL5 [~] render: textures, samplers, and storage buffers
 
 Depends on: CL4.
 
