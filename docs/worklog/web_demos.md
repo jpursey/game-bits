@@ -379,6 +379,18 @@ links the same libraries with more of its own code and no assets, so its
 `.wasm` should be 2 to 3 MB. Both are far under an artifact's 15 MB a file;
 CL3b and *WebGPU render backend*'s CL8b measure them.
 
+Block-world with the WebGPU backend (CL3b, Release, Emscripten 7.0.1):
+
+| File | Bytes | Compressed (gzip -9) |
+|---|---|---|
+| `block_world.html` | 3,088 | 1,492 |
+| `block_world.js` | 213,759 | 52,143 |
+| `block_world.wasm` | 2,168,480 | 837,287 |
+| `block_world.data` (fonts and textures) | 2,665,844 | 1,741,566 |
+
+The backend and Dawn's bindings add about 100 KB to the `.wasm`, against the
+test backend.
+
 ### Checks
 
 - **CI:** *WebGPU render backend*'s CL9 runs render-check's seven scripts in
@@ -427,14 +439,19 @@ Checked in this plan's experiments, on Linux in a cloud session:
   viewport (1000x600, 1400x800, 640x480), with no errors; without it, it kept
   the program's 1280x720. (CL4)
 - Game Bits' copy of ImGui has no `ImGui_ImplSDL2_InitForOther()`. (CL3b)
+- Block-world draws with the WebGPU backend in headless Chromium, on
+  SwiftShader. Its frames match lavapipe's in world, textures, camera, and
+  GUI: 12% of the pixels differ by less than 16 of 255 (texture filtering),
+  and a few thousand by more, along the blocks' multisampled edges, the
+  glyphs' edges, and the timing text. `walk.txt` takes 66 to 106 s, and
+  `chunk_pool.txt` 1,492 s (about 25 minutes, three times lavapipe's). With
+  `CullMode::kFront` in place of the default, the two draw the same back
+  faces. (CL3b)
 
 Not checked:
-- Block-world drawing with the WebGPU backend, which isn't finished. (CL3b)
 - GitHub Pages serving the demos. (CL6b)
 - A `resize` step with the canvas sized by CSS (CL4 keeps tools on
   `canvas=fixed`, so none needs it).
-- Block-world's frames on SwiftShader against lavapipe's, and how long
-  `walk.txt` takes there. (CL3b)
 - Mouse look and pointer lock by hand. (The owner)
 
 Found with one private test artifact of `templates/sdl` (Release, without
@@ -589,15 +606,25 @@ Depends on: nothing.
   before, apart from the timing text. Windows: `build-block-world` in a
   `workflow_dispatch` run.
 
-### CL3b [~] examples: block-world in the browser
+### CL3b [x] examples: block-world in the browser
 
-Depends on: CL1, CL3a, *WebGPU render backend* CL8b, *Files on the web* CL1.
+Depends on: CL1, CL3a, *WebGPU render backend* CL7, *Files on the web* CL1.
 
 - `webgpu_block_world_backend.cc`, as in
   [Block-world in a page](#block-world-in-a-page), and block-world's
   `CMakeLists.txt` picking it and `gb_render_webgpu` in a web build.
 - `gb_pack_assets()` for its fonts and textures.
 - README.md: building block-world for the web.
+- Two fixes its frames found, as it is the first thing drawn with face
+  culling and with a texture array layer interpolated from its vertices:
+  - `WebGpuRenderPipeline`'s front faces are counter-clockwise, as Vulkan's
+    are: they were clockwise, which drew only back faces with
+    `CullMode::kBack`. Block-world's frames are what check culling until the
+    backlog's *render-check checks face culling* is done.
+  - `block.frag` rounds its layer, as Vulkan does, as the web build's
+    conversion truncates it. `gb_embed_shader`'s comment and CLAUDE.md say a
+    shader must, until the backlog's *Texture array layers rounded on the web*
+    is done.
 
 **Verify**
 - Standard checks.
@@ -607,9 +634,9 @@ Depends on: CL1, CL3a, *WebGPU render backend* CL8b, *Files on the web* CL1.
   `chunk_pool.txt` passes too, run once with a long timeout, and its time is
   recorded.
 - Sizes of the Release `.wasm` and `.data`, against [Sizes](#sizes).
-- `tools/package-artifact.sh` (CL5) packages block-world and render-check
-  from Release web builds, and each packaged page passes `walk.txt` (or a
-  render-check script) run from the package's folder.
+- `tools/package-artifact.sh` (CL5) packages block-world from its Release
+  web build, and the packaged page passes `walk.txt` run from the package's
+  folder. (render-check's page is packaged in *WebGPU render backend*'s CL8b.)
 - With the owner's go-ahead (asked through the orchestrator), the session
   publishes block-world as a private artifact, and reports what the Artifact
   tool took (see [Claude artifacts](#claude-artifacts)). The owner opens it
