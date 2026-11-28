@@ -1,410 +1,284 @@
 # Files on the web
 
-A program names its assets in its CMake with `gb_pack_assets()`: a folder,
-and the files and folders in it that the program reads. In a web build, a page
-gets them packed in one file beside it (`<name>.data`), which the page fetches
-before `main()` and puts in its file system, which is in memory. From then on
-they are ordinary files: every read in `gb_file` (and so in `gb_resource`,
-`gb_image`, and ImGui's fonts, which read through it) returns at once, without
-threads, as it does elsewhere. On Windows and Linux, and for a program for Node
-in a web build, the command only checks that each named path is there: the
-program reads its assets where they are, as now. [Web
-support](../designs/web_support.md) is the design for the whole project, with
-its scope and the decisions every feature shares.
+A program names the files it reads at run time, its assets, in its CMake with
+`gb_pack_assets()`. In a web build, a page gets them packed in one file beside
+it (`<name>.data`), which it fetches before `main()` and puts in its file
+system, which is in memory. From then on they are ordinary files: every read in
+`gb_file` (and so in `gb_resource`, `gb_image`, and ImGui's fonts, which read
+through it) returns at once, without threads, as it does elsewhere. On Windows
+and Linux, and for a program for Node in a web build, the command only checks
+that each named path is there, and the program reads its assets where they
+are.
 
-Nothing in `gb_file` or `gb_resource` changes. A page's current folder is the
-root of its file system, and a packed folder is at `/<its name>` there, so a
-program that finds its asset folder by name in or above its current folder, as
-block-world does, finds it on every platform with no code of its own for the
-web.
-
-`templates/sdl` becomes the program that proves it: it gets an `assets` folder
-with one file, packs it, and reads it at startup, on every platform, so CI's
-run of the template in a headless browser checks a page's assets on every run.
-render-check and block-world are built for the web in *Web demos*, which uses
-the command as [Examples](#examples) describes.
+It is for any windowed program built as a page (see *Programs in the
+browser*) that reads files: `templates/sdl`, which reads one at startup so
+that every CI run of its page checks its assets, and block-world, whose page
+*Web demos* publishes. Nothing in `gb_file` or `gb_resource` changed for it.
+[Web support](../designs/web_support.md) is the design for the whole project,
+with its scope and the decisions every feature shares.
 
 ## Behavior
 
-- `gb_pack_assets(<target> <folder> <path>...)`, in
-  `CMake/GameBitsTargetCommands.cmake`, names a target's assets:
-  - `<folder>`: the folder the program finds its assets in, relative to the
-    current source directory or absolute (such as `"${GB_DIR}/assets"`).
-  - `<path>...`: at least one file or folder in `<folder>`, relative to it, to
-    pack. A folder packs everything in it.
-  - It may be called more than once for a target, with other folders, or more
-    paths in the same one. Two folders of the same name for one target are an
-    error, as they would be the same folder in a page.
-- On every platform, configuring fails if a named path isn't there, or isn't
-  in `<folder>` (an absolute path, or one with `..`), so a mistake is found on
-  Windows and Linux too, not only in a web build.
-- On Windows and Linux, and for a program for Node in a web build (which reads
-  the machine's own files, as on Linux), that is all it does.
-- In a web build, for a page (a windowed executable, see *Programs in the
-  browser*):
-  - The named files are packed into `<name>.data`, beside `<name>.html`,
-    `.js`, and `.wasm` in `GB_BIN_DIR`, when the page is linked. The page is
-    linked again whenever a packed file changes, or a file is added to or
-    removed from a packed folder.
-  - The page fetches `<name>.data` from beside itself, before `main()`, and
-    `main()` starts once it has arrived. Each packed file is at
-    `/<folder's name>/<path>` in the page's file system, and the page's
-    current folder is `/`.
-  - Packed files can be written, renamed, and deleted, like any file in a
-    page, until the page closes (keeping them is *Saved files on the web*).
-  - If `<name>.data` can't be fetched (such as a page copied without it),
-    the browser's console shows the error, and `main()` never starts. The
-    shell sets `gbExit` to the error's message, so `tools/run-program.sh`
-    fails the run at once, as for an abort.
-- Assets of more than 15 MB in all: configuring warns that the page's
-  `<name>.data` can't be beside a Claude artifact's page, which allows 15 MB
-  a file. The page still builds, and works from a web server (GitHub Pages
-  allows 100 MB a file). Splitting the package so a page can have more is the
-  backlog's *Asset packages over 15 MB*.
-- `CMake/GameBitsShell.html` keeps working with a package: its `preRun`, which
-  writes a tool's `gbFiles`, becomes a list, as Emscripten's package loader
-  adds its own step to it. A page that can't start its program (its package
-  can't be fetched) ends with `gbExit` set to the error's message.
+### Naming a program's assets
 
-## Design
+```
+gb_pack_assets(<target> <folder> <path>...)
+```
 
-### Names
+- `<folder>` is the folder the program finds its assets in, relative to the
+  current source directory or absolute (such as `"${GB_DIR}/assets"`, so a
+  project can name assets that are in Game Bits).
+- Each `<path>` is a file or folder in `<folder>`, relative to it. A folder
+  packs everything in it.
+- It is called after the target is defined, and may be called again for the
+  same target, with more paths or other folders. Packing the same folder twice
+  is allowed; two different folders of the same name are an error, as they
+  would be the same folder in a page.
+- On every platform, configuring fails, with a message naming the problem, for
+  a target that isn't defined, no paths, a folder that isn't there, a path
+  that isn't there, an absolute path, a path with `..` (backslashes are read as
+  `/`, so `..\other` fails everywhere), a folder named `dev`, `home`, `proc`,
+  `tmp` (which Emscripten's file system already has at its root), or `pilot`
+  (which `tools/run-page.js` uses). So a mistake is found on Windows and Linux
+  too, not only in a web build.
+- Everywhere but a page, that is all it does.
 
-- `gb_pack_assets()` says what a web build does with them, beside
-  `gb_embed_data()` and `gb_embed_shader()` (verb, then what). Elsewhere it
-  only checks them, which the name doesn't hide: the files are packed with the
-  program where the platform needs it. `gb_add_assets()` would read as
-  creating a target, as `gb_add_library()`, `gb_add_executable()`, and
-  `gb_add_test()` do, and `gb_target_assets()` follows CMake's
-  `target_sources()`, which no `gb_` command does. Recommended:
-  `gb_pack_assets()`.
-- "Assets" is what README.md, block-world (`asset:`), and the `assets/` folder
-  already call them. "Package" is Emscripten's word for `<name>.data` (its
-  file packager), used here only for that file, not for the command.
+### In a page
+
+- The named files are packed into `<name>.data` in `GB_BIN_DIR`, beside
+  `<name>.html`, `.js`, and `.wasm`, when the page is linked. The page is
+  linked again whenever a packed file changes, or a file is added to or removed
+  from a packed folder. A build with no change does nothing.
+- The page fetches `<name>.data` from beside itself (relative to the page's
+  address) before `main()`, and `main()` starts once it has arrived and its
+  files are made. While it downloads, the page's loading message shows
+  Emscripten's progress ("Downloading data... (n/total)"), which *Web demos*
+  added.
+- Each packed file is at `/<folder's name>/<path>` in the page's file system.
+  The page's current folder and its own folder (`SDL_GetBasePath()`) are both
+  `/`.
+- Packed files can be written, renamed, and deleted, like any file in a page,
+  until the page closes. Keeping what a page writes is the backlog's *Saved
+  files on the web*.
+- If `<name>.data` can't be fetched (such as a page copied or published
+  without it), `main()` never starts. The page shows "<title> could not start"
+  and the error over its canvas, the console shows the error, and the shell
+  sets `gbExit` to its message (such as "Error: 404: .../name.data"), so
+  `tools/run-program.sh` fails the run at once, as for an abort.
+- A tool's `gbFiles` (the files a tool writes before `main()`, such as a pilot
+  script in `/pilot`) still reach a page that packs assets, but can't name a
+  packed file: the package's step then fails, and the program doesn't start.
+- Names with `@` and spaces in them (`at@name.txt`, `with space`) are packed
+  and read back by their names.
+
+### Finding the assets folder
+
+Programs find their assets folder by name, so it is found on every platform
+with no code of their own for the web:
+
+| Run | Current folder | Own folder (`SDL_GetBasePath()`) | Assets |
+|---|---|---|---|
+| On Windows or Linux | where it is run (for `tools/run-program.sh` and `run-program.ps1`, the caller's folder unless given another) | `GB_BIN_DIR` | where they are on disk |
+| As a page | `/` | `/` | `/<folder's name>` |
+
+There are two ways in use, each of which works in a page, as the folder above
+`/` is `/` itself, so the search ends there:
+- **From the program's own folder** (`templates/sdl`): the folder named
+  `assets` in `SDL_GetBasePath()` or the nearest folder above it. This finds
+  the right folder wherever the program is run from, including from Game Bits'
+  root, which has an `assets` folder of its own (as CI runs the template).
+  Projects made from the template start with it.
+- **From the current folder** (block-world): the same search from the current
+  folder, so it works when run from the project's root or from `GB_BIN_DIR`,
+  and finds the wrong folder if a folder above that has an `assets` folder of
+  its own.
+
+A program that opens its assets relative to its executable's path some other
+way, or reads a file it didn't name in `gb_pack_assets()`, works on Windows and
+Linux and fails only in a page. It is found the first time the page runs, which
+is why CI runs each program's page with a script.
+
+### Sizes and limits
+
+- Configuring warns if a page's assets are more than 15 MB in all (15,000,000
+  bytes), as a Claude artifact takes no binary file over that beside its page.
+  The page still builds, and works from any web server, such as GitHub Pages.
+  `tools/package-artifact.sh` refuses a `.data` over 15 MB. Splitting the
+  package so a page in an artifact can have more is the backlog's *Asset
+  packages over 15 MB*.
+- A Claude artifact serves only standard web media types, and refuses
+  `application/octet-stream`. It takes a `.data` as `application/wasm`, which
+  `tools/package-artifact.sh` gives it; the package's loader fetches the bytes
+  whatever their type.
+- GitHub Pages serves a `.data` as `application/octet-stream`, and gzips it
+  once it is big enough: block-world's 340,892 byte `.data` is sent as 243,522
+  bytes, and the template's 65 byte one uncompressed.
+- block-world packs only the files it reads, three fonts and
+  `textures/block.png`, with the fonts' licenses: 340,892 bytes. The whole
+  `fonts` and `textures` folders would be 2,665,844, mostly fonts it doesn't
+  use.
+
+## Structure
 
 ### gb_pack_assets
 
-```
-# Names files a program reads at run time, its assets, so that they are there
-# on every platform:
-#
-#   gb_pack_assets(<target> <folder> <path>...)
-#
-# For example, gb_pack_assets(block_world "${GB_DIR}/assets" fonts textures)
-# packs the fonts and textures folders in Game Bits' assets folder.
-#  <folder>  The folder the program finds its assets in, relative to the
-#            current source directory or absolute.
-#  <path>    A file or folder in <folder> to pack, relative to it, with no
-#            "..". A folder packs everything in it.
-#
-# In a web build, a page (see gb_set_web_page_properties) has them in its file
-# system before main(), at /<folder's name>/<path>, and its current folder is
-# /. So a program that finds its assets folder by name in or above its current
-# folder finds it in a page too, as it does on Windows and Linux when run from
-# its project's root or from GB_BIN_DIR. They are packed into <name>.data,
-# beside the page, which must be served with it. The page is linked again
-# whenever a packed file changes, or one is added to a packed folder.
-#
-# Everywhere else, including a program for Node in a web build, the program
-# reads them where they are, and this only checks that each path is there.
-#
-# Configuring warns if a page's assets are more than 15 MB in all, as a Claude
-# artifact allows no more for any file beside its page.
-function(gb_pack_assets TARGET FOLDER)
-```
+`gb_pack_assets()` is in `CMake/GameBitsTargetCommands.cmake`, beside
+`gb_embed_data()` and `gb_embed_shader()`, so every project that uses Game
+Bits' CMake commands has it. Its comment there is its reference. The name says
+what a web build does with the files (verb, then what, as its neighbors do);
+`gb_add_assets()` would read as creating a target, as the `gb_add_*` commands
+do. "Assets" is what README.md, block-world (`asset:`), and the `assets/`
+folder already call them; "package" is Emscripten's word for `<name>.data`
+(its file packager's), used only for that file.
 
-- It is in `GameBitsTargetCommands.cmake` beside `gb_embed_data()`, as every
-  project that uses Game Bits' CMake commands gets it with them.
-- In a web build, for a page, it adds one link option for each path,
-  `--preload-file <folder>/<path>@/<name>/<path>` (with each `@` in the
-  path written `@@`, as Emscripten reads `@` as the separator), and adds every
-  packed file to the target's `LINK_DEPENDS`, so a change relinks it. A
-  folder's files are found with `file(GLOB_RECURSE ... CONFIGURE_DEPENDS)`, so
-  Ninja looks for new or removed files on each build, as a `CMakeLists.txt`
-  change would.
-- Emscripten's linker runs its file packager on them, which writes
-  `<name>.data` (the files' bytes, one after another) and puts the code that
-  fetches it in `<name>.js`. That code adds a step to `Module.preRun` that
-  waits for the fetch and makes each file in the file system, and holds back
-  `main()` until it is done (Emscripten's run dependencies). The files are
-  views of the fetched bytes, kept in JavaScript's memory, not the program's,
-  until a read copies them in.
-- Whether a target is a page is read from its `WIN32_EXECUTABLE` property, as
-  `gb_set_target_properties()` does, so it is called after the target is
-  defined.
-- The folder's name must not be one Emscripten's file system already has at
-  its root (`dev`, `home`, `proc`, `tmp`), or `pilot`, which
-  `tools/run-page.js` uses; configuring fails if it is.
+- It checks its arguments on every platform, then returns unless the target is
+  a page, which it tells by the `.html` suffix `gb_set_web_page_properties()`
+  gives a windowed executable in a web build.
+- For a page, it adds one link option for each path,
+  `--preload-file <folder>/<path>@/<name>/<path>`, with each `@` in either
+  written `@@`, as Emscripten reads `@` as the separator. Emscripten's linker
+  runs its file packager on them, which writes `<name>.data` (the files' bytes,
+  one after another) and puts the code that fetches it in `<name>.js` (6.5 KB
+  of it). That code adds a step to `Module.preRun` that waits for the fetch and
+  makes each file, and holds `main()` back until it is done (Emscripten's run
+  dependencies). The files are views of the fetched bytes, in JavaScript's
+  memory rather than the program's, until a read copies them in.
+- Every packed file is in the target's `LINK_DEPENDS`, so changing one relinks
+  the page. A packed folder's files are found with `file(GLOB_RECURSE ...
+  CONFIGURE_DEPENDS)`, so Ninja checks for new or removed files on each build.
+  Removing a file, or adding one older than the page (`cp -p`), changes no
+  file the page depends on, so it also keeps a list of the packed files in the
+  build tree (`<target>_packed_assets.txt`), written only when it changes,
+  which the page depends on too.
 - The total is summed with `file(SIZE)` as it configures, which is exactly the
-  size of `<name>.data`, as the packager adds nothing between files.
-- Cost: none on Windows and Linux beyond configuring. In a web build, a page
-  whose 2.7 MB of assets changed relinked in 0.9 s in Debug (see [To
-  confirm](#to-confirm)), and loading them delays `main()` by the time to
-  fetch them.
-
-**Brittleness:**
-- `<name>.data` must be served beside the page. A page copied or published
-  without it never starts `main()`, with only a console error, which a tool
-  running it reports at once. *Web demos* publishes the page's folder whole.
-- A program must find its assets folder by name, in or above its current
-  folder, or open it relative to its current folder with that folder being
-  the project's root. A program that opens assets relative to its executable
-  instead (as none in Game Bits does) wouldn't find them in a page.
-- A program reading a file it didn't name in `gb_pack_assets()` works on
-  Windows and Linux, and fails only in a page. It is found the first time the
-  page runs it, which a pilot script in CI does for the template.
+  size of `<name>.data`, as the packager adds nothing between files. Paths
+  that overlap (a folder and a file in it, or a folder named twice) are counted
+  once, as they are packed once. The warning comes from the call that takes
+  the total over 15 MB.
+- It doesn't need threads, and works the same in a build with them: the fetch
+  is the browser's, before `main()`, and every read after it is from memory.
 
 ### The shell
 
-`CMake/GameBitsShell.html` sets `Module.preRun` to a function, and the
-package's loader adds its step with `Module.preRun.push()`, which fails ("is
-not a function") and leaves the packed files out. `preRun` becomes a list with
-the shell's function in it, which Emscripten accepts as well. The shell's step
-runs first, then the package's, so a tool's `gbFiles` must not name a packed
-file (the tools only write `/pilot`).
+`CMake/GameBitsShell.html`, the page around every program (see *Programs in
+the browser*), works with a package:
+- Its `Module.preRun` is a list, with its own step (writing a tool's `gbFiles`)
+  in it, as the package's loader adds its step with `Module.preRun.push()`; a
+  function there would fail with "is not a function" and leave the packed
+  files out. The shell's step runs first, then the package's.
+- The package's loader fetches it with nothing to catch a failure, so a failed
+  fetch is a promise rejection nothing handles. Until `onRuntimeInitialized`,
+  just before `main()`, the shell takes any unhandled rejection as the
+  program's end (nothing else in a page's start leaves one), sets `gbExit` to
+  its message, and shows it over the canvas. After that, rejections are left to
+  the browser.
 
-The package's loader fetches it with nothing to catch a failure, so a failed
-fetch is a promise rejection nothing handles, and the program never starts.
-Until Emscripten calls `onRuntimeInitialized`, just before `main()`, the shell
-takes such a rejection as the program's end, and sets `gbExit` to its message
-(such as "Error: 404: http://localhost/tiny.data"), which `tools/run-page.js`
-reports as an abort. After that, rejections are left to the browser, as now.
+### Why --preload-file
 
-### Choosing how to pack
+Four ways for files to be in a page's file system before `main()` were tried
+with scratch pages:
+- **`--preload-file` (used).** The `.wasm` doesn't grow, the files are in
+  JavaScript's memory until read, and the page and its package are separate
+  files, each held to an artifact's 15 MB on its own. It needs nothing beyond
+  the Emscripten SDK.
+- **`--embed-file`** builds the files into the `.wasm`, which grows by their
+  size and counts them against its own 15 MB in an artifact, and keeps them in
+  the program's memory for as long as it runs. It loads no faster.
+- **Emscripten's file packager, run by the build** as a custom command, with
+  its loader given to the page with `--pre-js`, does what `--preload-file`
+  does with more to keep. It is what *Asset packages over 15 MB* needs, to
+  make several packages for one page.
+- **Fetching each file in the shell's `preRun`**, from a list the build writes,
+  would be Game Bits' own loader doing what the packager does, with one request
+  for each file, and an artifact takes at most 255 files in a publish.
 
-Four ways for files to be in a page's file system before `main()`, each tried
-with a scratch page (see [To confirm](#to-confirm)):
-- **`--preload-file` (chosen).** Emscripten's linker packs the files into
-  `<name>.data` beside the page, and the page fetches it before `main()`. The
-  `.wasm` doesn't grow, the files are in JavaScript's memory until read, and
-  it needs nothing beyond the Emscripten SDK. A page and its package are
-  separate files, each held to an artifact's 15 MB on its own.
-- **`--embed-file`.** The files are built into the `.wasm` itself, which
-  grows by their size: 2.7 MB of assets made a 40 KB `.wasm` 2.7 MB, and 16.6
-  MB made it 16.6 MB. They are in the program's memory for as long as it
-  runs, and they count against the `.wasm`'s 15 MB in an artifact, which a
-  Release `.wasm` of block-world may already come close to (*Web demos*).
-  Loading took as long as preloading.
-- **Emscripten's file packager, run by the build.** The same packager, run as
-  a custom command, with its loader given to the page with `--pre-js`. It does
-  what `--preload-file` does, with a command and a loader file of its own to
-  keep. It is what *Asset packages over 15 MB* needs, to make several
-  packages for one page, and nothing needs it until then.
-- **Fetching each file in the shell's `preRun`.** One request for each file,
-  each held to 15 MB on its own, from a list the build writes and the shell
-  reads, holding `main()` back with Emscripten's run dependencies. It would be
-  Game Bits' own loader, in the shell, doing what the packager does, with one
-  request for each file where a server or browser limits how many are made at
-  once, and an artifact allows 255 files in a publish. Its one advantage, no
-  limit on the total, is what splitting the package also gives.
-
-Neither form needs threads: the fetch is the browser's, before `main()`, and
-every read after it is from memory.
-
-### Paths on every platform
-
-Programs find their assets relative to their current folder, and that folder
-differs by how a program is run:
-
-| Run from | Current folder | Assets |
-|---|---|---|
-| Visual Studio, Windows | `GB_BIN_DIR` (`VS_DEBUGGER_WORKING_DIRECTORY`) | in its parent, such as `bin/../assets` |
-| `tools/run-program.sh`, Linux | the folder it is run in, the project's root by default | in it |
-| A page | `/` | `/assets` |
-
-A program that looks for its asset folder by name, in its current folder and
-then each folder above it (block-world's `InitFileSystem()`), finds it in each
-case. In a page, the folder above `/` is `/` itself, so the search ends there.
-This needs no change to `LocalFileProtocol`: its root is the found folder, as
-now (`/assets` in a page), and a protocol from `CreateOsRoot()`, as in
-`CreateCliFileSystem()`, opens `assets/...` relative to `/`.
-
-Searching from the current folder finds the wrong folder when a folder above
-the program's has an `assets` folder of its own, as Game Bits' root does for a
-template run from there (as CI runs it). Searching from the program's own
-folder instead (SDL's `SDL_GetBasePath()`: `GB_BIN_DIR`, or `/` in a page,
-where Emscripten's SDL returns `/`) finds the right one wherever the program is
-run from, and the template does that (CL2).
-
-Finding the folder this way is code each program has (block-world, and the
-template after CL2). It could be a function in `gb_file` once a third program
-needs it; until then, the template's copy is what new projects start from.
+Emscripten can also pack with LZ4 (`--lz4`), keeping the bytes compressed in
+memory and decompressing each read. Nothing needs it: GitHub Pages compresses
+the `.data` on the wire, and a texture already compressed gains nothing.
 
 ### gb_file and gb_resource
 
-Nothing changes. A page's file system is Emscripten's in memory one, which
+Nothing changed. A page's file system is Emscripten's in-memory one, which
 `std::filesystem` and the C library reach directly, so `LocalFileProtocol`
-lists, reads, queries, and writes packed files as it does any file in a page.
-`ResourceSystem` and `LoadImage()` read through `FileSystem`, and ImGui's
-fonts through `ImFileOpen()`, which opens them in the context's `FileSystem`,
-so each reads a packed file at once. Writes stay in memory until the page
-closes (*Saved files on the web*).
+lists, reads, queries, and writes packed files as it does any file, and a
+protocol from `CreateOsRoot()` (as in `CreateCliFileSystem()`) opens
+`assets/...` relative to `/`. `ResourceSystem` and `LoadImage()` read through
+`FileSystem`, and ImGui's fonts through `ImFileOpen()`, which opens them in the
+context's `FileSystem`, so each reads a packed file at once.
 
-### Examples
+### Programs
 
-- **render-check** reads no files: its shaders are built into it with
-  `gb_embed_shader()`. It doesn't call `gb_pack_assets()`.
-- **block-world** reads three fonts (through ImGui), `textures/block.png`, and
-  three compiled shaders from `asset:/shaders`, from Game Bits' `assets`
-  folder, which it finds by name from its current folder. *Web demos* compiles
-  its shaders in the build, embedded as render-check's are, so the page packs
-  only its fonts and textures:
-  `gb_pack_assets(block_world "${GB_DIR}/assets" fonts textures)`. That is
-  2,665,844 bytes: the fonts folder's 25 fonts and their 3 licenses (2,565,666
-  bytes) and the 100,178 byte texture. Packing only the three fonts it uses,
-  with their licenses, would be about 300 KB; the folders are simpler, and far
-  under 15 MB. Its ImGui layout (`imgui.ini`) is written in memory.
-- Assets shared between a project and Game Bits (as block-world's are) are
-  named from wherever they are: `<folder>` may be outside the project.
-
-### To confirm
-
-Checked with scratch pages outside the repository, built with Emscripten 7.0.1
-with a page's link options (`-sJSPI -sENVIRONMENT=web
--sEXPORTED_RUNTIME_METHODS=FS -sEXIT_RUNTIME=1 -sALLOW_MEMORY_GROWTH=1
--sSTACK_SIZE=1MB`) and Game Bits' shell, run with `tools/run-program.sh` in
-headless Chromium 158:
-- With the shell as it is, `--preload-file` packed the files but the page
-  reported "Module.preRun.push is not a function", and `main()` started
-  without them. With `preRun` as a list, both the shell's step and the
-  package's ran. (CL1)
-- `-O2`, packing all of `assets/fonts` and `assets/textures` (30 files,
-  2,665,844 bytes), and a 14,000,000 byte file with the fonts (16,565,666
-  bytes):
-
-  | Form | `.wasm` | `.data` | `main()` started (ms after the page opened) | Every file read |
-  |---|---|---|---|---|
-  | Nothing packed | 40,215 | | 94 to 121 | |
-  | `--preload-file`, 2.7 MB | 40,215 | 2,665,844 | 146 to 176 | 4.3 to 7.2 ms |
-  | `--preload-file`, 16.6 MB | 40,215 | 16,565,666 | 556 to 707 | 6.1 to 7.3 ms |
-  | `--embed-file`, 2.7 MB | 2,705,056 | | 171 to 199 | 3.6 to 7.0 ms |
-  | `--embed-file`, 16.6 MB | 16,605,063 | | 581 to 619 | 5.3 to 6.2 ms |
-
-  The page was served by Playwright from the local disk, so the times are
-  the browser's own work: on a network, fetching the bytes is most of it, and
-  it is the same for both forms. `<name>.js` grew by 6.5 KB with the
-  package's loader. (CL1)
-- A page whose `<name>.data` was missing logged "404" as a page error, and
-  `main()` never started, so the run ended at its timeout. CL1's shell ends
-  such a run in a second instead, with the error's message.
-- The page's current folder is `/`. (CL1)
-- With Game Bits' own web build, a prototype of `gb_pack_assets()` in a
-  scratch project (a `gb_add_win_executable()` linking `gb_file`, `gb_image`,
-  and `gb_cli`, Debug, with the shell's `preRun` as a list) packed
-  `"${GB_DIR}/assets"`'s `fonts` and `textures/block.png` (30 files,
-  2,665,844 bytes, the sum configuring printed). Its page found `/assets` by
-  name from `/` as block-world does, and through a `LocalFileProtocol` rooted
-  there listed all 30 files, read each with the size `GetPathInfo()` gave,
-  loaded the PNG with `LoadImage()` (256x256), and wrote a new file. A
-  `CreateCliFileSystem()` read `assets/fonts/...` relative to `/`. All of it
-  took 37 to 56 ms. The Debug `.wasm` was 13 MB. (CL1)
-- Touching a packed file relinked the page in 0.9 s; a build with no change
-  did nothing. (CL1)
-
-Settled by CL1, with the command and shell in the repository:
-- Configuring fails, with a message naming the path, for a path that isn't
-  there, an absolute path or one with `..`, no paths, a folder that isn't
-  there, a target that isn't defined, a folder named `tmp`, and two folders
-  named `assets` for one target. Packing the same folder twice is allowed.
-- A file named `at@name.txt` and a folder named `with space` are packed and
-  read back by their names.
-- A build with no change does nothing; touching a packed file relinks the
-  page; adding a file to a packed folder reconfigures (Ninja's glob check)
-  and relinks it. Removing one, or adding one older than the page (`cp -p`),
-  changes no file the page depends on, so the command also keeps a list of
-  the packed files in the build tree (`<target>_packed_assets.txt`), written
-  only when it changes, which the page depends on too. With it, both relink
-  the page, and its `.data` follows.
-- Paths that overlap (a folder, and a file in it, or a folder named twice)
-  are counted once toward the 15 MB, as the packager packs them once. A path
-  written with backslashes is checked as if written with `/`, so
-  `..\other` fails on every platform.
-- A page of 15,500,000 bytes of assets warns as it configures, and builds.
-- A page with no assets, and one with assets, both still get the tool's
-  `gbFiles` (the pilot script), and a program for Node that calls
-  `gb_pack_assets()` gets no `.data` and reads the files on disk.
-- The spike above, rebuilt with the repository's command and shell, passes
-  as before. Built with threads, it links, and ran the same in the page
-  runner (which serves cross-origin isolation headers).
-- The shell takes any promise rejection nothing handles before `main()` as
-  the program's end, as nothing else in a page's start leaves one. A tool's
-  `gbFiles` can't name a packed file: the packager's step then fails, and
-  the program doesn't start.
-
-Not checked:
-- A page and its `<name>.data` as a Claude artifact. The design's findings say
-  a `.wasm` beside an artifact's page loads, which is the same kind of fetch,
-  from the same folder. An artifact takes only standard web media types, so
-  `<name>.data` may need publishing as `application/octet-stream`. (*Web
-  demos*)
-- Whether GitHub Pages or an artifact compresses `<name>.data` when it serves
-  it. Fonts compress well; a texture already compressed doesn't. Emscripten
-  can pack with LZ4 (`--lz4`), keeping the bytes compressed in memory and
-  decompressing each read, which nothing here needs. (*Web demos*)
-- Load times over a real network. (*Web demos*)
-
-## CLs
-
-### CL1 [x] build: gb_pack_assets
-
-Depends on: *Programs in the browser* CL1.
-
-- `GameBitsTargetCommands.cmake`: `gb_pack_assets()`, as in
-  [gb_pack_assets](#gb_pack_assets). The file's header comment lists it.
-- `CMake/GameBitsShell.html`: `preRun` is a list, and a failed fetch of the
-  package before `main()` sets `gbExit`, as in [The shell](#the-shell). Its
-  comment says a page's packed assets are in its file system before `main()`.
-- CLAUDE.md's Build system: a bullet for `gb_pack_assets()`, beside
-  `gb_embed_data()`. Its Web section: a page's assets are in `<name>.data`
-  beside it.
-- Unused in Game Bits' own build, which has no windowed program.
-
-**Verify**
-- Standard checks (the CMake change is for every platform). Configuring with a
-  scratch project that calls it with a path that isn't there, or with `..`,
-  fails on Linux.
-- Web without threads: a scratch page (in the session's scratchpad, a
-  `gb_add_win_executable()` that links `gb_file` and `gb_image`) packs
-  `"${GB_DIR}/assets"`'s `fonts` and `textures`, and, run with
-  `tools/run-program.sh`, finds the `assets` folder from its current folder as
-  block-world does, lists every packed file through a `LocalFileProtocol`
-  rooted there, reads each with the size `GetPathInfo()` gives, loads
-  `textures/block.png` with `LoadImage()`, and writes a new file there. A
-  `gbFiles` pilot script still reaches it. Changing a packed file relinks the
-  page; building again without a change doesn't.
-- Web with threads: the scratch page links.
-- Linux: the same scratch project builds, makes no `.data`, and run from the
-  repository's root reads the same files.
-
-### CL2 [x] templates: templates/sdl reads its assets
-
-Depends on: CL1, *Programs in the browser* CL5 and CL6.
-
-- `templates/sdl/assets/`, with one small text file (such as `welcome.txt`),
-  and `gb_pack_assets(sdl_template "${CURRENT_DIR}/assets" welcome.txt)` in
-  its `src/CMakeLists.txt` (`CURRENT_DIR` is the template's root, as its
-  top-level `CMakeLists.txt` sets).
-- `templates/sdl/src/main.cc`: `Init()` finds the `assets` folder by name in
-  or above the program's own folder (`SDL_GetBasePath()`: `bin/`, or `/` in a
-  page), as in [Paths on every platform](#paths-on-every-platform), registers
+- **`templates/sdl`** has `assets/welcome.txt`, packed with
+  `gb_pack_assets(sdl_template "${CURRENT_DIR}/assets" welcome.txt)` in its
+  `src/CMakeLists.txt`. `SdlTemplate::InitAssets()`, in `src/main.cc`, finds
+  the `assets` folder from `SDL_GetBasePath()` (`FindFolderAbove()`), registers
   it as the `asset` protocol of a `FileSystem` the game keeps, reads
-  `asset:/welcome.txt`, and logs it. Init fails if it can't, so the program
-  exits with an error. Its deps gain `gb_file` and `absl::strings`. (`Game`'s
-  context can't hold the `FileSystem`, as its contract doesn't declare one.)
-- `templates/README.md`: a project's assets, `gb_pack_assets()`, and serving
+  `asset:/welcome.txt`, and logs it; `Init()` fails if it can't, so the
+  program exits with an error. That `FileSystem` is the game's own, not the
+  one in its context, which `main()` made for the command line's paths, so a
+  game gives it to the systems that read its files. `templates/README.md`'s
+  Assets section tells a project how to name its own, and to serve and publish
   `<name>.data` with the page.
-- A cross-platform change: the template reads a file at startup, and needs
-  its `assets` folder in or above its `bin/`.
+- **block-world** reads its fonts (through ImGui) and `textures/block.png`
+  from Game Bits' `assets` folder, which `BlockWorld::InitFileSystem()` finds
+  from its current folder, and packs just those files and the fonts' licenses
+  (see [Sizes and limits](#sizes-and-limits)). Its shaders are embedded with
+  `gb_embed_shader()` (*Web demos*), so it packs none. It writes its ImGui
+  layout to `game:/block-world-ui.ini`, which in a page is in memory.
+- **render-check** reads no files: its shaders are embedded. It doesn't call
+  `gb_pack_assets()`.
 
-**Verify**
-- Standard checks, and the template builds on Linux and runs with
-  `tools/run-program.sh --steps 'hide window; wait 2'`, from the repository's
-  root, the template's root, its `bin`, and `/tmp`, logging the file's text
-  each time. With `assets` renamed, it fails with its error.
-- Web: the template builds as a page with `sdl_template.data` beside it, and
-  the same steps pass in the headless browser, with the file's text in
-  `stdout.txt` or `stderr.txt`. With `sdl_template.data` moved away, the run
-  fails at once, with the 404 in its log.
-- A `workflow_dispatch` run of the CMake workflow on the PR's branch passes,
-  with `build-templates` on Windows and Linux and the template's page run in
-  `build-web-template`, which now checks its assets too.
+### Confirmed
+
+Measured with scratch pages built with Emscripten 7.0.1 at `-O2`, served from
+the local disk by Playwright in headless Chromium 158, so the times are the
+browser's own work (on a network, fetching the bytes is most of it, the same
+for every form):
+
+| Packed | `.wasm` | `.data` | `main()` started (ms after the page opened) | Every file read |
+|---|---|---|---|---|
+| Nothing | 40,215 | | 94 to 121 | |
+| `--preload-file`, 2.7 MB (30 files) | 40,215 | 2,665,844 | 146 to 176 | 4.3 to 7.2 ms |
+| `--preload-file`, 16.6 MB | 40,215 | 16,565,666 | 556 to 707 | 6.1 to 7.3 ms |
+| `--embed-file`, 2.7 MB | 2,705,056 | | 171 to 199 | 3.6 to 7.0 ms |
+| `--embed-file`, 16.6 MB | 16,605,063 | | 581 to 619 | 5.3 to 6.2 ms |
+
+- A Debug page packing 2.7 MB, through `LocalFileProtocol`, listed all 30
+  files, read each with the size `GetPathInfo()` gave, loaded a PNG with
+  `LoadImage()`, and wrote a new file, in 37 to 56 ms in all. Touching a packed
+  file relinked it in 0.9 s.
+- A page with a 15,500,000 byte package warns as it configures, builds, and
+  runs, its loading message counting up to "(15500000/15500000)".
+- A page whose `.data` is missing ends its `tools/run-program.sh` run in about
+  a second, with the 404 in its log.
+- A Claude artifact of the template's page, with its `.data` as
+  `application/wasm`, runs in Chrome and logs the packed welcome text; one of
+  block-world's took its 340,892 byte `.data` the same way (*Web demos*).
+
+### Building blocks
+
+- `gb_pack_assets()`, for any program in Game Bits or a project built on it
+  that reads files at run time.
+- `templates/sdl`'s `FindFolderAbove()` and `InitAssets()`, the way to find an
+  assets folder that works however a program is run, on every platform. It is
+  a copy in each program for now; the backlog's *Assets folder found by
+  gb_file* would make it one function.
+- The shell's `gbExit` on a page that can't start, which `tools/run-page.js`
+  (and so `tools/run-program.sh` and CI) reports at once rather than at a
+  timeout.
+
+## Checks
+
+- Every CI run of the template's page checks its assets: `build-web-template`
+  runs it in headless Chromium (as built in Debug, and packaged with
+  `tools/package-artifact.sh` in Release) and checks its log for the welcome
+  text. `build-templates-linux` does the same for the Linux build, run from
+  Game Bits' root, which checks it finds its own `assets` folder, not Game
+  Bits'.
+- `build-block-world-web` runs block-world's page, with its packed fonts and
+  texture, as built and as packaged (*Web demos*), and the Pages workflow
+  publishes each page with its `.data`.
+- `gb_pack_assets()`'s own checks (each configure error above, relinking on a
+  change, the warning over 15 MB) have no automated test: they were checked by
+  hand, with scratch projects, on Linux and in web builds with and without
+  threads.

@@ -411,8 +411,9 @@ endfunction()
 #
 #   gb_pack_assets(<target> <folder> <path>...)
 #
-# For example, gb_pack_assets(block_world "${GB_DIR}/assets" fonts textures)
-# packs the fonts and textures folders in Game Bits' assets folder.
+# For example, gb_pack_assets(my_game "${GB_DIR}/assets" fonts
+# textures/block.png) packs the fonts folder and one texture from Game Bits'
+# assets folder.
 #  <folder>  The folder the program finds its assets in, relative to the
 #            current source directory or absolute.
 #  <path>    A file or folder in <folder> to pack, relative to it, with no "..".
