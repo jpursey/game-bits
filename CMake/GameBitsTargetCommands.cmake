@@ -178,20 +178,20 @@ function(gb_set_web_program_properties NAME)
   endif()
 endfunction()
 
-# In a web build, makes a windowed executable a page for a browser:
-# <name>.html, beside its <name>.js and <name>.wasm, from Game Bits' shell
-# (CMake/GameBitsShell.html), which says what the page takes. The page's
-# <title> is the target's name in words ("block_world" is "Block World"),
-# which a browser shows, and a Claude artifact is named by, before the page's
-# script runs, and which the script sets again from <name>.js, so a target
-# given another OUTPUT_NAME would change its title once the script runs. Its
-# file system is in memory (see also gb_set_web_executable_properties). It is
-# linked with JSPI, so main() can wait for the browser (see
-# gb/base/frame_wait.h), which a program for Node can't, as Node needs a flag
-# to run JSPI. FS is exported, so
-# the shell can write files before main() and a tool can read them back after
-# it returns. A target that exports more runtime methods of its own lists FS
-# among them, as Emscripten keeps only the last -sEXPORTED_RUNTIME_METHODS.
+# In a web build, makes a windowed executable a page for a browser: <name>.html,
+# beside its <name>.js and <name>.wasm, from Game Bits' shell
+# (CMake/GameBitsShell.html), which says what the page takes. The page's <title>
+# is the target's name in words ("block_world" is "Block World"), which a
+# browser shows, and a Claude artifact is named by, before the page's script
+# runs, and which the script sets again from <name>.js, so a target given
+# another OUTPUT_NAME would change its title once the script runs. Its file
+# system is in memory (see also gb_set_web_executable_properties). It is linked
+# with JSPI, so main() can wait for the browser (see gb/base/frame_wait.h),
+# which a program for Node can't, as Node needs a flag to run JSPI. FS is
+# exported, so the shell can write files before main() and a tool can read them
+# back after it returns. A target that exports more runtime methods of its own
+# lists FS among them, as Emscripten keeps only the last
+# -sEXPORTED_RUNTIME_METHODS.
 #
 # With threads, main() stays on the browser's main thread, which SDL's window
 # needs.
