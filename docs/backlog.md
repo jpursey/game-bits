@@ -288,7 +288,7 @@ faces it keeps.
 - **Layers:** render (a new library beside `gb_render_vulkan_sdl`)
 - **Size:** small
 - **Feature workflow:** no
-- **Depends on:** *WebGPU render backend*
+- **Depends on:** nothing
 - **Background:** `examples/render-check/render_check_backend.h`,
   `examples/block-world/block_world_backend.h`
 
@@ -375,7 +375,7 @@ do it, the first preferred:
 - **Layers:** build, render
 - **Size:** medium
 - **Feature workflow:** no
-- **Depends on:** *WebGPU render backend*
+- **Depends on:** nothing
 - **Background:** [WebGPU render backend](worklog/webgpu_render_backend.md),
   The gaps
 
@@ -393,7 +393,7 @@ step.
 - **Layers:** render
 - **Size:** medium
 - **Feature workflow:** no
-- **Depends on:** *WebGPU render backend*
+- **Depends on:** nothing
 - **Background:** [WebGPU render backend](worklog/webgpu_render_backend.md),
   The gaps
 
@@ -409,7 +409,7 @@ failing.
 - **Layers:** render
 - **Size:** small
 - **Feature workflow:** no
-- **Depends on:** *WebGPU render backend*
+- **Depends on:** nothing
 - **Background:** [WebGPU render backend](worklog/webgpu_render_backend.md),
   Mesh pools and indirect draws
 
@@ -425,7 +425,7 @@ report it). When browsers do, use it where the device has it, as
 - **Layers:** render
 - **Size:** small
 - **Feature workflow:** no
-- **Depends on:** *WebGPU render backend*
+- **Depends on:** nothing
 - **Background:** [WebGPU render backend](worklog/webgpu_render_backend.md),
   Pipelines
 
@@ -882,16 +882,20 @@ camera).
 
 ## Pipelines created before their first draw
 
-- **Layers:** render, render_vulkan
+- **Layers:** render, render_vulkan, render_webgpu
 - **Size:** small
 - **Feature workflow:** no
 - **Depends on:** nothing
-- **Background:** [Render passes and targets](worklog/render_passes.md)
+- **Background:** [Render passes and targets](worklog/render_passes.md),
+  [WebGPU render backend](worklog/webgpu_render_backend.md), Pipelines
 
 A material type's pipeline for a pass of a new layout (its formats and sample
 count) is created the first time it draws there, a stall of a few
 milliseconds. A way to name the passes a material type draws in, as it is
-created, would create them up front, as the frame's is.
+created, would create them up front, as the frame's is. `WebGpuBackend` does
+the same per kind of pass, and also waits for a validation error scope around
+each pipeline it creates, which returns to the browser in the middle of a
+frame.
 
 ## Several color targets per pass
 
@@ -910,7 +914,7 @@ output, with blend state per target.
 - **Layers:** render, render_vulkan, render_webgpu
 - **Size:** small
 - **Feature workflow:** no
-- **Depends on:** *WebGPU render backend*
+- **Depends on:** nothing
 - **Background:** [WebGPU render backend](worklog/webgpu_render_backend.md)
 
 `VulkanTexels` and `WebGpuTexels` each have their own `Region` of texels,
@@ -919,6 +923,25 @@ and slices are spaced differently. Move them into `gb_render`, beside
 `GetTextureSizeInBytes()`, and have both backends use them. A refactor of the
 Vulkan backend with no change in behavior, checked by the existing tests and
 render-check's frames.
+
+## The WebGPU frame as a pass
+
+- **Layers:** render_webgpu
+- **Size:** small
+- **Feature workflow:** no
+- **Depends on:** nothing
+- **Background:** [WebGPU render backend](worklog/webgpu_render_backend.md),
+  Passes, render targets, and depth; `src/gb/render/webgpu/webgpu_backend.cc`
+
+`WebGpuBackend::DoEndFrame()` encodes the frame beside the passes rather than
+as one of them: it sets up the frame's 4-sample color and depth and their
+resolve as `WebGpuPass::Encode()` does for a multisampled pass, and keeps the
+frame's draws under a null pass. Make the frame a pass of the backend's own,
+whose targets are the frame's textures, so there is one way to encode a pass,
+reworking `DoEndFrame()`, the frame's textures, and the null pass's draws
+together. Also remove `WebGpuBackend::LogUnsupported()`, which nothing calls.
+A refactor with no change in behavior, checked by render-check's and
+block-world's scripts run as pages.
 
 ## Floating point render targets
 
@@ -1117,7 +1140,7 @@ Check each by hand in `examples/render-check`.
 
 ## GPU-side kStaticWrite updates
 
-- **Layers:** render_vulkan
+- **Layers:** render_vulkan, render_webgpu
 - **Size:** medium
 - **Feature workflow:** no
 - **Depends on:** nothing
@@ -1128,7 +1151,9 @@ that need the existing contents fail:
 - A partial update of a mipmapped `kStaticWrite` texture fails, as its mipmaps
   would be generated from host memory that doesn't hold the rest of the
   texture. Generating mipmaps on the GPU (with `vkCmdBlitImage`) would let it
-  work, and would be faster for every volatility.
+  work, and would be faster for every volatility. `WebGpuBackend` fails it
+  the same way, and generates mipmaps on the CPU too; WebGPU has no blit, so
+  there it would take a pass per mip level.
 - Growing a `kStaticWrite` render buffer that was recently rendered fails, as
   the old values can't be read back. A device to device copy from the old
   buffer would keep them. Nothing grows one today.
