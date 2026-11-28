@@ -37,8 +37,8 @@ elseif (CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
   add_compile_options(/WX)
 endif()
 
-# Picks the platform's implementation of render_check_backend.h, and its backend
-# libraries.
+# Picks the implementation of render_check_backend.h for the platform's render
+# backend (vulkan_ natively), and its libraries.
 if (EMSCRIPTEN)
   message(FATAL_ERROR "render-check doesn't build for the web yet.")
 else()

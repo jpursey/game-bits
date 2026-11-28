@@ -62,9 +62,14 @@ class VulkanRenderCheckBackend final : public RenderCheckBackend {
 bool VulkanRenderCheckBackend::Init() {
   message_system_ = gb::MessageSystem::Create(&dispatcher_);
   if (message_system_ == nullptr) {
+    LOG(ERROR) << "Could not create the message system for window events";
     return false;
   }
   sdl_channel_ = message_system_->AddChannel("sdl");
+  if (sdl_channel_ == gb::kNoMessageEndpointId) {
+    LOG(ERROR) << "Could not add the channel for window events";
+    return false;
+  }
 
   auto window = gb::SdlVulkanWindow::Create(
       gb::ContextBuilder()
