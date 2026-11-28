@@ -206,6 +206,16 @@ tools/install-naga.sh ~/naga 30.0.2
 export PATH=~/naga/bin:$PATH
 ```
 
+render-check builds for the web this way, as a page that draws with `WebGpuBackend` (`examples/render-check/webgpu_render_check_backend.cc`, which its `CMakeLists.txt` picks in a web build), and its scripts run as a page with `tools/run-program.sh`, on SwiftShader:
+
+```
+emcmake cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -S examples/render-check -B examples/render-check/out/build/web-Release
+cmake --build examples/render-check/out/build/web-Release
+tools/run-program.sh --exe bin/render_check.html --script examples/render-check/scripts/textures.txt
+```
+
+Its frames show what the Linux build's do, apart from what differs between the backends: multisampled edges, the GPU memory line (the backend's own count), the multi-draw line (WebGPU has none), and the "Update part of the drawn texture" and "Set layer 0 of the drawn array" checks, which succeed on WebGPU, as the page expects (`RenderCheckBackend::CanUpdateDrawnStaticTextures()`).
+
 ### Checks
 
 Every change is checked as follows:
