@@ -314,12 +314,12 @@ Cloud sessions have Playwright 1.63.0 and its Chromium, which
 installs the same version, with its Chromium and the libraries it needs, in a
 composite action `.github/actions/playwright` (`npm install
 playwright@<version>` into a folder of its own, then `playwright install
---with-deps --only-shell chromium`), cached by version, with
-`PLAYWRIGHT_VERSION` set once in `cmake.yml`. It installs Chromium's headless
-shell only, which is what `chromium.launch()` runs headless, as `run-page.js`
-launches it, so a launch that needs the full browser (a `channel`, or
-`headless: false`) needs the action to install it too. It is a dependency of CI only, for web tools, which the owner
-has agreed to.
+--with-deps --only-shell chromium`), cached by its version and the action's
+own file, with `PLAYWRIGHT_VERSION` set once in `cmake.yml`. It installs
+Chromium's headless shell only, which is what `chromium.launch()` runs
+headless, as `run-page.js` launches it, so a launch that needs the full browser
+(a `channel`, or `headless: false`) needs the action to install it too. It is
+a dependency of CI only, for web tools, which the owner has agreed to.
 
 **Brittleness:** `run-page.js` and the shell agree on `gbFiles`, `gbExit`, and
 `Module.FS`, by name. Both are in Game Bits, and the template's CI run
@@ -518,7 +518,7 @@ Depends on: CL1 to CL4.
 - SDL in a page, as [SDL](#sdl) lists, with the template's log: window and
   canvas size, resize, keys and mouse.
 
-### CL6 [~] CI: the template in a headless browser
+### CL6 [x] CI: the template in a headless browser
 
 Depends on: CL5, *Web platform* CL8.
 

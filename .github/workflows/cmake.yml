@@ -269,12 +269,14 @@ jobs:
       working-directory: ${{github.workspace}}
       run: |
         tools/run-program.sh --exe templates/sdl/bin/sdl_template.html --press-keys "A Escape" --out-dir out/run/sdl_template/keys
+        grep "Key down: A" out/run/sdl_template/keys/stderr.txt
         grep "Key down: Escape" out/run/sdl_template/keys/stderr.txt
 
     - name: Show the pages' logs
       if: failure()
       working-directory: ${{github.workspace}}
       run: |
+        shopt -s nullglob
         for log in out/run/sdl_template/*/stderr.txt; do
           echo "::group::$log"
           cat "$log"
