@@ -46,7 +46,7 @@ bool Run(gb::ValidatedContext& context,
 const gb::CliCommand kProgram = {
     .name = "render_check",
     .help =
-        "Exercises the Vulkan backend: by hand, or with a pilot script that "
+        "Exercises the render backend: by hand, or with a pilot script that "
         "presses the panel's buttons and saves frames.",
     .flags = {&gb::kCliPilotScript, &gb::kCliPilotOutput},
     .run = Run,

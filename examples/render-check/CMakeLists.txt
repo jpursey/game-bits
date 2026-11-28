@@ -37,9 +37,26 @@ elseif (CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
   add_compile_options(/WX)
 endif()
 
+# Picks the implementation of render_check_backend.h for the platform's render
+# backend (vulkan_ natively), and its libraries.
+if (EMSCRIPTEN)
+  message(FATAL_ERROR "render-check doesn't build for the web yet.")
+else()
+  set(render_check_backend_SOURCE
+    vulkan_render_check_backend.cc
+  )
+  set(render_check_backend_DEPS
+    gb_message
+    gb_render_vulkan
+    gb_render_vulkan_sdl
+  )
+endif()
+
 set(render_check_SOURCE
   main.cc
   render_check.cc render_check.h
+  render_check_backend.h
+  ${render_check_backend_SOURCE}
 )
 
 set(render_check_DEPS
@@ -58,16 +75,14 @@ set(render_check_DEPS
   gb_game
   gb_imgui
   gb_imgui_sdl
-  gb_message
   gb_pilot
   gb_pilot_script
   gb_pilot_sdl
   gb_render
-  gb_render_vulkan
-  gb_render_vulkan_sdl
   gb_resource
   sdl2
   sdl2_main
+  ${render_check_backend_DEPS}
 )
 
 gb_add_win_executable(render_check)
