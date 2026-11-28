@@ -259,17 +259,19 @@ change what frame N reads. So the Vulkan backend's per-frame copies of
   where every filter is linear (a filtered, mipmapped texture), and otherwise
   1, as WebGPU allows nothing else. `kClampBorder` fails (see
   [The gaps](#the-gaps)).
-- **Release:** a resource's destructor calls `Destroy()` on its texture or
-  buffer, which frees the GPU memory once work already submitted is done, so
-  memory doesn't wait for JavaScript's garbage collector. Nothing is recorded
-  outside `EndFrame()`, so no unsubmitted work can still use it.
+- **Release:** a resource's destructor writes its pending changes, and gives
+  its texture or buffer to the backend, which calls `Destroy()` on it once the
+  frame being drawn is submitted, as a draw gathered in the frame may use it.
+  `Destroy()` frees the GPU memory once work already submitted is done, so
+  memory doesn't wait for JavaScript's garbage collector.
 - `GetAllocatedBytes()` adds and subtracts each buffer's and texture's size
   as it is created and destroyed, which render-check shows where Vulkan shows
   VMA's total.
 
-**Brittleness:** `Destroy()` is safe only because every command is recorded
-and submitted inside `EndFrame()`. A later change that records work elsewhere
-(such as uploads on another thread) must keep a destroyed resource out of it.
+**Brittleness:** `Destroy()` is safe only because it waits for the frame's
+submit, after which nothing recorded can use the resource. A later change that
+records work outside a frame (such as uploads on another thread) must keep a
+destroyed resource out of it.
 The class comment says so.
 
 ### Bindings
@@ -707,15 +709,20 @@ change each frame) run with `tools/run-program.sh`:
   naming the limit. A slot never moves and a factory's buffers never grow
   (it adds another), so a bind group is never made again for its constants;
   CL5's texture and storage buffer bindings are what will make them again.
-- A draw holds the handles it draws with (pipeline, bind groups, buffers)
-  until the frame is encoded, so what it was drawn from may be destroyed
-  before the frame ends, as render-check's recreated instances are. For that,
-  a render buffer is released rather than destroyed, and its memory is freed
-  once nothing holds it. `WebGpuTexels` still destroys its texture, which
-  nothing binds yet; CL5, which binds them, releases it the same way. A slot
-  freed in a frame may be taken and written by
-  new binding data before the frame ends; only a draw of destroyed binding
-  data sees it.
+- Draws are gathered as they are made and encoded as the frame ends, so what
+  a draw uses may be destroyed before then, as render-check's recreated
+  instances are. A draw holds the handles it draws with (pipeline, bind
+  groups, buffers), and a destroyed resource writes its last changes at once
+  and hands its buffer or texture to the backend (`DestroyAfterFrame()`),
+  which destroys it once the frame is submitted and only then takes its bytes
+  from `GetAllocatedBytes()`. A destroyed binding data's slot is returned to
+  its factory then too (`ReleaseAfterFrame()`), so it isn't written by new
+  binding data while the frame may still read it. This is the backend's one
+  place for it, which CL5 to CL7's resources use as they are added.
+- Each draw sets only the pipeline, bind groups, and buffers that differ from
+  the draw before it, as each call reaches JavaScript.
+- Draws are kept by view order only. CL6 and CL7 key them by pass, then view
+  order, as the plan's Frames section has it.
 - Vertex attributes are packed as Vulkan's are. WebGPU needs each attribute's
   offset to be a multiple of 4 (or of its size, if smaller), and the vertex's
   size a multiple of 4, so a vertex type that packs otherwise fails to create
