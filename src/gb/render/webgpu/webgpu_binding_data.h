@@ -19,6 +19,8 @@
 #include "gb/render/render_types.h"
 #include "gb/render/webgpu/webgpu_backend.h"
 #include "gb/render/webgpu/webgpu_format.h"
+#include "gb/render/webgpu/webgpu_texels.h"
+#include "gb/resource/resource.h"
 #include "webgpu/webgpu_cpp.h"
 
 namespace gb {
@@ -34,6 +36,10 @@ class WebGpuBindingData;
 // of them, which holds all of its constants bindings, each at an offset of its
 // own. A factory is shared by what makes its binding data (a binding layout or
 // a pipeline) and each binding data, so either may outlive the other.
+//
+// A texture binding at index `n` is a float texture at WGSL binding `2n` and a
+// filtering sampler at `2n + 1`, and a storage buffer a read-only storage
+// buffer at `2n` (see GetWgslBinding()).
 //
 // This class is thread-safe.
 class WebGpuBindingDataFactory final
@@ -51,9 +57,9 @@ class WebGpuBindingDataFactory final
   };
 
   // Creates the factory for the bindings in `bindings` that are in `set`.
-  // Returns null, having logged why, if a binding can't be bound yet (only
-  // constants can), its index is beyond kMaxWebGpuBindingIndex, or its
-  // constants are beyond the device's maxUniformBufferBindingSize.
+  // Returns null, having logged why, if a binding's index is beyond
+  // kMaxWebGpuBindingIndex, or its constants are beyond the device's
+  // maxUniformBufferBindingSize.
   //
   // A view's bindings are visible in both stages, as every pipeline using its
   // binding layout shares them.
@@ -92,6 +98,8 @@ class WebGpuBindingDataFactory final
                            std::vector<Binding> bindings, int64_t slot_size,
                            wgpu::BindGroupLayout layout);
 
+  WebGpuBackend* GetBackend() const { return backend_; }
+
   // Returns a free slot, adding a buffer if there is none.
   Slot AllocateSlot() ABSL_LOCKS_EXCLUDED(mutex_);
 
@@ -119,13 +127,20 @@ class WebGpuBindingDataFactory final
 // are written to a CPU copy and marked, and the changes are written into the
 // slot as the next frame ends, so changing them never changes the bind group.
 //
+// A texture or storage buffer binding binds what was set, or the backend's
+// default for its type if nothing was. Setting one makes the bind group again
+// when it is next drawn, so a draw made before the change in the same frame
+// draws with what was bound when it was made.
+//
 // This class is thread-compatible.
 class WebGpuBindingData final : public BindingData, public WebGpuPendingWrite {
  public:
   ~WebGpuBindingData() override;
 
   const WebGpuBindingDataFactory* GetFactory() const { return factory_.get(); }
-  const wgpu::BindGroup& GetBindGroup() const { return bind_group_; }
+  // Returns the bind group, made again if a texture or storage buffer binding
+  // changed since it was last made.
+  const wgpu::BindGroup& GetBindGroup();
 
   void WritePending(const wgpu::Queue& queue,
                     const wgpu::CommandEncoder& encoder) override;
@@ -142,17 +157,30 @@ class WebGpuBindingData final : public BindingData, public WebGpuPendingWrite {
 
   WebGpuBindingData(WebGpuBackend* backend, RenderPipeline* pipeline,
                     std::shared_ptr<WebGpuBindingDataFactory> factory,
-                    std::optional<WebGpuBindingDataFactory::Slot> slot,
-                    wgpu::BindGroup bind_group);
+                    std::optional<WebGpuBindingDataFactory::Slot> slot);
 
   // Returns the binding at `index`, or null if there is none.
   const WebGpuBindingDataFactory::Binding* FindBinding(int index) const;
+
+  // Makes the bind group from the slot and what is bound.
+  void MakeBindGroup();
+
+  // Adds the bind group entries of a texture binding at `index`, whose
+  // texels are bound, or the default's if they are null.
+  void AddTextureEntries(int index, const WebGpuTexels* texels,
+                         std::vector<wgpu::BindGroupEntry>* entries) const;
 
   const std::shared_ptr<WebGpuBindingDataFactory> factory_;
 
   // The slot, if the set has constants.
   const std::optional<WebGpuBindingDataFactory::Slot> slot_;
-  const wgpu::BindGroup bind_group_;
+
+  // The resource bound at each texture and storage buffer binding index, or
+  // null for the default.
+  std::vector<Resource*> resources_;
+
+  // Null until it is first made, and when a resource binding changed.
+  wgpu::BindGroup bind_group_;
 
   // The slot's CPU copy, and the bytes of it changed since the GPU was last
   // written.

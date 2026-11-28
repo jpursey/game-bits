@@ -12,7 +12,15 @@
 #include "absl/log/log.h"
 #include "absl/memory/memory.h"
 #include "absl/synchronization/mutex.h"
+#include "gb/render/storage_buffer.h"
+#include "gb/render/texture.h"
+#include "gb/render/texture_array.h"
+#include "gb/render/volume_texture.h"
 #include "gb/render/webgpu/webgpu_format.h"
+#include "gb/render/webgpu/webgpu_render_buffer.h"
+#include "gb/render/webgpu/webgpu_texture.h"
+#include "gb/render/webgpu/webgpu_texture_array.h"
+#include "gb/render/webgpu/webgpu_volume_texture.h"
 
 namespace gb {
 
@@ -38,8 +46,9 @@ wgpu::ShaderStage GetShaderStages(ShaderTypes types) {
 std::shared_ptr<WebGpuBindingDataFactory> WebGpuBindingDataFactory::Create(
     WebGpuBackend* backend, BindingSet set,
     absl::Span<const gb::Binding> bindings) {
-  const int64_t offset_alignment =
-      backend->GetLimits().minUniformBufferOffsetAlignment;
+  const wgpu::Limits& limits = backend->GetLimits();
+  const int64_t offset_alignment = limits.minUniformBufferOffsetAlignment;
+  const int64_t max_constants_size = limits.maxUniformBufferBindingSize;
   std::vector<Binding> set_bindings;
   int64_t slot_size = 0;
   std::vector<wgpu::BindGroupLayoutEntry> entries;
@@ -47,23 +56,10 @@ std::shared_ptr<WebGpuBindingDataFactory> WebGpuBindingDataFactory::Create(
     if (binding.set != set) {
       continue;
     }
-    if (binding.binding_type != BindingType::kConstants) {
-      LOG(ERROR) << "The WebGPU backend doesn't support binding type "
-                 << static_cast<int>(binding.binding_type) << " yet";
-      return nullptr;
-    }
     if (binding.index > kMaxWebGpuBindingIndex) {
       LOG(ERROR) << "Binding index " << binding.index
                  << " is beyond the WebGPU backend's limit of "
                  << kMaxWebGpuBindingIndex;
-      return nullptr;
-    }
-    const int64_t max_size =
-        static_cast<int64_t>(backend->GetLimits().maxUniformBufferBindingSize);
-    if (binding.data_type->GetSize() > max_size) {
-      LOG(ERROR) << "Constants of " << binding.data_type->GetSize()
-                 << " bytes are beyond the WebGPU device's limit of "
-                 << max_size;
       return nullptr;
     }
     if (binding.index >= static_cast<int>(set_bindings.size())) {
@@ -73,23 +69,59 @@ std::shared_ptr<WebGpuBindingDataFactory> WebGpuBindingDataFactory::Create(
     set_binding.binding_type = binding.binding_type;
     set_binding.data_type = binding.data_type;
 
-    // A uniform binding is bound in whole 16-byte rows, as WGSL lays it out.
-    set_binding.offset = AlignUp(slot_size, offset_alignment);
-    set_binding.size = AlignUp(binding.data_type->GetSize(), 16);
-    slot_size = set_binding.offset + set_binding.size;
-
-    wgpu::BindGroupLayoutEntry& entry = entries.emplace_back();
-    entry.binding = static_cast<uint32_t>(
-        GetWgslBinding(binding.index, WgslBindingKind::kResource));
-
     // A view's bindings are made once for every pipeline that uses the
     // binding layout, whose shaders may read them in either stage.
-    entry.visibility =
+    const wgpu::ShaderStage visibility =
         set == BindingSet::kView
             ? wgpu::ShaderStage::Vertex | wgpu::ShaderStage::Fragment
             : GetShaderStages(binding.shader_types);
-    entry.buffer.type = wgpu::BufferBindingType::Uniform;
-    entry.buffer.minBindingSize = static_cast<uint64_t>(set_binding.size);
+    wgpu::BindGroupLayoutEntry& entry = entries.emplace_back();
+    entry.binding = static_cast<uint32_t>(
+        GetWgslBinding(binding.index, WgslBindingKind::kResource));
+    entry.visibility = visibility;
+    wgpu::TextureViewDimension view_dimension =
+        wgpu::TextureViewDimension::Undefined;
+    switch (binding.binding_type) {
+      case BindingType::kNone:
+        break;
+      case BindingType::kConstants: {
+        if (binding.data_type->GetSize() > max_constants_size) {
+          LOG(ERROR) << "Constants of " << binding.data_type->GetSize()
+                     << " bytes are beyond the WebGPU device's limit of "
+                     << max_constants_size;
+          return nullptr;
+        }
+
+        // A uniform binding is bound in whole 16-byte rows, as WGSL lays it
+        // out.
+        set_binding.offset = AlignUp(slot_size, offset_alignment);
+        set_binding.size = AlignUp(binding.data_type->GetSize(), 16);
+        slot_size = set_binding.offset + set_binding.size;
+        entry.buffer.type = wgpu::BufferBindingType::Uniform;
+        entry.buffer.minBindingSize = static_cast<uint64_t>(set_binding.size);
+      } break;
+      case BindingType::kStorageBuffer:
+        entry.buffer.type = wgpu::BufferBindingType::ReadOnlyStorage;
+        break;
+      case BindingType::kTexture:
+        view_dimension = wgpu::TextureViewDimension::e2D;
+        break;
+      case BindingType::kTextureArray:
+        view_dimension = wgpu::TextureViewDimension::e2DArray;
+        break;
+      case BindingType::kVolumeTexture:
+        view_dimension = wgpu::TextureViewDimension::e3D;
+        break;
+    }
+    if (view_dimension != wgpu::TextureViewDimension::Undefined) {
+      entry.texture.sampleType = wgpu::TextureSampleType::Float;
+      entry.texture.viewDimension = view_dimension;
+      wgpu::BindGroupLayoutEntry& sampler = entries.emplace_back();
+      sampler.binding = static_cast<uint32_t>(
+          GetWgslBinding(binding.index, WgslBindingKind::kSampler));
+      sampler.visibility = visibility;
+      sampler.sampler.type = wgpu::SamplerBindingType::Filtering;
+    }
   }
 
   wgpu::BindGroupLayoutDescriptor descriptor;
@@ -131,28 +163,8 @@ std::unique_ptr<WebGpuBindingData> WebGpuBindingDataFactory::NewBindingData(
   if (slot_size_ > 0) {
     slot = AllocateSlot();
   }
-  std::vector<wgpu::BindGroupEntry> entries;
-  const int binding_count = static_cast<int>(bindings_.size());
-  for (int index = 0; index < binding_count; ++index) {
-    const Binding& binding = bindings_[index];
-    if (binding.binding_type != BindingType::kConstants) {
-      continue;
-    }
-    wgpu::BindGroupEntry& entry = entries.emplace_back();
-    entry.binding = static_cast<uint32_t>(
-        GetWgslBinding(index, WgslBindingKind::kResource));
-    entry.buffer = slot->buffer;
-    entry.offset = static_cast<uint64_t>(slot->offset + binding.offset);
-    entry.size = static_cast<uint64_t>(binding.size);
-  }
-
-  wgpu::BindGroupDescriptor descriptor;
-  descriptor.layout = layout_;
-  descriptor.entryCount = entries.size();
-  descriptor.entries = entries.data();
   return absl::WrapUnique(new WebGpuBindingData(
-      backend_, pipeline, shared_from_this(), std::move(slot),
-      backend_->GetDevice().CreateBindGroup(&descriptor)));
+      backend_, pipeline, shared_from_this(), std::move(slot)));
 }
 
 WebGpuBindingDataFactory::Slot WebGpuBindingDataFactory::AllocateSlot() {
@@ -188,13 +200,12 @@ void WebGpuBindingDataFactory::FreeSlot(Slot slot) {
 WebGpuBindingData::WebGpuBindingData(
     WebGpuBackend* backend, RenderPipeline* pipeline,
     std::shared_ptr<WebGpuBindingDataFactory> factory,
-    std::optional<WebGpuBindingDataFactory::Slot> slot,
-    wgpu::BindGroup bind_group)
+    std::optional<WebGpuBindingDataFactory::Slot> slot)
     : BindingData(pipeline, factory->GetSet()),
       WebGpuPendingWrite(backend),
       factory_(std::move(factory)),
       slot_(std::move(slot)),
-      bind_group_(std::move(bind_group)),
+      resources_(factory_->GetBindings().size()),
       data_(factory_->GetSlotSize()) {}
 
 WebGpuBindingData::~WebGpuBindingData() {
@@ -209,6 +220,94 @@ WebGpuBindingData::~WebGpuBindingData() {
       [factory = factory_, slot = *slot_]() mutable {
         factory->FreeSlot(std::move(slot));
       });
+}
+
+const wgpu::BindGroup& WebGpuBindingData::GetBindGroup() {
+  if (bind_group_ == nullptr) {
+    MakeBindGroup();
+  }
+  return bind_group_;
+}
+
+void WebGpuBindingData::MakeBindGroup() {
+  const DefaultBindings& defaults = GetBackend()->GetDefaultBindings();
+  std::vector<wgpu::BindGroupEntry> entries;
+  const absl::Span<const WebGpuBindingDataFactory::Binding> bindings =
+      factory_->GetBindings();
+  const int binding_count = static_cast<int>(bindings.size());
+  for (int index = 0; index < binding_count; ++index) {
+    const WebGpuBindingDataFactory::Binding& binding = bindings[index];
+    Resource* const resource = resources_[index];
+    switch (binding.binding_type) {
+      case BindingType::kNone:
+        break;
+      case BindingType::kConstants: {
+        wgpu::BindGroupEntry& entry = entries.emplace_back();
+        entry.binding = static_cast<uint32_t>(
+            GetWgslBinding(index, WgslBindingKind::kResource));
+        entry.buffer = slot_->buffer;
+        entry.offset = static_cast<uint64_t>(slot_->offset + binding.offset);
+        entry.size = static_cast<uint64_t>(binding.size);
+      } break;
+      case BindingType::kStorageBuffer: {
+        const RenderBuffer* buffer =
+            resource != nullptr
+                ? GetRenderBuffer(static_cast<StorageBuffer*>(resource))
+                : defaults.storage_buffer;
+        wgpu::BindGroupEntry& entry = entries.emplace_back();
+        entry.binding = static_cast<uint32_t>(
+            GetWgslBinding(index, WgslBindingKind::kResource));
+        entry.buffer =
+            static_cast<const WebGpuRenderBuffer*>(buffer)->GetBuffer();
+      } break;
+      case BindingType::kTexture: {
+        const Texture* texture = resource != nullptr
+                                     ? static_cast<Texture*>(resource)
+                                     : defaults.texture;
+        AddTextureEntries(
+            index, static_cast<const WebGpuTexture*>(texture)->GetTexels(),
+            &entries);
+      } break;
+      case BindingType::kTextureArray: {
+        const TextureArray* texture_array =
+            resource != nullptr ? static_cast<TextureArray*>(resource)
+                                : defaults.texture_array;
+        AddTextureEntries(
+            index,
+            static_cast<const WebGpuTextureArray*>(texture_array)->GetTexels(),
+            &entries);
+      } break;
+      case BindingType::kVolumeTexture: {
+        const VolumeTexture* volume_texture =
+            resource != nullptr ? static_cast<VolumeTexture*>(resource)
+                                : defaults.volume_texture;
+        AddTextureEntries(
+            index,
+            static_cast<const WebGpuVolumeTexture*>(volume_texture)
+                ->GetTexels(),
+            &entries);
+      } break;
+    }
+  }
+
+  wgpu::BindGroupDescriptor descriptor;
+  descriptor.layout = factory_->GetBindGroupLayout();
+  descriptor.entryCount = entries.size();
+  descriptor.entries = entries.data();
+  bind_group_ = GetBackend()->GetDevice().CreateBindGroup(&descriptor);
+}
+
+void WebGpuBindingData::AddTextureEntries(
+    int index, const WebGpuTexels* texels,
+    std::vector<wgpu::BindGroupEntry>* entries) const {
+  wgpu::BindGroupEntry& texture = entries->emplace_back();
+  texture.binding =
+      static_cast<uint32_t>(GetWgslBinding(index, WgslBindingKind::kResource));
+  texture.textureView = texels->GetView();
+  wgpu::BindGroupEntry& sampler = entries->emplace_back();
+  sampler.binding =
+      static_cast<uint32_t>(GetWgslBinding(index, WgslBindingKind::kSampler));
+  sampler.sampler = texels->GetSampler();
 }
 
 const WebGpuBindingDataFactory::Binding* WebGpuBindingData::FindBinding(
@@ -252,30 +351,76 @@ bool WebGpuBindingData::ValidateDataType(int index,
 }
 
 void WebGpuBindingData::DoSet(int index, const void* value) {
-  // Only constants bindings can be made so far.
   const WebGpuBindingDataFactory::Binding& binding =
       factory_->GetBindings()[index];
-  if (binding.binding_type != BindingType::kConstants) {
-    return;
+  Resource* resource = nullptr;
+  switch (binding.binding_type) {
+    case BindingType::kNone:
+      return;
+    case BindingType::kConstants: {
+      const int64_t size = binding.data_type->GetSize();
+      std::memcpy(data_.data() + binding.offset, value, size);
+      if (pending_.Add(binding.offset, binding.offset + size)) {
+        MarkPendingWrite();
+      }
+      return;
+    }
+    case BindingType::kStorageBuffer:
+      resource = *static_cast<StorageBuffer* const*>(value);
+      break;
+    case BindingType::kTexture:
+      resource = *static_cast<Texture* const*>(value);
+      break;
+    case BindingType::kTextureArray:
+      resource = *static_cast<TextureArray* const*>(value);
+      break;
+    case BindingType::kVolumeTexture:
+      resource = *static_cast<VolumeTexture* const*>(value);
+      break;
   }
-  const int64_t size = binding.data_type->GetSize();
-  std::memcpy(data_.data() + binding.offset, value, size);
-  if (pending_.Add(binding.offset, binding.offset + size)) {
-    MarkPendingWrite();
+  if (resources_[index] != resource) {
+    resources_[index] = resource;
+    bind_group_ = nullptr;
   }
 }
 
 void WebGpuBindingData::DoGet(int index, void* value) const {
   const WebGpuBindingDataFactory::Binding& binding =
       factory_->GetBindings()[index];
-  if (binding.binding_type != BindingType::kConstants) {
-    return;
+  Resource* const resource = resources_[index];
+  switch (binding.binding_type) {
+    case BindingType::kNone:
+      break;
+    case BindingType::kConstants:
+      std::memcpy(value, data_.data() + binding.offset,
+                  binding.data_type->GetSize());
+      break;
+    case BindingType::kStorageBuffer:
+      *static_cast<StorageBuffer**>(value) =
+          static_cast<StorageBuffer*>(resource);
+      break;
+    case BindingType::kTexture:
+      *static_cast<Texture**>(value) = static_cast<Texture*>(resource);
+      break;
+    case BindingType::kTextureArray:
+      *static_cast<TextureArray**>(value) =
+          static_cast<TextureArray*>(resource);
+      break;
+    case BindingType::kVolumeTexture:
+      *static_cast<VolumeTexture**>(value) =
+          static_cast<VolumeTexture*>(resource);
+      break;
   }
-  std::memcpy(value, data_.data() + binding.offset,
-              binding.data_type->GetSize());
 }
 
-void WebGpuBindingData::DoGetDependencies(ResourceDependencyList*) const {}
+void WebGpuBindingData::DoGetDependencies(
+    ResourceDependencyList* dependencies) const {
+  for (Resource* resource : resources_) {
+    if (resource != nullptr) {
+      dependencies->push_back(resource);
+    }
+  }
+}
 
 void WebGpuBindingData::WritePending(const wgpu::Queue& queue,
                                      const wgpu::CommandEncoder&) {
