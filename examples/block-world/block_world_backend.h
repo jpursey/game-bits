@@ -28,9 +28,9 @@ class BlockWorldBackend {
   static uint32_t GetWindowFlags();
 
   // Creates the backend, drawing into the context's SDL_Window, and taking
-  // anything else it needs from `context` (such as the message system and
-  // channel the window's SDL events are sent on). Returns null, having logged
-  // an error, if it can't.
+  // anything else it needs from `context` (Vulkan's takes the message system
+  // and channel the window's SDL events are sent on). Returns null, having
+  // logged an error, if it can't.
   static std::unique_ptr<gb::RenderBackend> Create(
       const gb::ValidatedContext& context);
 
