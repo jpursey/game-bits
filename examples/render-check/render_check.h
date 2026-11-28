@@ -20,8 +20,6 @@
 #include "gb/game/game.h"
 #include "gb/image/pixel.h"
 #include "gb/imgui/imgui_instance.h"
-#include "gb/message/message_dispatcher.h"
-#include "gb/message/message_system.h"
 #include "gb/pilot/pilot.h"
 #include "gb/pilot/sdl/pilot_sdl.h"
 #include "gb/render/draw_list.h"
@@ -32,16 +30,19 @@
 #include "gb/render/render_view.h"
 #include "gb/render/storage_buffer.h"
 #include "gb/render/volume_texture.h"
-#include "gb/render/vulkan/vulkan_backend.h"
 #include "gb/resource/resource_set.h"
 #include "gb/resource/resource_system.h"
+
+// Game includes
+#include "render_check_backend.h"
 
 //==============================================================================
 // LogCounter
 //==============================================================================
 
-// Counts warnings and errors logged from any thread, including the Vulkan
-// validation layer's messages, and keeps the most recent ones.
+// Counts warnings and errors logged from any thread, including the render
+// backend's (such as Vulkan's validation layer), and keeps the most recent
+// ones.
 class LogCounter final : public absl::LogSink {
  public:
   struct Counts {
@@ -66,7 +67,7 @@ class LogCounter final : public absl::LogSink {
 // RenderCheck
 //==============================================================================
 
-// Exercises the Vulkan backend: window resizing, binding data churn, texture
+// Exercises the render backend: window resizing, binding data churn, texture
 // and texture array updates while they are drawn, each texture format, volume
 // textures, storage buffers, mesh pools and indirect draws, each material blend
 // mode, and render passes drawing into render targets.
@@ -248,14 +249,13 @@ class RenderCheck final : public gb::Game {
 
   SDL_Window* window_ = nullptr;
   LogCounter log_counter_;
-  gb::ThreadMessageDispatcher dispatcher_;
-  std::unique_ptr<gb::MessageSystem> message_system_;
-  gb::MessageEndpointId sdl_channel_ = gb::kNoMessageEndpointId;
   std::unique_ptr<gb::PilotSdl> pilot_sdl_;
   gb::PilotHandle gui_under_limit_;
   std::unique_ptr<gb::ResourceSystem> resource_system_;
+
+  // Outlives render_system_, which owns the render backend it passed on.
+  std::unique_ptr<RenderCheckBackend> backend_;
   std::unique_ptr<gb::RenderSystem> render_system_;
-  gb::VulkanBackend* backend_ = nullptr;
   std::unique_ptr<gb::ImGuiInstance> gui_instance_;
   gb::ResourceSet resources_;
 

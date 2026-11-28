@@ -510,26 +510,32 @@ a backend beyond `RenderBackend`:
 ```
 class RenderCheckBackend {
  public:
-  // Creates the backend for the platform, drawing into the window.
-  static std::unique_ptr<RenderCheckBackend> Create(SDL_Window* window);
-  virtual ~RenderCheckBackend() = default;
-
   // Flags for SDL_CreateWindow(): SDL_WINDOW_VULKAN for Vulkan, none for
   // WebGPU.
   static uint32_t GetWindowFlags();
 
-  // Passes the RenderBackend on, for RenderSystem to own. Called once.
+  // Creates the backend for the platform, drawing into the window.
+  static std::unique_ptr<RenderCheckBackend> Create(SDL_Window* window);
+  virtual ~RenderCheckBackend() = default;
+
+  // Passes the RenderBackend on, for RenderSystem to own. Called once. This
+  // must outlive it.
   virtual std::unique_ptr<RenderBackend> TakeRenderBackend() = 0;
 
   // Initializes ImGui's SDL support for the backend.
-  virtual void InitImGui(SDL_Window* window) = 0;
+  virtual void InitImGui() = 0;
 
   // Called with every SDL event the game reads.
   virtual void OnEvent(const SDL_Event& event) = 0;
 
-  virtual int64_t GetGpuBytes() = 0;
-  virtual bool IsMultiDrawSupported() = 0;
+  virtual int64_t GetGpuBytes() const = 0;
+  virtual bool IsMultiDrawSupported() const = 0;
   virtual void SetMultiDrawEnabled(bool enabled) = 0;
+
+  // Whether part of a kStaticWrite texture or texture array can be updated
+  // once it has been drawn: false for Vulkan, which fails it while the
+  // texture may be in use, and true for WebGPU, which writes it at once.
+  virtual bool CanUpdateDrawnStaticTextures() const = 0;
 };
 ```
 
@@ -537,20 +543,24 @@ class RenderCheckBackend {
   `SdlVulkanWindow`, its message system and `ThreadMessageDispatcher` (which
   only carry window events to it, so `OnEvent()` sends them), `VulkanBackend`
   with validation on, `ImGui_ImplSDL2_InitForVulkan`, VMA's total, and
-  multi-draw.
+  multi-draw. Its `CanUpdateDrawnStaticTextures()` is false, so render-check's
+  "Update part of the drawn texture" and "Set layer 0 of the drawn array"
+  checks expect a failure there, as now (CL8a).
 - `webgpu_render_check_backend.cc`: `WebGpuBackend`,
-  `ImGui_ImplSDL2_InitForOpenGL(window, nullptr)`, `GetAllocatedBytes()`, and
-  no multi-draw. `OnEvent()` does nothing. Game Bits' copy of ImGui's SDL
-  backend has no `InitForOther()` (newer ImGui does), and its
-  `InitForOpenGL()` only calls the same shared `ImGui_ImplSDL2_Init()`,
-  ignoring its context, where `InitForVulkan()` asserts that SDL has Vulkan,
-  which a web build's SDL doesn't. A comment there says why.
+  `ImGui_ImplSDL2_InitForOpenGL(window, nullptr)`, `GetAllocatedBytes()`, no
+  multi-draw, and `CanUpdateDrawnStaticTextures()` true. `OnEvent()` does
+  nothing. Game Bits' copy of ImGui's SDL backend has no `InitForOther()`
+  (newer ImGui does), and its `InitForOpenGL()` only calls the same shared
+  `ImGui_ImplSDL2_Init()`, ignoring its context, where `InitForVulkan()`
+  asserts that SDL has Vulkan, which a web build's SDL doesn't. A comment
+  there says why.
 - `CMakeLists.txt` picks the file and the backend library with `if
   (EMSCRIPTEN)`, as Game Bits' modules pick platform files, and embeds the
   same shaders (as WGSL in a web build).
-- The panel's "Vulkan" wording becomes "the render backend", and the GPU
-  memory line reads "GPU memory (backend's count)" on the web. The shared code
-  has no `#ifdef`.
+- The help text and comments that named Vulkan say "the render backend"
+  (CL8a); the panel itself never named it. The GPU memory line reads "GPU
+  memory (backend's count)" on the web, which CL8b adds to the interface. The
+  shared code has no `#ifdef`.
 - The scripts are unchanged. A frame's text that names a platform (the
   multi-draw line: "Indirect, a call per range") differs, as it does on a
   Vulkan device without multi-draw.
@@ -812,19 +822,19 @@ Not checked:
 - A real GPU: Chrome on Windows (whose canvas prefers `bgra8unorm`) with the
   canvas configured as `rgba8unorm`, and whether its sRGB resolve differs
   from SwiftShader's. The copy is right either way. (The owner, by hand, after
-  CL8.)
+  CL8b.)
 - Texture arrays beyond 256 layers where an adapter allows them.
 - `Destroy()` freeing memory promptly, so render-check's GPU bytes stay level
-  in `instances.txt`. (CL8)
+  in `instances.txt`. (CL8b)
 - How long render-check's scripts take on SwiftShader, against
-  `run-program.sh`'s timeout. (CL8)
+  `run-program.sh`'s timeout. (CL8b)
 - Installing `naga` in CI, and its cache. (CL9)
 - A web build with threads, which nothing checks.
 
 ## CLs
 
 Each CL that draws is checked by a scratch page in the session's scratchpad
-until render-check runs (CL8): a `Game` like `templates/sdl` with a
+until render-check runs (CL8b): a `Game` like `templates/sdl` with a
 `RenderSystem` on `WebGpuBackend`, linked against the CL's build, drawing
 render-check's pieces with its shaders, run with `tools/run-program.sh` and a
 `--steps` script that saves frames, which the session reads. The CL's
@@ -833,8 +843,8 @@ compares them with the same pieces in render-check's Linux frames.
 
 CL1 and CL3 can run at the same time, and CL2 any time after CL1. CL5 and CL6
 each depend on CL4, and can run at the same time; CL7 follows CL5, whose
-textures render targets are. CL8 needs every one before it, and CL9 needs
-CL8.
+textures render targets are. CL8a can be done at any time; CL8b needs every
+one before it, and CL9 needs CL8b.
 
 ### CL1 [x] build: shaders converted to WGSL in a web build
 
@@ -911,7 +921,7 @@ Depends on: *Programs in the browser* CL1 and CL4, *Web platform* CL6.
 - The same page creating and destroying a hundred 64 KiB buffers and
   textures a frame for 300 frames: `GetAllocatedBytes()` returns to where it
   started, with no WebGPU errors. Whether the browser frees the memory at once
-  isn't visible to the page; CL8's `instances.txt` run is the check that it
+  isn't visible to the page; CL8b's `instances.txt` run is the check that it
   doesn't grow.
 
 ### CL4 [x] render: shaders, bindings, and pipelines draw quads
@@ -990,21 +1000,36 @@ Depends on: CL5.
   resizing, as `passes.txt` does: its frames match render-check's Linux
   `passes.txt` frames, apart from the shade of the multisampled edges.
 
-### CL8 [ ] examples: render-check in the browser
+### CL8a [x] examples: render-check chooses its backend
 
-Depends on: CL2, CL6, CL7, *Programs in the browser* CL5.
+Depends on: nothing.
 
-- `RenderCheckBackend` and its two files, as in
-  [render-check on the web](#render-check-on-the-web); `render_check.cc`
-  and `main.cc` lose their Vulkan names.
-- render-check's `CMakeLists.txt` picks the file and backend library.
-- README.md: building render-check for the web, and opening it.
-- CLAUDE.md's Web section: running render-check's scripts in a page.
+- `RenderCheckBackend` (`render_check_backend.h`) and
+  `vulkan_render_check_backend.cc`, as in
+  [render-check on the web](#render-check-on-the-web); `render_check.cc`,
+  `render_check.h`, and `main.cc` lose their Vulkan names.
+- render-check's `CMakeLists.txt` picks the backend's file and libraries with
+  `if (EMSCRIPTEN)`, failing to configure for the web until CL8b adds its file.
+- A cross-platform change: render-check draws as before, through the
+  interface.
 
 **Verify**
 - Standard checks. Linux: render-check's seven scripts pass, and their frames
   are byte for byte as before this CL. Windows: `build-render-check-windows`
   in a `workflow_dispatch` run.
+
+### CL8b [ ] examples: render-check in the browser
+
+Depends on: CL2, CL6, CL7, CL8a, *Programs in the browser* CL5.
+
+- `webgpu_render_check_backend.cc`, as in
+  [render-check on the web](#render-check-on-the-web), and render-check's
+  `CMakeLists.txt` picking it and `gb_render_webgpu` in a web build.
+- README.md: building render-check for the web, and opening it.
+- CLAUDE.md's Web section: running render-check's scripts in a page.
+
+**Verify**
+- Standard checks.
 - Web: render-check builds in Release, and each of its seven scripts passes
   with `tools/run-program.sh`, within the default timeout. Every saved frame
   is compared with the Linux frame of the same name: the same things in the
@@ -1015,7 +1040,7 @@ Depends on: CL2, CL6, CL7, *Programs in the browser* CL5.
 
 ### CL9 [ ] CI: render-check in a headless browser
 
-Depends on: CL8, *Programs in the browser* CL6.
+Depends on: CL8b, *Programs in the browser* CL6.
 
 - `.github/actions/naga`, `NAGA_VERSION` in `cmake.yml`, and the
   `build-render-check-web` job, as in [Tools and CI](#tools-and-ci).

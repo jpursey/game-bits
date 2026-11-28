@@ -31,8 +31,6 @@
 #include "gb/render/shader.h"
 #include "gb/render/texture.h"
 #include "gb/render/texture_array.h"
-#include "gb/render/vulkan/sdl/sdl_vulkan_window.h"
-#include "gb/render/vulkan/vulkan_allocator.h"
 #include "imgui_impl_sdl.h"
 
 // Game includes
@@ -291,19 +289,12 @@ bool RenderCheck::InitWindow() {
   }
   window_ = SDL_CreateWindow(
       "Render Check", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-      kWindowWidth, kWindowHeight, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE);
+      kWindowWidth, kWindowHeight,
+      RenderCheckBackend::GetWindowFlags() | SDL_WINDOW_RESIZABLE);
   if (window_ == nullptr) {
     LOG(ERROR) << "Could not create SDL window: " << SDL_GetError();
     return false;
   }
-
-  // Window events are handled on the dispatcher's thread, so the backend's
-  // size changed callback is called on another thread.
-  message_system_ = gb::MessageSystem::Create(&dispatcher_);
-  if (message_system_ == nullptr) {
-    return false;
-  }
-  sdl_channel_ = message_system_->AddChannel("sdl");
   return true;
 }
 
@@ -327,37 +318,17 @@ bool RenderCheck::InitRenderSystem() {
     return false;
   }
 
-  auto window = gb::SdlVulkanWindow::Create(
-      gb::ContextBuilder()
-          .SetPtr<SDL_Window>(window_)
-          .SetPtr<gb::MessageSystem>(message_system_.get())
-          .SetValue<gb::MessageEndpointId>(
-              gb::SdlVulkanWindow::kKeySdlEndpointId, sdl_channel_)
-          .Build());
-  if (window == nullptr) {
-    LOG(ERROR) << "Could not create Vulkan window";
+  backend_ = RenderCheckBackend::Create(window_);
+  if (backend_ == nullptr) {
     return false;
   }
-  // Validation is enabled in every build, so a release build (which needs no
-  // debug runtime) can be run directly and still reports validation errors.
-  auto backend = gb::VulkanBackend::Create(
-      gb::ContextBuilder()
-          .SetValue<std::string>(gb::VulkanBackend::kKeyAppName, "Render Check")
-          .SetValue<bool>(gb::VulkanBackend::kKeyEnableDebug, true)
-          .SetOwned<gb::VulkanWindow>(std::move(window))
-          .Build());
-  if (backend == nullptr) {
-    LOG(ERROR) << "Could not create Vulkan backend";
-    return false;
-  }
-  backend_ = backend.get();
 
   // The render system and GUI take the file system and the pilot from the
   // game's context.
   render_system_ = gb::RenderSystem::Create(
       gb::ContextBuilder()
           .SetParent(Context())
-          .SetOwned<gb::RenderBackend>(std::move(backend))
+          .SetOwned<gb::RenderBackend>(backend_->TakeRenderBackend())
           .SetPtr<gb::ResourceSystem>(resource_system_.get())
           .Build());
   if (render_system_ == nullptr) {
@@ -378,7 +349,7 @@ bool RenderCheck::InitGui() {
     LOG(ERROR) << "Could not create GUI instance";
     return false;
   }
-  ImGui_ImplSDL2_InitForVulkan(window_);
+  backend_->InitImGui();
   ImGuiIO& io = ImGui::GetIO();
   io.IniFilename = nullptr;
   io.Fonts->AddFontDefault();
@@ -1197,7 +1168,7 @@ void RenderCheck::CleanUp() {
   resource_system_.reset();
   gui_under_limit_ = {};
   pilot_sdl_.reset();
-  message_system_.reset();
+  backend_.reset();
   if (window_ != nullptr) {
     SDL_DestroyWindow(window_);
     window_ = nullptr;
@@ -1250,7 +1221,7 @@ bool RenderCheck::ProcessEvents() {
       OnKeyDown(event.key.keysym.sym);
     }
     ImGui_ImplSDL2_ProcessEvent(&event);
-    message_system_->Send<SDL_Event>(sdl_channel_, event);
+    backend_->OnEvent(event);
   }
   return true;
 }
@@ -1287,9 +1258,7 @@ void RenderCheck::UpdateFrameStats() {
   if (frame_ % 30 != 1) {
     return;
   }
-  VmaStats stats = {};
-  vmaCalculateStats(backend_->GetAllocator(), &stats);
-  gpu_bytes_ = static_cast<int64_t>(stats.total.usedBytes);
+  gpu_bytes_ = backend_->GetGpuBytes();
   peak_gpu_bytes_ = std::max(peak_gpu_bytes_, gpu_bytes_);
 
   if (const std::optional<int64_t> bytes = gb::GetProcessMemoryBytes();
@@ -1516,8 +1485,9 @@ void RenderCheck::DrawTextureArrayGui() {
   if (ImGui::Button("Set layer 0 of the drawn array")) {
     const std::vector<gb::Pixel> pixels(kArraySize * kArraySize,
                                         gb::Pixel(255, 255, 255));
-    static_write_array_result_ = ResultString(
-        "Set", static_write_array_->Set(0, pixels), /*expected=*/false);
+    static_write_array_result_ =
+        ResultString("Set", static_write_array_->Set(0, pixels),
+                     backend_->CanUpdateDrawnStaticTextures());
   }
   ImGui::TextWrapped("%s", static_write_array_result_.c_str());
 }
@@ -2131,7 +2101,7 @@ void RenderCheck::UpdatePartOfDrawnTexture() {
       ResultString("Update drawn",
                    static_write_texture_.texture->SetRegion(
                        0, 0, kSquareSize, kSquareSize, pixels),
-                   /*expected=*/false);
+                   backend_->CanUpdateDrawnStaticTextures());
 }
 
 void RenderCheck::UpdatePartOfMipmappedTexture() {

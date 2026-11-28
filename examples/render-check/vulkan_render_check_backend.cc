@@ -1,0 +1,113 @@
+// Copyright (c) 2026 John Pursey
+//
+// Use of this source code is governed by an MIT-style License that can be found
+// in the LICENSE file or at https://opensource.org/licenses/MIT.
+
+#include <memory>
+#include <string>
+#include <utility>
+
+#include "SDL.h"
+#include "absl/log/log.h"
+#include "gb/base/context_builder.h"
+#include "gb/message/message_dispatcher.h"
+#include "gb/message/message_system.h"
+#include "gb/render/vulkan/sdl/sdl_vulkan_window.h"
+#include "gb/render/vulkan/vulkan_allocator.h"
+#include "gb/render/vulkan/vulkan_backend.h"
+#include "imgui_impl_sdl.h"
+#include "render_check_backend.h"
+
+namespace {
+
+// Draws with gb::VulkanBackend, with validation enabled in every build, so a
+// release build (which needs no debug runtime) can be run directly and still
+// reports validation errors.
+class VulkanRenderCheckBackend final : public RenderCheckBackend {
+ public:
+  // `window` must outlive this.
+  explicit VulkanRenderCheckBackend(SDL_Window* window) : window_(window) {}
+
+  // Creates the backend, returning false if it can't.
+  bool Init();
+
+  std::unique_ptr<gb::RenderBackend> TakeRenderBackend() override {
+    return std::move(owned_backend_);
+  }
+  void InitImGui() override { ImGui_ImplSDL2_InitForVulkan(window_); }
+  void OnEvent(const SDL_Event& event) override {
+    message_system_->Send<SDL_Event>(sdl_channel_, event);
+  }
+  int64_t GetGpuBytes() const override;
+  bool IsMultiDrawSupported() const override {
+    return backend_->IsMultiDrawSupported();
+  }
+  void SetMultiDrawEnabled(bool enabled) override {
+    backend_->SetMultiDrawEnabled(enabled);
+  }
+  bool CanUpdateDrawnStaticTextures() const override { return false; }
+
+ private:
+  SDL_Window* const window_;
+
+  // Window events are handled on the dispatcher's thread, so the backend's
+  // size changed callback is called on another thread.
+  gb::ThreadMessageDispatcher dispatcher_;
+  std::unique_ptr<gb::MessageSystem> message_system_;
+  gb::MessageEndpointId sdl_channel_ = gb::kNoMessageEndpointId;
+
+  // Owned until TakeRenderBackend() passes it on.
+  std::unique_ptr<gb::VulkanBackend> owned_backend_;
+  gb::VulkanBackend* backend_ = nullptr;
+};
+
+bool VulkanRenderCheckBackend::Init() {
+  message_system_ = gb::MessageSystem::Create(&dispatcher_);
+  if (message_system_ == nullptr) {
+    return false;
+  }
+  sdl_channel_ = message_system_->AddChannel("sdl");
+
+  auto window = gb::SdlVulkanWindow::Create(
+      gb::ContextBuilder()
+          .SetPtr<SDL_Window>(window_)
+          .SetPtr<gb::MessageSystem>(message_system_.get())
+          .SetValue<gb::MessageEndpointId>(
+              gb::SdlVulkanWindow::kKeySdlEndpointId, sdl_channel_)
+          .Build());
+  if (window == nullptr) {
+    LOG(ERROR) << "Could not create Vulkan window";
+    return false;
+  }
+  owned_backend_ = gb::VulkanBackend::Create(
+      gb::ContextBuilder()
+          .SetValue<std::string>(gb::VulkanBackend::kKeyAppName, "Render Check")
+          .SetValue<bool>(gb::VulkanBackend::kKeyEnableDebug, true)
+          .SetOwned<gb::VulkanWindow>(std::move(window))
+          .Build());
+  if (owned_backend_ == nullptr) {
+    LOG(ERROR) << "Could not create Vulkan backend";
+    return false;
+  }
+  backend_ = owned_backend_.get();
+  return true;
+}
+
+int64_t VulkanRenderCheckBackend::GetGpuBytes() const {
+  VmaStats stats = {};
+  vmaCalculateStats(backend_->GetAllocator(), &stats);
+  return static_cast<int64_t>(stats.total.usedBytes);
+}
+
+}  // namespace
+
+uint32_t RenderCheckBackend::GetWindowFlags() { return SDL_WINDOW_VULKAN; }
+
+std::unique_ptr<RenderCheckBackend> RenderCheckBackend::Create(
+    SDL_Window* window) {
+  auto backend = std::make_unique<VulkanRenderCheckBackend>(window);
+  if (!backend->Init()) {
+    return nullptr;
+  }
+  return backend;
+}
