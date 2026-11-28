@@ -609,13 +609,19 @@ run in headless Chromium with [tools/run-program.sh](tools/run-program.sh),
 which draws with SwiftShader where there is no GPU:
 
 ```
-tools/run-program.sh --exe bin/render_check.html --script examples/render-check/scripts/textures.txt
+tools/run-program.sh --exe bin/render_check.html --script examples/render-check/scripts/textures.txt --timeout-secs 300
 ```
+
+SwiftShader draws each frame in about 0.3 s, so a script takes 30 to 90 s as a
+page, against 3 to 10 s on Linux, and needs a longer timeout than the 60 s
+default (`mesh_pools.txt`, the longest, takes about 90 s).
 
 The page draws what the program draws on Windows and Linux, apart from what
 differs between the backends: its GPU memory figure is the backend's own count
 of its buffers and textures, it has no multi-draw, and updating part of a
-texture already drawn succeeds, which the checks that do so expect there.
+texture already drawn succeeds, which the checks that do so expect there. A
+browser has no measure of the process's memory, so that line reads "not
+available".
 
 ## Using Game Bits CMake commands
 

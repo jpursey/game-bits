@@ -211,10 +211,10 @@ render-check builds for the web this way, as a page that draws with `WebGpuBacke
 ```
 emcmake cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -S examples/render-check -B examples/render-check/out/build/web-Release
 cmake --build examples/render-check/out/build/web-Release
-tools/run-program.sh --exe bin/render_check.html --script examples/render-check/scripts/textures.txt
+tools/run-program.sh --exe bin/render_check.html --script examples/render-check/scripts/textures.txt --timeout-secs 300
 ```
 
-Its frames show what the Linux build's do, apart from what differs between the backends: multisampled edges, the GPU memory line (the backend's own count), the multi-draw line (WebGPU has none), and the "Update part of the drawn texture" and "Set layer 0 of the drawn array" checks, which succeed on WebGPU, as the page expects (`RenderCheckBackend::CanUpdateDrawnStaticTextures()`).
+On SwiftShader a frame takes about 0.3 s, so each script takes 30 to 90 s as a page (`mesh_pools.txt` about 90 s), and needs a longer timeout than the 60 s default. Its frames show what the Linux build's do, apart from what differs between the backends: multisampled edges, the GPU memory line (the backend's own count), the multi-draw line (WebGPU has none), process memory ("not available", as a browser has no measure of it), and the "Update part of the drawn texture" and "Set layer 0 of the drawn array" checks, which succeed on WebGPU, as the page expects (`RenderCheckBackend::CanUpdateDrawnStaticTextures()`).
 
 ### Checks
 

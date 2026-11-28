@@ -1264,6 +1264,7 @@ void RenderCheck::UpdateFrameStats() {
 
   if (const std::optional<int64_t> bytes = gb::GetProcessMemoryBytes();
       bytes.has_value()) {
+    has_process_bytes_ = true;
     process_bytes_ = *bytes;
     peak_process_bytes_ = std::max(peak_process_bytes_, process_bytes_);
   }
@@ -1387,8 +1388,12 @@ void RenderCheck::DrawFrameGui() {
   ImGui::Text("%.*s: %.2f MB (peak %.2f MB)",
               static_cast<int>(gpu_label.size()), gpu_label.data(),
               gpu_bytes_ / 1.0e6, peak_gpu_bytes_ / 1.0e6);
-  ImGui::Text("Process memory: %.1f MB (peak %.1f MB)", process_bytes_ / 1.0e6,
-              peak_process_bytes_ / 1.0e6);
+  if (has_process_bytes_) {
+    ImGui::Text("Process memory: %.1f MB (peak %.1f MB)",
+                process_bytes_ / 1.0e6, peak_process_bytes_ / 1.0e6);
+  } else {
+    ImGui::TextUnformatted("Process memory: not available");
+  }
   if (ImGui::Button("Reset peaks")) {
     peak_gpu_bytes_ = gpu_bytes_;
     peak_process_bytes_ = process_bytes_;

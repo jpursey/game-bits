@@ -925,7 +925,9 @@ pool), multisampling toggled with a pilot command where `passes.txt` clicks:
   about 0.3 s a frame after about 6 s of starting up. All but
   `mesh_pools.txt` fit `run-program.sh`'s 60 s timeout; it passes with
   `--timeout-secs 400`. The same scripts take 3 to 10 s each on Linux, on
-  lavapipe. (CL8b)
+  lavapipe. The scripts stay as they are: CL9's job passes `--timeout-secs`
+  to each page run, one generous timeout for all seven, set from how long
+  they take on a CI runner, which may be slower. (CL8b)
 - `instances.txt`'s GPU bytes stay level as it recreates every instance each
   frame (47.75 MB before, during, and after), as Linux's do. (CL8b)
 - `textures.txt` failed on the page at first: the WebGPU backend logged an
@@ -935,15 +937,17 @@ pool), multisampling toggled with a pilot command where `passes.txt` clicks:
 - The page's frames show what Linux's do, differing in: multisampled and
   filtered edges (a few hundred to two thousand pixels a frame, by more
   than 24 in a channel); the GPU memory line (the backend's own count, 47.75
-  MB, against VMA's 81 MB); process memory, which reads 0.0 MB, as a web
-  build has no measure of it (`GetProcessMemoryBytes()` returns none); the
+  MB, against VMA's 81 MB); process memory, which reads "not available", as
+  a web build has no measure of it (`GetProcessMemoryBytes()` returns none);
+  the
   multi-draw line ("a call per range"); and the two drawn-texture checks,
   which succeed and show the change (a white square in the kStaticWrite
   texture's corner, and layer 0 of the drawn array white). `gui.txt`'s
   `after_over_limit` frame also logs 19 errors to Linux's 2, as the GUI's
   vertex limit error is logged at most once a second of real time, and the
   page takes about 19 s over the script's 60 frames; the longer log gives
-  the panel a scroll bar, which narrows its text. (CL8b)
+  the panel a scroll bar, which narrows its text. That is a difference a slow
+  frame makes, left as it is. (CL8b)
 
 - The frame is still encoded beside the passes rather than as one of them:
   `DoEndFrame()` sets up its 4-sample color and depth and the resolve as
@@ -1175,6 +1179,10 @@ Depends on: CL8b, *Programs in the browser* CL6.
 - `.github/actions/naga`, `NAGA_VERSION` in `cmake.yml`, and the
   `build-render-check-web` job, as in [Tools and CI](#tools-and-ci).
 - CLAUDE.md's Cloud sessions lists the job.
+- The job runs each of render-check's scripts as a page with one generous
+  `--timeout-secs` for all seven, set from their times on a runner: in a
+  cloud session they take 31 to 90 s (see CL8b's in [To confirm](#to-confirm)),
+  past `run-program.sh`'s 60 s default for `mesh_pools.txt`.
 
 **Verify**
 - A `workflow_dispatch` run of the CMake workflow on the PR's branch passes,

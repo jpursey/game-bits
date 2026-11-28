@@ -266,6 +266,7 @@ class RenderCheck final : public gb::Game {
   int begin_frame_failures_ = 0;
   int64_t gpu_bytes_ = 0;
   int64_t peak_gpu_bytes_ = 0;
+  bool has_process_bytes_ = false;  // False where it can't be measured.
   int64_t process_bytes_ = 0;
   int64_t peak_process_bytes_ = 0;
 
