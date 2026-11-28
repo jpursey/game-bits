@@ -1,0 +1,108 @@
+<!doctype html>
+<!--
+  Copyright (c) 2026 John Pursey
+
+  Use of this source code is governed by an MIT-style License that can be found
+  in the LICENSE file or at https://opensource.org/licenses/MIT.
+
+  The index of Game Bits' web site on GitHub Pages, which the Pages workflow
+  (.github/workflows/pages.yml) publishes beside each program's page. It loads
+  nothing but itself.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Game Bits in a browser</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --ink: #1b1d21;
+    --muted: #5a5f69;
+    --rule: #d9dce1;
+    --link: #0b57d0;
+    --panel: #f3f4f6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #15171a;
+      --ink: #e8eaed;
+      --muted: #a4a9b2;
+      --rule: #343840;
+      --link: #8ab4f8;
+      --panel: #1f2226;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 17px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main {
+    max-width: 44rem;
+    margin: 0 auto;
+    padding: 2.5rem max(5vw, 16px) 3rem;
+  }
+  h1 { font-size: 2rem; line-height: 1.15; margin: 0 0 0.5rem; }
+  h2 { font-size: 1.2rem; margin: 2.25rem 0 0.5rem; }
+  p { margin: 0.5rem 0; }
+  a { color: var(--link); }
+  .muted { color: var(--muted); }
+  .program {
+    margin: 1rem 0;
+    padding: 1rem 1.25rem;
+    background: var(--panel);
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+  }
+  .program h3 { font-size: 1.1rem; margin: 0 0 0.25rem; }
+  ul { padding-left: 1.25rem; margin: 0.5rem 0; }
+  footer {
+    margin-top: 2.5rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--rule);
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Game Bits in a browser</h1>
+  <p class="muted">Programs built on Game Bits, a C++ library for games and
+  tools, compiled to WebAssembly, so they run here as they do on Windows and
+  Linux.</p>
+
+  <h2>Programs</h2>
+  <div class="program">
+    <h3><a href="sdl-template/sdl_template.html">SDL template</a></h3>
+    <p>The smallest Game Bits program with a window, which new projects start
+    from. It draws nothing: the window stays blank, and it writes each key you
+    press and each click to the browser's console (open the browser's
+    developer tools to see it). Click in the window first, so it gets your
+    keys. Escape ends it.</p>
+  </div>
+  <p class="muted">Two demos are coming: render-check, which checks what
+  Game Bits draws, and block-world, a world of blocks to walk around in and
+  build with.</p>
+
+  <h2>What your browser needs</h2>
+  <p>WebAssembly with JavaScript Promise Integration (JSPI), which lets a
+  program wait for the browser between frames:</p>
+  <ul>
+    <li>Chrome or Edge 137 or later</li>
+    <li>Firefox 153 or later</li>
+    <li>Safari 27 or later</li>
+  </ul>
+  <p>A page says so if your browser doesn't have it. The programs are for a
+  keyboard and mouse.</p>
+
+  <footer>
+    <a href="https://github.com/jpursey/game-bits">Game Bits on GitHub</a>
+  </footer>
+</main>
+</body>
+</html>

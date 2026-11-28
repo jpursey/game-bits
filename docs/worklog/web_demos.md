@@ -18,7 +18,7 @@ Block-world gets there in steps that start now, before the WebGPU backend is
 finished: its shaders are compiled by the build, as render-check's are, and it
 builds, runs, and is checked on Linux, natively (Vulkan on lavapipe), in CI.
 Then it picks its backend per platform, as render-check does after *WebGPU
-render backend*'s CL8, and builds for the web with its assets packed by
+render backend*'s CL8a, and builds for the web with its assets packed by
 *Files on the web*'s `gb_pack_assets()`. [Web
 support](../designs/web_support.md) is the design for the whole project; this
 is its last feature, and its Done is this feature's.
@@ -150,7 +150,7 @@ build without threads it needs nothing it lacks:
 What it draws with, which the WebGPU backend must have: a texture array (its
 blocks), a storage buffer read in a vertex shader (chunk positions), a mesh
 pool drawn with an indirect draw, depth, and ImGui. *WebGPU render backend*'s
-CL5, CL6, and CL7 cover each, and CL8's render-check draws each.
+CL5, CL6, and CL7 cover each, and CL8b's render-check draws each.
 
 **Backend choice.** `BlockWorldBackend` (`block_world_backend.h`), as
 render-check's `RenderCheckBackend`:
@@ -180,7 +180,7 @@ All static, as block-world needs nothing of a backend after creating it (its
 - ImGui's SDL backend in Game Bits' copy of ImGui has no `InitForOther()`. The
   WebGPU file uses `ImGui_ImplSDL2_InitForOpenGL(window, nullptr)`, which does
   the same (`InitForMetal()` does too), with a comment saying why. render-check
-  needs the same in *WebGPU render backend*'s CL8.
+  needs the same in *WebGPU render backend*'s CL8b.
 - `gb_pack_assets(block_world "${GB_DIR}/assets" fonts textures)` packs its
   assets (2,665,844 bytes), as *Files on the web* plans.
 
@@ -249,12 +249,17 @@ it adds it in one place.
 
 `.github/workflows/pages.yml`:
 - Runs on each push to `main` that changes more than docs, and by hand
-  (`workflow_dispatch`). One run at a time (`concurrency: pages`), so a newer
-  push replaces a run still deploying.
-- One job on Ubuntu: the Vulkan SDK (`glslc`, `spirv-opt`), `naga` (*WebGPU
-  render backend*'s `.github/actions/naga`), and the Emscripten SDK
+  (`workflow_dispatch`). One run at a time for each branch: on `main`, a
+  newer push waits for a run still deploying rather than cutting it off, as
+  GitHub advises for Pages; on another branch, a newer run replaces the
+  older.
+- Two jobs on Ubuntu. `build`: the Vulkan SDK (`glslc`, `spirv-opt`), `naga`
+  (*WebGPU render backend*'s `.github/actions/naga`), and the Emscripten SDK
   (`.github/actions/emsdk`); then render-check and block-world, each built for
-  the web in Release as its own project (as CI builds them natively).
+  the web in Release as its own project (as CI builds them natively), and
+  gathered with `tools/package-artifact.sh`. `deploy`: publishes it, only on
+  `main`, as the `github-pages` environment takes only the default branch, so
+  a branch's run proves the build without publishing.
 - The site is a folder: `index.html` (from `examples/web-demos/index.html`),
   `render-check/` (`render_check.html`, `.js`, `.wasm`), and `block-world/`
   (`block_world.html`, `.js`, `.wasm`, `.data`). It is uploaded with
@@ -271,7 +276,14 @@ it adds it in one place.
 What the owner does once: in the repository's Settings, Pages, set "Build and
 deployment" to "GitHub Actions". The repository is public, so Pages needs no
 paid plan. Until then the workflow would fail at its deploy step, so CL6
-starts only once the owner has done it.
+started only once the owner had done it, which they have.
+
+CL6a builds this with the one page there is before the demos:
+`templates/sdl`'s, in `sdl-template/`, with no Vulkan SDK or `naga`. It
+uses `actions/upload-pages-artifact@v5` and `actions/deploy-pages@v5`, the
+newest majors when it was written, pinned by major as the CMake workflow
+pins its actions; `actions/configure-pages`,
+which only static site generators need, is left out. CL6b adds the demos.
 
 README.md gains a "Try it in a browser" section near the top, with the two
 links, what a browser needs (Chrome 137 or later on Windows, macOS, or
@@ -365,7 +377,7 @@ whole experiment page of *WebGPU render backend*, with the bindings, was
 201 KB at `-O1`, so the backend should add well under 1 MB. render-check
 links the same libraries with more of its own code and no assets, so its
 `.wasm` should be 2 to 3 MB. Both are far under an artifact's 15 MB a file;
-CL3b and *WebGPU render backend*'s CL8 measure them.
+CL3b and *WebGPU render backend*'s CL8b measure them.
 
 ### Checks
 
@@ -418,12 +430,8 @@ Checked in this plan's experiments, on Linux in a cloud session:
 
 Not checked:
 - Block-world drawing with the WebGPU backend, which isn't finished. (CL3b)
-- A published page running in the artifact's frame: JSPI, its `.wasm` and
-  `.data` fetched there, input, and focus (see the test artifact above). The
-  design's findings say a `.wasm` beside an artifact's page loads. (The
-  owner, with the test artifact; then CL3b's demos)
-- GitHub Pages serving the demos, and its compression. (CL6, after the owner
-  turns Pages on)
+- GitHub Pages serving the template's page, and its compression. (After
+  CL6a merges; then CL6b, with the demos)
 - A `resize` step with the canvas sized by CSS (CL4 keeps tools on
   `canvas=fixed`, so none needs it).
 - Block-world's frames on SwiftShader against lavapipe's, and how long
@@ -458,12 +466,15 @@ as [this artifact](https://claude.ai/artifact/5Jh8d7k6NVKaXAeseDpWE2) from
   ways, and passes `tools/run-program.sh`'s script, failing script, and
   `--press-keys` runs. (The published test artifact still has the shell from
   before the fix.)
-- Not checked, as a session can't open the artifact's private address in a
-  browser (left for the owner): that the page runs in the artifact's frame
-  (JSPI there, the `.wasm` and `.data` fetched), the welcome text and key
-  presses in the console, the keyboard reaching the canvas after a click, and
-  how the skeleton's white body and font look under the shell's own black
-  background.
+- Checked by the owner, who opened the artifact (its first publish, before
+  the shell's name fix) in Chrome on Windows: it runs in the artifact's
+  frame. Its console showed the packed welcome text (so JSPI, and the `.wasm`
+  and `.data` fetches, work there), "Window size: 1920x866", then
+  "1365x866" after they resized the browser (the canvas follows the frame),
+  "Mouse button 1 down at 751,436", and "Key down" for A, S, and D after a
+  click (the keyboard reaches the canvas once it has been clicked). Every log
+  line shows as an error in the console, as stderr goes to `console.error`,
+  which the backlog's *A page's log lines by severity* covers.
 
 Settled by CL4, with `templates/sdl` (Debug) and scratch pages, in headless
 Chromium 158:
@@ -493,9 +504,10 @@ Chromium 158:
 
 CL1 and CL2 can start now, in order. CL4 can start once *Files on the web*'s
 CL1 has merged, and runs beside the rest. CL3a can be done at any time; CL3b
-waits for it and *WebGPU render backend*'s CL8. CL5 was built after CL4, with
-the pages there were, and packaging the demos is in CL3b's Verify. CL6 and CL7
-wait for CL3b and *WebGPU render backend*'s CL9.
+waits for it and *WebGPU render backend*'s CL8b. CL5 was built after CL4, with
+the pages there were, and packaging the demos is in CL3b's Verify. CL6a was
+built after CL5, with the page there is, and CL6b and CL7 wait for CL3b and
+*WebGPU render backend*'s CL9.
 
 ### CL1 [x] examples: block-world's shaders compiled by the build
 
@@ -559,7 +571,7 @@ Depends on: nothing.
 
 ### CL3b [ ] examples: block-world in the browser
 
-Depends on: CL1, CL3a, *WebGPU render backend* CL8, *Files on the web* CL1.
+Depends on: CL1, CL3a, *WebGPU render backend* CL8b, *Files on the web* CL1.
 
 - `webgpu_block_world_backend.cc`, as in
   [Block-world in a page](#block-world-in-a-page), and block-world's
@@ -639,14 +651,43 @@ Verify, as they need its builds.
   it changed the page, are in [To confirm](#to-confirm). Whether it runs
   there is the owner's to check by opening it.
 
-### CL6 [ ] CI: the demos on GitHub Pages
+### CL6a [x] CI: GitHub Pages, with the page there is
 
-Depends on: CL3b, CL4, *WebGPU render backend* CL9.
+Depends on: CL4, CL5. The owner turns Pages on first (see
+[GitHub Pages](#github-pages)), which they have.
 
-- `.github/workflows/pages.yml` and `examples/web-demos/index.html`, as in
-  [GitHub Pages](#github-pages).
+- `.github/workflows/pages.yml`, as in [GitHub Pages](#github-pages), but
+  building what exists: `templates/sdl` for the web in Release without
+  threads, as its own project, into the site as `sdl-template/`. No Vulkan
+  SDK or `naga` yet.
+- Two jobs: `build` makes the site folder and uploads it, on any trigger;
+  `deploy` publishes it, only on `main`, as the `github-pages` environment
+  takes only the default branch.
+- `examples/web-demos/index.html`: the site's index, listing the template's
+  page for what it is, what a browser needs, and that the demos are coming.
+- CLAUDE.md's CI paragraph: the Pages workflow.
+
+**Verify**
+- A `workflow_dispatch` run of the Pages workflow on the PR's branch: `build`
+  passes and `deploy` is skipped, and the uploaded site's files are as
+  listed.
+- The site folder, built locally, served by a plain static server under a
+  path (as Pages serves a project site): `index.html` and the template's
+  page open in headless Chromium, the page passes `tools/run-program.sh`'s
+  runs from the site's layout, and its packed text is logged.
+- After merge, the push to `main` publishes the site; a session opens it
+  with Playwright where the network allows, and reports how the `.wasm` and
+  `.data` are served.
+
+### CL6b [ ] CI: the demos on GitHub Pages
+
+Depends on: CL3b, CL6a, *WebGPU render backend* CL8b and CL9
+(which bring `naga` to CI).
+
+- `.github/workflows/pages.yml` builds render-check and block-world too,
+  with the Vulkan SDK and `naga`, and the index lists them in place of its
+  line that they are coming, as in [GitHub Pages](#github-pages).
 - README.md's "Try it in a browser".
-- The owner turns Pages on first (see [GitHub Pages](#github-pages)).
 
 **Verify**
 - A `workflow_dispatch` run of the Pages workflow on `main` (after merge,

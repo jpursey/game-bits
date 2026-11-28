@@ -1,0 +1,87 @@
+name: Pages
+
+# Builds Game Bits' web site, the programs a visitor can run in a browser, and
+# publishes it with GitHub Pages at https://jpursey.github.io/game-bits/.
+# Pushes to main publish it unless they only change docs. Any other branch
+# runs it only when started by hand (Actions > Pages > Run workflow), which
+# builds the site and uploads it, but doesn't publish it: the github-pages
+# environment takes only the default branch.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+  workflow_dispatch:
+
+# The Emscripten SDK the site is built with (see .github/actions/emsdk), kept
+# the same as the CMake workflow's EMSDK_VERSION, which CI tests with.
+env:
+  EMSDK_VERSION: 7.0.1
+
+# The workflow only reads the repository; the deploy job adds what publishing
+# needs.
+permissions:
+  contents: read
+
+# One run at a time for each branch. On main, a newer push waits for a run
+# still deploying rather than cutting it off; on any other branch, which only
+# builds, a newer run replaces the older one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  # The site is a folder: index.html (examples/web-demos/index.html), and each
+  # program's page with its files in a folder of its own. Every program is
+  # built for the web in Release, without threads, which a page on GitHub
+  # Pages can't have, as it can't be served with cross-origin isolation.
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        submodules: "recursive"
+
+    - name: Install the Emscripten SDK
+      uses: ./.github/actions/emsdk
+
+    - name: Build the sdl template for the web
+      working-directory: ${{github.workspace}}
+      run: |
+        emcmake cmake -G Ninja -DCMAKE_BUILD_TYPE=Release "-DGB_DIR=$PWD" -S templates/sdl -B templates/sdl/out/build/web-release
+        cmake --build templates/sdl/out/build/web-release --target sdl_template
+
+    # tools/package-artifact.sh gathers each page with the files it loads, and
+    # refuses one built with threads, which Pages can't run either. Its size
+    # limits, a Claude artifact's, are tighter than Pages' and fit every page.
+    - name: Make the site
+      working-directory: ${{github.workspace}}
+      run: |
+        mkdir -p out/site
+        cp examples/web-demos/index.html out/site/
+        tools/package-artifact.sh templates/sdl/bin/sdl_template.html out/site/sdl-template
+        find out/site -type f -printf '%P %s bytes\n' | sort
+
+    - name: Upload the site
+      uses: actions/upload-pages-artifact@v5
+      with:
+        path: out/site
+
+  # Publishes the site the build uploaded, only from main.
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+    - name: Publish the site
+      id: deployment
+      uses: actions/deploy-pages@v5
