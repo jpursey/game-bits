@@ -917,6 +917,34 @@ pool), multisampling toggled with a pilot command where `passes.txt` clicks:
   scripts run 84 to 265 frames on Linux, so about 15 to 50 s each on
   SwiftShader, close to `run-program.sh`'s 60 s timeout (CL8b, CL9).
 
+- render-check's seven scripts, run as a page with `tools/run-program.sh`
+  (Release, headless Chromium on SwiftShader, at 1280 by 800), take, from
+  start to exit: `gui.txt` 53 s (138 frames), `instances.txt` 33 s (84),
+  `mesh_pools.txt` 90 s (265), `passes.txt` 46 s (136), `scene.txt` 33 s
+  (92), `texture_arrays.txt` 31 s (84), and `textures.txt` 32 s (91). That is
+  about 0.3 s a frame after about 6 s of starting up. All but
+  `mesh_pools.txt` fit `run-program.sh`'s 60 s timeout; it passes with
+  `--timeout-secs 400`. The same scripts take 3 to 10 s each on Linux, on
+  lavapipe. (CL8b)
+- `instances.txt`'s GPU bytes stay level as it recreates every instance each
+  frame (47.75 MB before, during, and after), as Linux's do. (CL8b)
+- `textures.txt` failed on the page at first: the WebGPU backend logged an
+  error when part of a mipmapped `kStaticWrite` layer was written, which
+  Texture documents as failing and Vulkan refuses without logging. It
+  doesn't log now. (CL8b)
+- The page's frames show what Linux's do, differing in: multisampled and
+  filtered edges (a few hundred to two thousand pixels a frame, by more
+  than 24 in a channel); the GPU memory line (the backend's own count, 47.75
+  MB, against VMA's 81 MB); process memory, which reads 0.0 MB, as a web
+  build has no measure of it (`GetProcessMemoryBytes()` returns none); the
+  multi-draw line ("a call per range"); and the two drawn-texture checks,
+  which succeed and show the change (a white square in the kStaticWrite
+  texture's corner, and layer 0 of the drawn array white). `gui.txt`'s
+  `after_over_limit` frame also logs 19 errors to Linux's 2, as the GUI's
+  vertex limit error is logged at most once a second of real time, and the
+  page takes about 19 s over the script's 60 frames; the longer log gives
+  the panel a scroll bar, which narrows its text. (CL8b)
+
 - The frame is still encoded beside the passes rather than as one of them:
   `DoEndFrame()` sets up its 4-sample color and depth and the resolve as
   `WebGpuPass::Encode()` does for a multisampled pass, and its draws are kept
@@ -932,11 +960,6 @@ Not checked:
   from SwiftShader's. The copy is right either way. (The owner, by hand, after
   CL8b.)
 - Texture arrays beyond 256 layers where an adapter allows them.
-- `Destroy()` freeing memory promptly, so render-check's GPU bytes stay level
-  in `instances.txt`. (CL8b)
-- How long render-check's scripts take on SwiftShader, against
-  `run-program.sh`'s timeout (60 s by default; see CL7's frame times).
-  (CL8b)
 - Installing `naga` in CI, and its cache. (CL9)
 - A web build with threads, which nothing checks.
 
