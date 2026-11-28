@@ -273,7 +273,10 @@ bool WebGpuBackend::ValidateSamplerOptions(
   return true;
 }
 
-wgpu::Sampler WebGpuBackend::GetSampler(const SamplerOptions& options) {
+wgpu::Sampler WebGpuBackend::GetSampler(SamplerOptions options) {
+  // A texture's view holds only its own mip levels, which already end at the
+  // tile size's (see GetMipLevelCount()), so the sampler needn't clamp them.
+  options.tile_size = 0;
   auto [it, inserted] = samplers_.try_emplace(options);
   if (!inserted) {
     return it->second;
@@ -295,15 +298,6 @@ wgpu::Sampler WebGpuBackend::GetSampler(const SamplerOptions& options) {
   const wgpu::FilterMode filter =
       options.filter ? wgpu::FilterMode::Linear : wgpu::FilterMode::Nearest;
 
-  // The levels sampled are limited by the tile size, as the Vulkan backend's
-  // maxLod is: a texture without tiles samples only its own level.
-  float max_lod = 0.0f;
-  if (options.mipmap) {
-    for (int size = options.tile_size >> 1; size != 0; size >>= 1) {
-      max_lod += 1.0f;
-    }
-  }
-
   wgpu::SamplerDescriptor descriptor;
   descriptor.addressModeU = address_mode;
   descriptor.addressModeV = address_mode;
@@ -312,8 +306,6 @@ wgpu::Sampler WebGpuBackend::GetSampler(const SamplerOptions& options) {
   descriptor.minFilter = filter;
   descriptor.mipmapFilter = options.mipmap ? wgpu::MipmapFilterMode::Linear
                                            : wgpu::MipmapFilterMode::Nearest;
-  descriptor.lodMinClamp = 0.0f;
-  descriptor.lodMaxClamp = max_lod;
 
   // WebGPU allows anisotropy only where every filter is linear.
   descriptor.maxAnisotropy = (options.filter && options.mipmap) ? 16 : 1;

@@ -255,7 +255,8 @@ change what frame N reads. So the Vulkan backend's per-frame copies of
 - **Samplers**, cached by options as Vulkan's are: filter is linear or
   nearest for magnification and minification, and the mip filter linear with
   mipmaps; address modes `repeat`, `mirror-repeat`, and `clamp-to-edge`;
-  `lodMaxClamp` from the tile size as Vulkan's `maxLod` is. Anisotropy is 16
+  no `lodMaxClamp`, as the view holds only the texture's own mip levels (which
+  stop at the tile size's). Anisotropy is 16
   where every filter is linear (a filtered, mipmapped texture), and otherwise
   1, as WebGPU allows nothing else. `kClampBorder` fails (see
   [The gaps](#the-gaps)).
@@ -776,11 +777,10 @@ own, at the GUI's sizes:
   as its mip levels are made from the whole texture.
 - A texture array of 257 layers fails with an error naming the limit (256),
   and no WebGPU error.
-- Vulkan's sampler reaches only as many mip levels as the tile size gives
-  (`maxLod`), so a mipmapped texture without tiles samples only level 0: the
-  GUI's 16 px images of the 64 px format textures show the 2 px stripe
-  sharply. The WebGPU sampler's `lodMaxClamp` does the same, to draw what
-  Vulkan draws; the backlog's *Mipmaps without tiles* is the fix for both.
+- Vulkan's `maxLod` (from the tile size, or the texture's size without
+  tiles) always ends at the texture's last mip level, which a WebGPU view
+  already holds no more than, so the sampler leaves `lodMaxClamp` at its
+  default, and samplers are cached without the tile size.
 - A binding data's bind group is made when it is first drawn, and again when
   a texture or storage buffer binding changes, so a binding data made before
   the defaults are set (or after they are cleared) is never drawn with them

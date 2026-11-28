@@ -166,7 +166,7 @@ class WebGpuBackend final : public RenderBackend {
   // Returns the sampler for `options`, made the first time it is asked for.
   // Called on the main thread only. kClampBorder can't be sampled (see
   // ValidateSamplerOptions()).
-  wgpu::Sampler GetSampler(const SamplerOptions& options);
+  wgpu::Sampler GetSampler(SamplerOptions options);
 
   // Returns what a binding with nothing set binds.
   const DefaultBindings& GetDefaultBindings() const {
