@@ -441,7 +441,7 @@ can't, as it would read past the vertex. Do that, and say what remains.
 - **Layers:** base, game
 - **Size:** small
 - **Feature workflow:** no
-- **Depends on:** *Programs in the browser*
+- **Depends on:** nothing
 - **Background:** [Programs in the browser](worklog/programs_in_the_browser.md)
 
 In a page, the display paces `Game`'s frames, and `kKeyMaxFps` doesn't apply:
@@ -486,7 +486,7 @@ approval.
 - **Layers:** build
 - **Size:** small
 - **Feature workflow:** no
-- **Depends on:** *Files on the web*
+- **Depends on:** nothing
 - **Background:** [Files on the web](worklog/files_on_the_web.md),
   `tools/package-artifact.sh`
 
@@ -505,7 +505,7 @@ splitting the file and joining it as it loads).
 - **Layers:** build (`CMake/GameBitsShell.html`), tools
 - **Size:** small
 - **Feature workflow:** no
-- **Depends on:** *Programs in the browser*
+- **Depends on:** nothing
 - **Background:** `CMake/GameBitsShell.html`, `tools/run-page.js`
 
 A page writes its program's stderr to the browser's console as errors, and
@@ -522,7 +522,7 @@ console messages into `stdout.txt` and `stderr.txt` by their level, which
 - **Layers:** tools
 - **Size:** small
 - **Feature workflow:** no
-- **Depends on:** *Programs in the browser*
+- **Depends on:** nothing
 - **Background:** `tools/run-program.sh`, `tools/run-page.js`
 
 When a program on Linux is still running at its timeout, `run-program.sh`
@@ -593,7 +593,7 @@ filled it, would let each job reuse them.
 - **Layers:** build, sdl, pilot
 - **Size:** small
 - **Feature workflow:** no
-- **Depends on:** *Programs in the browser*
+- **Depends on:** nothing
 - **Background:** [Web platform](worklog/web_platform.md), whose tests use
   SDL's dummy video driver under Node
 
