@@ -589,7 +589,7 @@ Depends on: nothing.
   before, apart from the timing text. Windows: `build-block-world` in a
   `workflow_dispatch` run.
 
-### CL3b [ ] examples: block-world in the browser
+### CL3b [~] examples: block-world in the browser
 
 Depends on: CL1, CL3a, *WebGPU render backend* CL8b, *Files on the web* CL1.
 
