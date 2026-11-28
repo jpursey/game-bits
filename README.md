@@ -7,6 +7,20 @@ grow up into a full featured Game Engine geared at hobbyist game programmers.
 To jump right in and start building and using Game Bits, see the
 [Getting started](#getting-started) section.
 
+## Try it in a browser
+
+Two of its examples run in a browser, at
+https://jpursey.github.io/game-bits/:
+- [Block World](https://jpursey.github.io/game-bits/block-world/block_world.html),
+  a world of blocks to walk around in and build with.
+- [RenderCheck](https://jpursey.github.io/game-bits/render-check/render_check.html),
+  a panel of checks on the renderer.
+
+They need a browser with WebGPU and JavaScript Promise Integration, such as
+Chrome or Edge 137, Firefox 153 (on Windows and macOS), or Safari 27, or
+later, and a keyboard and mouse. The site's page lists the controls, and
+[Programs in a browser](#programs-in-a-browser) says how they are built.
+
 # Overview
 
 This is the personal game engine for myself (John Pursey), which I use on my own

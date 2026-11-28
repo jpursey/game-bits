@@ -178,22 +178,44 @@ function(gb_set_web_program_properties NAME)
   endif()
 endfunction()
 
-# In a web build, makes a windowed executable a page for a browser:
-# <name>.html, beside its <name>.js and <name>.wasm, from Game Bits' shell
-# (CMake/GameBitsShell.html), which says what the page takes. Its file system
-# is in memory (see also gb_set_web_executable_properties). It is linked with
-# JSPI, so main() can wait for the browser (see gb/base/frame_wait.h), which a
-# program for Node can't, as Node needs a flag to run JSPI. FS is exported, so
-# the shell can write files before main() and a tool can read them back after
-# it returns. A target that exports more runtime methods of its own lists FS
-# among them, as Emscripten keeps only the last -sEXPORTED_RUNTIME_METHODS.
+# In a web build, makes a windowed executable a page for a browser: <name>.html,
+# beside its <name>.js and <name>.wasm, from Game Bits' shell
+# (CMake/GameBitsShell.html), which says what the page takes. The page's <title>
+# is the target's name in words ("block_world" is "Block World"), which a
+# browser shows, and a Claude artifact is named by, before the page's script
+# runs, and which the script sets again from <name>.js, so a target given
+# another OUTPUT_NAME would change its title once the script runs. Its file
+# system is in memory (see also gb_set_web_executable_properties). It is linked
+# with JSPI, so main() can wait for the browser (see gb/base/frame_wait.h),
+# which a program for Node can't, as Node needs a flag to run JSPI. FS is
+# exported, so the shell can write files before main() and a tool can read them
+# back after it returns. A target that exports more runtime methods of its own
+# lists FS among them, as Emscripten keeps only the last
+# -sEXPORTED_RUNTIME_METHODS.
 #
 # With threads, main() stays on the browser's main thread, which SDL's window
 # needs.
 function(gb_set_web_page_properties NAME)
   if (EMSCRIPTEN)
     gb_set_web_executable_properties(${NAME})
-    set(_shell "${GB_DIR}/CMake/GameBitsShell.html")
+
+    # The shell's script names the program the same way once it runs.
+    string(REPLACE "_" ";" _words "${NAME}")
+    set(_title_words)
+    foreach(_word IN LISTS _words)
+      if (NOT _word STREQUAL "")
+        string(SUBSTRING "${_word}" 0 1 _first)
+        string(SUBSTRING "${_word}" 1 -1 _rest)
+        string(TOUPPER "${_first}" _first)
+        list(APPEND _title_words "${_first}${_rest}")
+      endif()
+    endforeach()
+    list(JOIN _title_words " " GB_PAGE_TITLE)
+
+    # A copy of the shell for each page, with its title. CMake configures again
+    # when the shell changes, which updates the copy and relinks the page.
+    set(_shell "${CMAKE_CURRENT_BINARY_DIR}/${NAME}_shell.html")
+    configure_file("${GB_DIR}/CMake/GameBitsShell.html" "${_shell}" @ONLY)
     set_target_properties(${NAME} PROPERTIES SUFFIX ".html")
     set_property(TARGET ${NAME} APPEND PROPERTY LINK_DEPENDS "${_shell}")
     target_link_options(${NAME} PRIVATE
@@ -279,6 +301,15 @@ ${_declaration}
     target_link_libraries(${TARGET} PUBLIC gb_base)
   endif()
 endfunction()
+
+# glslc writes each shader's depfile with absolute paths, which Ninja matches
+# against the paths in its own build file only once CMake converts them, as it
+# does under CMP0116 (CMake 3.20 and later). Without it, every shader is out of
+# date in every build. A function keeps the policies in effect where it is
+# defined.
+if (POLICY CMP0116)
+  cmake_policy(SET CMP0116 NEW)
+endif()
 
 # Compiles a GLSL shader for the render backend (SPIR-V, or WGSL in a web
 # build) and builds it into a target, as gb_embed_data does with a file:
