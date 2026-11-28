@@ -461,16 +461,18 @@ approval.
 - **Size:** small
 - **Feature workflow:** no
 - **Depends on:** *Files on the web*
-- **Background:** [Files on the web](worklog/files_on_the_web.md)
+- **Background:** [Files on the web](worklog/files_on_the_web.md),
+  `tools/package-artifact.sh`
 
 `gb_pack_assets()` packs a page's assets into one `<name>.data`, and only warns
 when it is over 15 MB, which a Claude artifact allows for each file beside its
-page. Split them into packages of at most 15 MB each instead, by running
-Emscripten's file packager once for each from the build, with each package's
-loader given to the page with `--pre-js`, so a page can have any amount. A
-single file over 15 MB still can't be beside an artifact, so say what happens
-to one (such as failing the build, or splitting the file and joining it as it
-loads).
+page (`tools/package-artifact.sh` refuses such a page). A web server such as
+GitHub Pages serves it as it is. Split them into packages of at most 15 MB
+each instead, by running Emscripten's file packager once for each from the
+build, with each package's loader given to the page with `--pre-js`, so a page
+in an artifact can have any amount. A single file over 15 MB still can't be
+beside an artifact, so say what happens to one (such as failing the build, or
+splitting the file and joining it as it loads).
 
 ## A page's log lines by severity
 
@@ -1541,6 +1543,24 @@ garbled there, though it is correct when redirected to a file. Have the
 default writer write UTF-8 a console shows correctly, behind a `win_` / `gen_`
 split: `SetConsoleOutputCP(CP_UTF8)`, or `WriteConsoleW()` when the handle is
 a console. Check by hand first that the console garbles it.
+
+## Assets folder found by gb_file
+
+- **Layers:** gb_file
+- **Size:** small
+- **Feature workflow:** no
+- **Depends on:** nothing
+- **Background:** [Files on the web](worklog/files_on_the_web.md),
+  `FindFolderAbove()` in `templates/sdl/src/main.cc`
+
+Each program that reads assets finds its `assets` folder with code of its own:
+`templates/sdl` (and every project made from it) searches from its own folder
+(`SDL_GetBasePath()`), and block-world from its current folder, which finds
+the wrong folder when one above it has an `assets` folder of its own. Give
+`gb_file` one function that finds a named folder in or above a given one
+(returning the path, or an error naming where it looked), and have both use it
+from the program's own folder. It works in a page too, where both folders are
+`/`. `gb_file` has no SDL, so the caller passes the program's folder.
 
 ## Canonical local paths
 
