@@ -28,7 +28,8 @@ and quits on Escape.
   programs for Node.
 - A page's arguments come from its address: each `arg` in the query string is
   one argument, in order, so `sdl_template.html?arg=--pilot&arg=/in/s.txt` runs
-  it with `--pilot /in/s.txt`. `argv[0]` is the page's name.
+  it with `--pilot /in/s.txt`. `argv[0]` is the program's name (the page's,
+  until *Web demos* CL5 took it from the page's script).
 - A program's files are in memory: its file system starts empty, apart from
   files a tool gives the page before `main()` (see [Page](#page)), and is gone
   when the page closes. Assets are *Files on the web*.
@@ -129,7 +130,8 @@ The shell is a page with a canvas whose id is `canvas` (SDL's driver uses
 script loads:
 - `arguments`: every `arg` in the page's query string, in order
   (`URLSearchParams.getAll('arg')`). An address holds any text, encoded, so
-  there is no quoting to get wrong. `thisProgram` is the page's name.
+  there is no quoting to get wrong. `thisProgram` is the page's name
+  (since *Web demos* CL5, its script's).
 - `preRun`: writes each file in `globalThis.gbFiles`, if a tool set it (a map
   from a path to its text or bytes), into the file system, creating its
   folders, before Emscripten starts `main()`.

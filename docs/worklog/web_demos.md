@@ -449,10 +449,14 @@ as [this artifact](https://claude.ai/artifact/5Jh8d7k6NVKaXAeseDpWE2) from
   The `<template>` holding Emscripten's script tag is kept. The shell's
   `<title>` names the artifact ("Game Bits"), not the publish's title.
 - As the page is `index.html`, the shell's name for the program, taken from
-  the page's file name, is "index": its title becomes "Index" and `argv[0]`
-  `index`. Taking the name from Emscripten's script tag in the `<template>`
-  (`sdl_template.js`) instead would keep it, a small change to the shell not
-  made here.
+  the page's file name, was "index": its title became "Index" and `argv[0]`
+  `index`. CL5 takes the name from Emscripten's script tag in the
+  `<template>` (`sdl_template.js`) instead. The template's page, at its own
+  name and as a copy named `index.html` beside its files, in Debug and
+  Release, has the title "SDL Template" and `argv[0]` `sdl_template` both
+  ways, and passes `tools/run-program.sh`'s script, failing script, and
+  `--press-keys` runs. (The published test artifact still has the shell from
+  before the fix.)
 - Not checked, as a session can't open the artifact's private address in a
   browser (left for the owner): that the page runs in the artifact's frame
   (JSPI there, the `.wasm` and `.data` fetched), the welcome text and key
@@ -588,6 +592,9 @@ Depends on: CL4. Packaging and publishing the demos themselves are in CL3's
 Verify, as they need its builds.
 
 - `tools/package-artifact.sh`, as in [Claude artifacts](#claude-artifacts).
+- `CMake/GameBitsShell.html`: the program's name, for the title and
+  `argv[0]`, comes from its script (`<name>.js`), not the page's file name,
+  which an artifact makes `index.html`.
 - CI: `build-web-template` also builds `templates/sdl` for the web in
   Release, packages it, and runs the packaged page from its own folder with
   `--press-keys "A Escape"`, so a package holds everything its page needs.
