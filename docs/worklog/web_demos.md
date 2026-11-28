@@ -457,9 +457,8 @@ Not checked:
 - GitHub Pages serving the demos. (CL6b)
 - A `resize` step with the canvas sized by CSS (CL4 keeps tools on
   `canvas=fixed`, so none needs it).
-- Mouse look and pointer lock by hand, on their own. (The owner reported
-  block-world's artifact as working with no issues, without listing each
-  control.)
+- Mouse look ending when the browser releases pointer lock (Escape), which
+  the owner found broken in block-world's artifact. (A follow-up CL)
 
 Found with one private test artifact of `templates/sdl` (Release, without
 threads, with its packed `welcome.txt`), published with the owner's go-ahead
@@ -514,6 +513,12 @@ only through the orchestrator):
   by hand, as the page's own `<title>` names the artifact.
 - Checked by the owner, who opened it on a real GPU: it runs at 60 frames a
   second, with no issues, on a low-end machine.
+- Found by the owner, trying mouse look (Chrome on Windows): holding the
+  right button locks the pointer, but Escape doesn't end the look cleanly.
+  The first Escape snaps the view back to where it was when the button was
+  pressed, while the cursor stays hidden and moving the mouse still turns
+  the view; another Escape does nothing until the button is released and
+  pressed again. A follow-up CL fixes it.
 
 Checked on the published site, https://jpursey.github.io/game-bits/, after
 CL6a's first deploy (Pages run
