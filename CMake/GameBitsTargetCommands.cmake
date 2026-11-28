@@ -305,7 +305,10 @@ endfunction()
 # image sampler into a texture and a sampler, and naga converts the result to
 # WGSL. A texture and its sampler can't share a binding in WGSL, so GLSL's
 # binding n is WGSL's binding 2n + 1 for a sampler, and 2n for anything else
-# (see GameBitsWgslBindings.cmake), which the WebGPU backend expects.
+# (see GameBitsWgslBindings.cmake), which the WebGPU backend expects. A float
+# texture array layer is truncated in a web build, where Vulkan rounds it, so a
+# shader whose layer may not be a whole number (such as one interpolated from
+# its vertices) rounds it itself: texture(s, vec3(uv, round(layer))).
 function(gb_embed_shader TARGET FILE HEADER NAME)
   # FindVulkan has usually found it already. The hint is for CMake before 3.19,
   # whose FindVulkan doesn't look for it.
