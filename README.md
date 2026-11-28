@@ -373,8 +373,10 @@ VS Code offers to install the extensions this needs, which
 - clangd (`llvm-vs-code-extensions.vscode-clangd`), for code completion and
   errors, from the `compile_commands.json` each preset writes. CMake Tools
   copies the active project's to the checkout's root, where clangd finds it, so
-  clangd follows the project and preset chosen in the CMake panel. C/C++'s own
-  IntelliSense is turned off. clangd itself comes from LLVM, on Windows (see
+  clangd follows the project and preset chosen in the CMake panel. A file opened
+  before its project was configured keeps flags clangd guessed for it, which can
+  show errors the build doesn't have, until clangd restarts ("clangd: Restart
+  language server"). C/C++'s own IntelliSense is turned off. clangd itself comes from LLVM, on Windows (see
   [Windows tools](#windows-tools)), and from Ubuntu's `clangd` package in the
   devcontainer.
 
