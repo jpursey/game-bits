@@ -60,24 +60,24 @@ std::unique_ptr<WebGpuTexels> WebGpuTexels::Create(
           : 1;
   int64_t gpu_bytes = 0;
   for (int mip = 0; mip < mip_levels; ++mip) {
-    gpu_bytes += GetWebGpuTextureSizeInBytes(
-        properties.format, properties.width >> mip, properties.height >> mip,
-        properties.depth);
+    gpu_bytes +=
+        GetWebGpuTextureSizeInBytes(properties.format, properties.width >> mip,
+                                    properties.height >> mip, properties.depth);
   }
 
   wgpu::TextureDescriptor descriptor;
   descriptor.usage =
       wgpu::TextureUsage::TextureBinding | wgpu::TextureUsage::CopyDst;
-  descriptor.dimension = is_3d ? wgpu::TextureDimension::e3D
-                               : wgpu::TextureDimension::e2D;
+  descriptor.dimension =
+      is_3d ? wgpu::TextureDimension::e3D : wgpu::TextureDimension::e2D;
   descriptor.size = {static_cast<uint32_t>(properties.width),
                      static_cast<uint32_t>(properties.height),
                      static_cast<uint32_t>(properties.depth)};
   descriptor.format = GetWebGpuFormat(properties.format);
   descriptor.mipLevelCount = static_cast<uint32_t>(mip_levels);
-  return absl::WrapUnique(new WebGpuTexels(
-      backend, volatility, properties, mip_levels, gpu_bytes,
-      backend->GetDevice().CreateTexture(&descriptor)));
+  return absl::WrapUnique(
+      new WebGpuTexels(backend, volatility, properties, mip_levels, gpu_bytes,
+                       backend->GetDevice().CreateTexture(&descriptor)));
 }
 
 WebGpuTexels::WebGpuTexels(WebGpuBackend* backend, DataVolatility volatility,
@@ -109,8 +109,9 @@ WebGpuTexels::~WebGpuTexels() {
 }
 
 bool WebGpuTexels::ValidateStaticWrite(const Region& region) const {
-  if (mip_levels_ == 1 || (region.x == 0 && region.y == 0 &&
-                           region.width == width_ && region.height == height_)) {
+  if (mip_levels_ == 1 ||
+      (region.x == 0 && region.y == 0 && region.width == width_ &&
+       region.height == height_)) {
     return true;
   }
   LOG(ERROR) << "A kStaticWrite texture with mipmaps can only be written whole";
@@ -227,9 +228,8 @@ void WebGpuTexels::WritePending(const wgpu::Queue& queue,
 }
 
 void WebGpuTexels::WriteRegion(const wgpu::Queue& queue, const Region& region,
-                               const void* texels, int stride,
-                               int slice_height, const uint8_t* whole,
-                               int whole_stride) {
+                               const void* texels, int stride, int slice_height,
+                               const uint8_t* whole, int whole_stride) {
   WriteLevel(queue, 0, region, texels, stride, slice_height);
   if (mip_levels_ > 1) {
     WriteMipmaps(queue, whole, whole_stride);
@@ -250,12 +250,11 @@ void WebGpuTexels::WriteLevel(const wgpu::Queue& queue, int mip_level,
     const int64_t row_size = int64_t{region.width} * gpu_texel_size;
     for (int z = 0; z < region.depth; ++z) {
       for (int y = 0; y < region.height; ++y) {
-        const uint16_t* src =
-            static_cast<const uint16_t*>(texels) +
-            (int64_t{z} * slice_height + y) * stride;
-        ExpandRgba4(absl::MakeConstSpan(src, region.width),
-                    expanded.data() + (int64_t{z} * region.height + y) *
-                                          row_size);
+        const uint16_t* src = static_cast<const uint16_t*>(texels) +
+                              (int64_t{z} * slice_height + y) * stride;
+        ExpandRgba4(
+            absl::MakeConstSpan(src, region.width),
+            expanded.data() + (int64_t{z} * region.height + y) * row_size);
       }
     }
     texels = expanded.data();

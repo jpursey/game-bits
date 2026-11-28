@@ -13,14 +13,14 @@ WebGpuVolumeTexture* WebGpuVolumeTexture::Create(
     ResourceEntry entry, WebGpuBackend* backend, DataVolatility volatility,
     int width, int height, int depth, const SamplerOptions& options,
     TextureFormat format) {
-  auto texels = WebGpuTexels::Create(backend, volatility,
-                                     {.format = format,
-                                      .view_dimension =
-                                          wgpu::TextureViewDimension::e3D,
-                                      .width = width,
-                                      .height = height,
-                                      .depth = depth,
-                                      .options = options});
+  auto texels =
+      WebGpuTexels::Create(backend, volatility,
+                           {.format = format,
+                            .view_dimension = wgpu::TextureViewDimension::e3D,
+                            .width = width,
+                            .height = height,
+                            .depth = depth,
+                            .options = options});
   if (texels == nullptr) {
     return nullptr;
   }

@@ -101,8 +101,8 @@ class WebGpuTexels final : public WebGpuPendingWrite {
 
  private:
   WebGpuTexels(WebGpuBackend* backend, DataVolatility volatility,
-               const Properties& properties, int mip_levels,
-               int64_t gpu_bytes, wgpu::Texture texture);
+               const Properties& properties, int mip_levels, int64_t gpu_bytes,
+               wgpu::Texture texture);
 
   Region GetWholeRegion() const { return {0, 0, 0, width_, height_, depth_}; }
   int64_t GetLayerSize() const {
@@ -125,14 +125,12 @@ class WebGpuTexels final : public WebGpuPendingWrite {
                    const uint8_t* whole, int whole_stride);
 
   // Writes a region of one mip level, as WriteRegion() writes level 0.
-  void WriteLevel(const wgpu::Queue& queue, int mip_level,
-                  const Region& region, const void* texels, int stride,
-                  int slice_height);
+  void WriteLevel(const wgpu::Queue& queue, int mip_level, const Region& region,
+                  const void* texels, int stride, int slice_height);
 
   // Writes mip levels 1 onward, generated from level 0 in `whole`, whose rows
   // are `stride` texels apart.
-  void WriteMipmaps(const wgpu::Queue& queue, const uint8_t* whole,
-                    int stride);
+  void WriteMipmaps(const wgpu::Queue& queue, const uint8_t* whole, int stride);
 
   const TextureFormat format_;
   const int width_;
