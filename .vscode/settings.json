@@ -1,0 +1,16 @@
+// VS Code settings for every checkout of Game Bits, local or in a
+// devcontainer.
+{
+  // CMake Tools' projects: Game Bits itself, with its unit tests, and the
+  // examples, which are CMake projects of their own. The active one is chosen
+  // from the CMake panel's Folder entry.
+  "cmake.sourceDirectory": [
+    "${workspaceFolder}",
+    "${workspaceFolder}/examples/render-check",
+    "${workspaceFolder}/examples/block-world"
+  ],
+
+  // Source Control shows only Game Bits' own changes, not the submodules',
+  // and doesn't warn that there are too many to open.
+  "git.detectSubmodules": false
+}

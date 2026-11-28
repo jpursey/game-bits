@@ -207,15 +207,15 @@ sub-libraries (organized as subdirectories).
 # Getting started
 
 While Game Bits code is designed to be cross platform, it is mainly developed
-and maintained on Windows with Visual Studio 2022, building with CMake and the
+and maintained on Windows with VS Code and clang-cl, building with CMake and the
 Ninja generator. It also builds and passes its tests on Linux with clang, and
 the RenderCheck and BlockWorld examples and the templates build and run there
 too. On Linux, it also builds for the web with Emscripten, where its
 tests and command line programs run under Node (see
 [Building for the web](#building-for-the-web)). CMake 3.15 or later is
-required; the copy that ships with Visual Studio is what is normally used. On
-Windows, programs using Game Bits require Windows 10 version 1903 or later, and
-older versions are not supported.
+required, or 3.25 to use the presets in [CMakePresets.json](CMakePresets.json).
+On Windows, programs using Game Bits require Windows 10 version 1903 or later,
+and older versions are not supported.
 
 Game Bits works only in UTF-8 (of which ASCII is a part): every `char` string
 it takes or returns, including paths and command line arguments, is UTF-8.
@@ -304,10 +304,10 @@ there is no `node` there already.
 
 Game Bits can be built directly from its own CMakeLists.txt file, or more
 commonly as part of another CMake driven application project. Either way, the
-build uses CMake with the Ninja generator and, on Windows, the Visual Studio
-2022 toolchain (both the MSVC and LLVM clang-cl compilers are supported). On
-Linux it uses clang (see [CLAUDE.md](CLAUDE.md) for the commands), and for the
-web, Emscripten (see [Building for the web](#building-for-the-web)).
+build uses CMake with the Ninja generator and, on Windows, LLVM's clang-cl with
+MSVC's libraries (MSVC's own compiler is supported too). On Linux it uses clang
+(see [CLAUDE.md](CLAUDE.md) for the commands), and for the web, Emscripten
+(see [Building for the web](#building-for-the-web)).
 
 If you have your own project (as is most likely), you can start from one of the
 [templates](templates) sub-directories: copy it to a new location, and define
@@ -315,19 +315,50 @@ the `GB_DIR` environment variable to refer to the root `game-bits` folder. See
 documentation in the template directories for more on configuring a dependent
 project.
 
-### Using Visual Studio CMake support
+### Windows tools
 
-Visual Studio has direct support for CMake, which is the primary way Game Bits
-is developed. Rather than opening a solution, choose to "open a local folder"
-and point it at the repository root. It will pick up the CMake targets using
-the configurations defined in [CMakeSettings.json](CMakeSettings.json):
-`x64-Debug` and `x64-Release` (note that the latter is a `RelWithDebInfo`
-build). When making your own project from a template, change the copy as
+On Windows, Game Bits is built with clang-cl from [LLVM](https://llvm.org),
+which uses MSVC's C++ libraries and the Windows SDK. Those come from the Build
+Tools for Visual Studio 2026, which have no IDE. Install:
+- The Build Tools for Visual Studio 2026, with the "Desktop development with
+  C++" workload (`Microsoft.VisualStudio.Workload.VCTools` and its recommended
+  components, which include the Windows SDK).
+- LLVM, with its `bin` directory on the PATH (`winget install LLVM.LLVM`). It
+  must be a version MSVC's standard library accepts, which is clang 22 or later
+  for the Build Tools 2026 (MSVC 14.52); an older one fails every compile with
+  STL1000.
+- CMake 3.25 or later, for [CMakePresets.json](CMakePresets.json), and Ninja.
+- The Vulkan SDK (see [Vulkan](#vulkan)).
+- clang-format 19.1.5, the version the source is formatted with, which is
+  older than LLVM's (see [CLAUDE.md](CLAUDE.md)).
+
+MSVC's own compiler (cl.exe) builds Game Bits too, as CI checks.
+
+### Using VS Code
+
+[CMakePresets.json](CMakePresets.json) defines the build configurations, for
+VS Code's CMake Tools extension and the command line alike. Each builds in
+`out/build/<preset>`, and only those for the machine's OS are listed:
+- Windows: `x64-Debug` and `x64-Release` with clang-cl, and `msvc-Debug` and
+  `msvc-Release` with MSVC's compiler. CMake Tools sets up the Build Tools'
+  developer environment for these itself.
+- Linux: `linux-clang-Debug` and `linux-clang-RelWithDebInfo` with clang.
+
+The release configurations are `RelWithDebInfo` builds, which Game Bits builds
+with Release's inlining. Every configuration writes the `compile_commands.json`
+that clangd reads, in its build directory. The examples and templates have the
+same presets. When making your own project from a template, change the copy as
 desired for your project.
 
-For the best Visual Studio experience using Game Bits, it is recommended to
-switch the Solution Explorer view to be the "CMake Targets View", as it will
-allow you to navigate more easily to Game Bits source files.
+CMake Tools builds, runs, debugs, and tests from its CMake panel and the status
+bar. [.vscode/settings.json](.vscode/settings.json) gives it three projects:
+Game Bits itself, with its unit tests, RenderCheck, and BlockWorld. Choose which
+one is active with the edit icon on Project Status's Folder entry, and configure
+it with the icon on its Configure entry, choosing a preset the first time. The
+Project Outline lists each project once it is configured. The unit tests run
+from the Test entry, or from the Testing view once they are built (until then,
+it fails to find their programs). A Debug build's programs need the debug CRT
+on the PATH to start, which VS Code doesn't add (see [CLAUDE.md](CLAUDE.md)).
 
 ### Building in a devcontainer
 
@@ -353,28 +384,22 @@ sudo, which clears it). It renders on the CPU, with Mesa's lavapipe driver,
 which suits programs of ImGui's weight such as RenderCheck, but is far too slow
 for BlockWorld.
 
-In VS Code, the CMake Tools extension builds, runs, debugs, and tests from its
-CMake panel and the status bar. It has two projects: Game Bits itself, with its
-unit tests, and RenderCheck. Choose which one is active with the edit icon on
-Project Status's Folder entry, and configure it with the icon on its Configure
-entry. On its first configure, choose the [Unspecified] kit, which uses clang
-(the container sets `CC` and `CXX`). The Project Outline lists each project once
-it is configured. Each builds in the same directories as the commands in
-[CLAUDE.md](CLAUDE.md) and below. The unit tests run from the Test entry, or
-from the Testing view once they are built (until then, it fails to find their
-programs). A program run or debugged from VS Code appears on the desktop, as
-from the terminal. These settings are in `devcontainer.json`, so they apply
-only in the container.
+In VS Code, CMake Tools works as described in [Using VS Code](#using-vs-code),
+with the `linux-clang-Debug` and `linux-clang-RelWithDebInfo` presets, which
+build in the same directories as the commands in [CLAUDE.md](CLAUDE.md). Its
+extensions install in the background after the window first opens, so the CMake
+panel appears a minute or so later. A program run or debugged from VS Code
+appears on the desktop, as from the terminal.
 
 ### Building from the command line
 
-The same build can be driven from a shell that has an x64 MSVC developer
-environment set up (via `vcvars64.bat`, or `Enter-VsDevShell` in PowerShell).
-The build directories match CMakeSettings.json, so Visual Studio and the
-command line can share them:
+On Windows, the same build can be driven from a shell that has the Build Tools'
+x64 developer environment set up (via `vcvars64.bat`, or `Enter-VsDevShell` in
+PowerShell). It uses the same presets, so VS Code and the command line share
+their build directories:
 
 ```
-cmake -G Ninja -DCMAKE_BUILD_TYPE=Debug -S . -B out/build/x64-Debug
+cmake --preset x64-Debug
 cmake --build out/build/x64-Debug
 ctest --test-dir out/build/x64-Debug --output-on-failure
 ```
@@ -526,11 +551,11 @@ Drawing in a page, with WebGPU, is still being added: see
 The BlockWorld example is a voxel-style example that uses most of the Game Bits
 libraries and is a full example of how the different pieces can fit together.
 It is a separate CMake project, which pulls in Game Bits itself, so it is built
-either by opening `examples/block-world` as a local folder in Visual Studio, or
-from the command line:
+either as a project in VS Code (see [Using VS Code](#using-vs-code)), or from the
+command line:
 
 ```
-cmake -G Ninja -DCMAKE_BUILD_TYPE=Debug -S examples/block-world -B examples/block-world/out/build/x64-Debug
+cmake --preset x64-Debug -S examples/block-world
 cmake --build examples/block-world/out/build/x64-Debug
 ```
 
@@ -598,7 +623,7 @@ validation in every build, so a release build is the simplest to run (a Debug
 build also needs the debug runtime on the PATH; see [CLAUDE.md](CLAUDE.md)):
 
 ```
-cmake -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -S examples/render-check -B examples/render-check/out/build/x64-Release
+cmake --preset x64-Release -S examples/render-check
 cmake --build examples/render-check/out/build/x64-Release
 ```
 
@@ -609,7 +634,7 @@ On Linux, it builds with clang, in a shell with the Vulkan SDK's environment
 set up (see [CLAUDE.md](CLAUDE.md)), and is written to `bin/render_check`:
 
 ```
-cmake -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -S examples/render-check -B examples/render-check/out/build/linux-clang-RelWithDebInfo
+cmake --preset linux-clang-RelWithDebInfo -S examples/render-check
 cmake --build examples/render-check/out/build/linux-clang-RelWithDebInfo
 ```
 

@@ -32,12 +32,12 @@ concurrency:
   cancel-in-progress: true
 
 # Every job runs at once: build-windows-release, build-windows-debug,
-# build-block-world (Windows, Release), build-block-world-linux (Release),
-# build-block-world-web (Release), build-render-check-windows and
-# build-render-check-linux (Release), build-render-check-web (Release),
-# build-templates-windows and build-templates-linux (Release),
-# build-web-template, build-linux-debug, build-linux-release, build-web, and
-# build-web-threads.
+# build-windows-clang-debug, build-block-world (Windows, Release),
+# build-block-world-linux (Release), build-block-world-web (Release),
+# build-render-check-windows and build-render-check-linux (Release),
+# build-render-check-web (Release), build-templates-windows and
+# build-templates-linux (Release), build-web-template, build-linux-debug,
+# build-linux-release, build-web, and build-web-threads.
 jobs:
   build-windows:
     name: build-windows-${{ matrix.config }}
@@ -49,8 +49,14 @@ jobs:
         include:
           - config: release
             build-type: Release
+            compiler: cl
           - config: debug
             build-type: Debug
+            compiler: cl
+          # clang-cl with MSVC's libraries.
+          - config: clang-debug
+            build-type: Debug
+            compiler: clang-cl
 
     steps:
     - uses: actions/checkout@v7
@@ -61,17 +67,24 @@ jobs:
       uses: ./.github/actions/vulkan-sdk
 
     # Debug binaries link the debug CRT, which isn't on PATH even in a
-    # developer shell, so it is added from the toolset's redist directory.
+    # developer shell, so it is added from the toolset's redist directory,
+    # which is named for the toolset's version (Microsoft.VC143.DebugCRT).
+    # clang-cl comes from Visual Studio's own LLVM ("C++ Clang tools"), a
+    # version its standard library accepts. The standalone LLVM on the runner's
+    # PATH can be older than the standard library requires (STL1000).
     - name: Build and test Game Bits
       shell: cmd
       working-directory: ${{github.workspace}}
       env:
         GB_BUILD_TYPE: ${{ matrix.build-type }}
+        GB_COMPILER: ${{ matrix.compiler }}
       run: |
         for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSPATH=%%i"
         call "%VSPATH%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
-        if "%GB_BUILD_TYPE%"=="Debug" set "PATH=%VCToolsRedistDir%debug_nonredist\x64\Microsoft.VC143.DebugCRT;%PATH%"
-        cmake -G Ninja -DCMAKE_BUILD_TYPE=%GB_BUILD_TYPE% -S . -B out/build/ci || exit /b 1
+        if "%GB_COMPILER%"=="clang-cl" if not exist "%VCINSTALLDIR%Tools\Llvm\x64\bin\clang-cl.exe" echo Visual Studio has no C++ Clang tools & exit /b 1
+        if "%GB_COMPILER%"=="clang-cl" set "PATH=%VCINSTALLDIR%Tools\Llvm\x64\bin;%PATH%"
+        if "%GB_BUILD_TYPE%"=="Debug" for /d %%d in ("%VCToolsRedistDir%debug_nonredist\x64\Microsoft.VC*.DebugCRT") do set "PATH=%%d;%PATH%"
+        cmake -G Ninja -DCMAKE_BUILD_TYPE=%GB_BUILD_TYPE% -DCMAKE_C_COMPILER=%GB_COMPILER% -DCMAKE_CXX_COMPILER=%GB_COMPILER% -S . -B out/build/ci || exit /b 1
         cmake --build out/build/ci || exit /b 1
         ctest --test-dir out/build/ci --output-on-failure || exit /b 1
 

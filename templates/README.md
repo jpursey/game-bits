@@ -6,12 +6,13 @@ define the `GB_DIR` environment variable to refer to the root `game-bits`
 folder.
 
 Each template is a standalone CMake project, and is built the same way as Game
-Bits itself: either open the copied directory as a local folder in Visual
-Studio, or build it from a shell that has an x64 MSVC developer environment set
-up (via `vcvars64.bat`, or `Enter-VsDevShell` in PowerShell):
+Bits itself, with the presets in its `CMakePresets.json` (see the root
+README.md): either open the copied directory as a folder in VS Code, or build it
+from a shell that has the Build Tools' x64 developer environment set up (via
+`vcvars64.bat`, or `Enter-VsDevShell` in PowerShell):
 
 ```
-cmake -G Ninja -DCMAKE_BUILD_TYPE=Debug -S . -B out/build/x64-Debug
+cmake --preset x64-Debug
 cmake --build out/build/x64-Debug
 ```
 
