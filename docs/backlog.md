@@ -211,10 +211,14 @@ item in its own backlog.
 `gb_job` isn't built for the web: the only job system, `FiberJobSystem`, needs
 fibers, which the web doesn't have, and its semaphore doesn't link without
 threads. So a program that runs jobs can't run there. Neither example does.
-Emscripten has fibers of its own, built on what JSPI is built on, for a build
-with threads. A build without threads has neither, so jobs there would have to
-run on the thread that waits for them. Design both before starting: a program
-written against `JobSystem` should run in either build.
+Emscripten has fibers of its own (`emscripten/fiber.h`), with or without
+threads, but only in a program linked with Asyncify (`-sASYNCIFY`), which
+rewrites its code to unwind and rewind the stack, and grows and slows it. A
+program is linked with Asyncify or with JSPI, not both, and a page is linked
+with JSPI, so a page can't have Emscripten's fibers as it is. A build
+without threads has one thread, so its jobs would run on it, as the thread
+that waits for them. Design both before starting: a program written against
+`JobSystem` should run in either build.
 
 ## Profiles on the web
 
@@ -1000,7 +1004,7 @@ first, and it is removed once they have.
 - **Size:** small
 - **Feature workflow:** no
 - **Depends on:** nothing
-- **Background:** [Web platform](worklog/web_platform.md)'s To confirm
+- **Background:** [Web platform](worklog/web_platform.md)
 
 On Linux and the web, as an ordinary user, a `LocalFileProtocol` that deletes
 its root when it is destroyed (as `CreateTemp()` does) can't delete a
@@ -1017,7 +1021,7 @@ before they end.
 - **Size:** small
 - **Feature workflow:** no
 - **Depends on:** nothing
-- **Background:** [Web platform](worklog/web_platform.md)'s To confirm
+- **Background:** [Web platform](worklog/web_platform.md)
 
 `local_file_protocol_test.cc`'s `GetUnusedTempPath()` names folders from
 `GenerateAlphaTestString()`, on `std::rand()`, which nothing seeds. So every
