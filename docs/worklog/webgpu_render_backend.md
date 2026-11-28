@@ -747,13 +747,52 @@ change each frame) run with `tools/run-program.sh`:
   its pipeline, with WebGPU's message. gb_imgui's and render-check's vertex
   types pack to whole 4-byte values.
 
+Settled by CL5, with a scratch page that is render-check itself, built for
+the web on `WebGpuBackend`: its GUI isn't drawn, its mesh pool and passes
+aren't made (CL6, CL7), its blend quads are drawn one at a time rather than
+in a draw list, and the textures its GUI shows are drawn with quads of their
+own, at the GUI's sizes:
+- Against render-check's Linux `textures.txt` frame, the blend modes, unset
+  bindings, and storage buffers sections are the same pixel for pixel, and the
+  quad grid and volume textures to within 1 in a channel, which is how far
+  SwiftShader's and lavapipe's sRGB encoding of the same float differ. The
+  read-write texture and the static-write texture (after its two-region
+  update) are the same pixel for pixel as the GUI's images of them.
+- The texture formats (`kRgba4` included) and the texture arrays match
+  render-check's, but not pixel for pixel: the GUI's quad samples a little
+  off each texel's center, so its first row blends in the wrapped last row,
+  and rows next to a step in `kRgba4`'s 4-bit values blend too. A quad of the
+  page's own samples each texel's center. render-check on the web (CL8) draws
+  them with the GUI, where they can be compared exactly.
+- Painting the checkerboards each frame, changing an array's layer each
+  frame, the format stripes and volume regions written a few frames in, and a
+  texture binding changed after it was drawn (then set to null, which binds
+  the white default) all draw as they should.
+- A `kStaticWrite` texture writes each change at once, so updating part of
+  one already drawn succeeds, where Vulkan's fails while the texture is in
+  use: render-check's "Update part of the drawn texture" check, which expects
+  it to fail, logs an error on the web. CL8 makes that expectation the
+  backend's. Part of a mipmapped `kStaticWrite` texture fails, as on Vulkan,
+  as its mip levels are made from the whole texture.
+- A texture array of 257 layers fails with an error naming the limit (256),
+  and no WebGPU error.
+- Vulkan's sampler reaches only as many mip levels as the tile size gives
+  (`maxLod`), so a mipmapped texture without tiles samples only level 0: the
+  GUI's 16 px images of the 64 px format textures show the 2 px stripe
+  sharply. The WebGPU sampler's `lodMaxClamp` does the same, to draw what
+  Vulkan draws; the backlog's *Mipmaps without tiles* is the fix for both.
+- A binding data's bind group is made when it is first drawn, and again when
+  a texture or storage buffer binding changes, so a binding data made before
+  the defaults are set (or after they are cleared) is never drawn with them
+  missing. Textures are never replaced, so no version numbers are needed
+  until render targets (CL7).
+
 Not checked:
 - A real GPU: Chrome on Windows (whose canvas prefers `bgra8unorm`) with the
   canvas configured as `rgba8unorm`, and whether its sRGB resolve differs
   from SwiftShader's. The copy is right either way. (The owner, by hand, after
   CL8.)
-- `kRgba4` expanded, mip levels written with `WriteTexture()`, texture arrays
-  beyond 256 layers where an adapter allows them. (CL5)
+- Texture arrays beyond 256 layers where an adapter allows them.
 - `Destroy()` freeing memory promptly, so render-check's GPU bytes stay level
   in `instances.txt`. (CL8)
 - How long render-check's scripts take on SwiftShader, against

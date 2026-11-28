@@ -717,6 +717,23 @@ A pass has at most one color target. Deferred shading, and writing normals or
 motion beside color for later passes, need several, each a fragment shader
 output, with blend state per target.
 
+## Mipmaps without tiles
+
+- **Layers:** render_vulkan, render_webgpu
+- **Size:** small
+- **Feature workflow:** no
+- **Depends on:** *WebGPU render backend*
+- **Background:** [WebGPU render backend](worklog/webgpu_render_backend.md),
+  Settled by CL5
+
+A texture with mipmaps and no tile size has its mip levels generated and
+uploaded, but `VulkanBackend::GetSampler()` sets `maxLod` from the tile size
+alone, which is 0 without tiles, so only level 0 is ever sampled and a
+texture drawn small aliases. `WebGpuBackend::GetSampler()` sets `lodMaxClamp`
+the same way, to draw what Vulkan draws. Without tiles, the limit should be
+the texture's own mip levels (no clamp). Changes render-check's frames where
+its format textures are drawn small.
+
 ## Texel regions shared by the render backends
 
 - **Layers:** render, render_vulkan, render_webgpu
