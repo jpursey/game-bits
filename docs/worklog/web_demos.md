@@ -668,9 +668,14 @@ Depends on: CL4, CL5. The owner turns Pages on first (see
 - CLAUDE.md's CI paragraph: the Pages workflow.
 
 **Verify**
-- A `workflow_dispatch` run of the Pages workflow on the PR's branch: `build`
-  passes and `deploy` is skipped, and the uploaded site's files are as
-  listed.
+- A run of the Pages workflow on the PR's branch: `build` passes and `deploy`
+  is skipped, and the uploaded site's files are as listed. GitHub dispatches
+  only a workflow already on the default branch, so this was run
+  [46162452374](https://github.com/jpursey/game-bits/actions/runs/46162452374),
+  started by a temporary push trigger for the branch, since removed. The
+  artifact's storage host is blocked in a cloud session, so its contents
+  were checked from the job's file listing and a local build of the same
+  folder.
 - The site folder, built locally, served by a plain static server under a
   path (as Pages serves a project site): `index.html` and the template's
   page open in headless Chromium, the page passes `tools/run-program.sh`'s
