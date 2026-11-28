@@ -53,8 +53,12 @@
   "customizations": {
     "vscode": {
       // CMake Tools builds, runs, and tests from the CMake panel and the status
-      // bar. C/C++ debugs with gdb.
-      "extensions": ["ms-vscode.cmake-tools", "ms-vscode.cpptools"]
+      // bar. C/C++ debugs with gdb. clangd gives code completion and errors.
+      "extensions": [
+        "ms-vscode.cmake-tools",
+        "ms-vscode.cpptools",
+        "llvm-vs-code-extensions.vscode-clangd"
+      ]
     }
   }
 }

@@ -363,6 +363,23 @@ from the Test entry, or from the Testing view once they are built (until then,
 it fails to find their programs). A Debug build's programs need the debug CRT
 on the PATH to start, which VS Code doesn't add (see [CLAUDE.md](CLAUDE.md)).
 
+VS Code offers to install the extensions this needs, which
+[.vscode/extensions.json](.vscode/extensions.json) lists by their IDs:
+- CMake Tools (`ms-vscode.cmake-tools`).
+- Microsoft's C/C++ (`ms-vscode.cpptools`), whose debuggers CMake Tools debugs
+  with: cppvsdbg on Windows, and gdb on Linux. Where a debug configuration asks
+  for one that isn't installed, VS Code's offer to install it searches the
+  Marketplace by name, and can find others' extensions that use it instead.
+- clangd (`llvm-vs-code-extensions.vscode-clangd`), for code completion and
+  errors, from the `compile_commands.json` each preset writes. CMake Tools
+  copies the active project's to the checkout's root, where clangd finds it, so
+  clangd follows the project and preset chosen in the CMake panel. A file opened
+  before its project was configured keeps flags clangd guessed for it, which can
+  show errors the build doesn't have, until clangd restarts ("clangd: Restart
+  language server"). C/C++'s own IntelliSense is turned off. clangd itself comes from LLVM, on Windows (see
+  [Windows tools](#windows-tools)), and from Ubuntu's `clangd` package in the
+  devcontainer.
+
 ### Building in a devcontainer
 
 [.devcontainer](.devcontainer) defines an Ubuntu 24.04 container with
