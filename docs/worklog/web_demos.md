@@ -457,8 +457,6 @@ Not checked:
 - GitHub Pages serving the demos. (CL6b)
 - A `resize` step with the canvas sized by CSS (CL4 keeps tools on
   `canvas=fixed`, so none needs it).
-- Mouse look ending on a real Escape, and the keyboard's focus after it
-  inside claude.ai's viewer. (The owner, after CL3c)
 
 Found with one private test artifact of `templates/sdl` (Release, without
 threads, with its packed `welcome.txt`), published with the owner's go-ahead
@@ -700,8 +698,11 @@ or event for it.
   cursor shows, W walks without a click, and the next press locks and looks
   again. A look the program ends (by releasing the right button, with the
   left one still held) releases nothing more.
-- What only a real browser shows (Escape itself, and focus inside claude.ai's
-  viewer) is left for the owner, in the republished artifact.
+- Checked by the owner in block-world's artifact, republished from CL3c's
+  branch (at 6a6396b, before the shell stopped releasing buttons when the
+  program ends the lock), in Chrome on Windows: Escape ends the look with no
+  snap, W walks after it, and claude.ai's top bar no longer takes the focus on
+  Escape while the cursor is hidden.
 
 ### CL4 [x] build: the page for a visitor
 
