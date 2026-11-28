@@ -119,9 +119,16 @@ async function waitForExit(page, address, options) {
   try {
     await page.goto(address, {timeout: remainingMs()});
     if (options['press-keys'] !== undefined) {
-      await page.waitForTimeout(kPressKeysDelayMs);
-      for (const key of options['press-keys'].split(/\s+/).filter(Boolean)) {
-        await page.keyboard.press(key);
+      // The second is counted from main(), which a Debug program can take a
+      // second or more to reach, so keys pressed earlier could be lost.
+      await page.waitForFunction(() => {
+        return globalThis.gbStarted || globalThis.gbExit !== undefined;
+      }, null, {timeout: remainingMs()});
+      if (await page.evaluate(() => globalThis.gbExit === undefined)) {
+        await page.waitForTimeout(kPressKeysDelayMs);
+        for (const key of options['press-keys'].split(/\s+/).filter(Boolean)) {
+          await page.keyboard.press(key);
+        }
       }
     }
 
@@ -173,7 +180,10 @@ async function run(options, programArgs, stdout, stderr) {
       globalThis.gbFiles = given;
     }, files);
 
+    // The canvas keeps the size the program gives its window, rather than the
+    // viewport's, so a script's window size and resize steps are as on Linux.
     const query = new URLSearchParams(args.map((arg) => ['arg', arg]));
+    query.append('canvas', 'fixed');
     const name = encodeURIComponent(path.basename(pagePath));
     const result = await waitForExit(page, `${kOrigin}/${name}?${query}`,
                                      options);

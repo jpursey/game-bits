@@ -205,8 +205,9 @@ Each change below is for every page, and only on the web:
 - **Title:** `thisProgram` with each `_` a space and each word capitalized.
 - **Loading:** a line of text over a dark background, from Emscripten's
   `Module.setStatus()`, which it calls with what is loading ("Downloading
-  data... (1200000/2665844)" while a package downloads), and hidden from the
-  last `preRun` step, when `main()` is about to start.
+  data... (1200000/2665844)" while a package downloads), and hidden at
+  `onRuntimeInitialized`, just before `main()` starts. (A `preRun` step is
+  too early: the package's own step returns before its download ends.)
 - **Canvas size:** by default, CSS sizes the canvas to the window (`100vw` by
   `100vh`), which SDL's driver follows for a resizable window: the canvas's
   pixels, `SDL_GetWindowSize()`, and SDL's resize events follow the browser
@@ -214,19 +215,29 @@ Each change below is for every page, and only on the web:
   keeps the size the program gives its window, as every page does today.
   `tools/run-page.js` always adds it, so a script's window size and `resize`
   steps are as on Linux.
-- **JSPI:** before the program's script loads, the shell checks for
-  `WebAssembly.Suspending`. Without it, the message names the browsers that
-  have it, and the program isn't loaded.
-- **Errors:** the shell keeps the last 20 lines of stderr. When the program
-  exits with a code other than 0, or aborts, it shows them over the canvas.
+- **JSPI:** the program's script tag (Emscripten's `{{{ SCRIPT }}}`) is in a
+  `<template>`, which the shell copies into the page only if
+  `WebAssembly.Suspending` is there. Without it, the message names the
+  browsers that have it, and the program isn't loaded.
+- **Errors:** the shell keeps the last 20 lines of stderr (its `printErr`,
+  which still writes each to the console). When the program exits with a
+  code other than 0, aborts, or can't start (such as a `.data` that can't be
+  fetched), it shows them over the canvas.
   WebGPU is the backend's to check: it logs that there is no adapter, which
   then shows. A page without drawing (such as `templates/sdl`) needs no
   WebGPU.
-- **Input:** the canvas is focused when the page loads and on each click, so
+- **Input:** the canvas is focused when `main()` starts and on each click, so
   keys reach it, as they must in an iframe (a Claude artifact) after a click.
   Its `contextmenu` event is stopped.
 
-`gbFiles`, `gbExit`, and `Module.FS`, which tools use, don't change.
+`gbFiles`, `gbExit`, and `Module.FS`, which tools use, don't change. The
+shell also sets `gbStarted` as `main()` is about to start, which
+`tools/run-page.js` waits for before it counts the second `--press-keys`
+waits: counted from the page's `load` event, as it was, the second ran out
+about when a Debug program's window was made (about 1.0 to 1.2 s after
+`load`, with either shell), so a key was sometimes lost (1 run in 8 with the
+old shell, up to 7 in 8 with this one). Counted from `main()`, 12 runs in 12
+passed.
 
 **Brittleness:** a tool that opens a page without `canvas=fixed` gets the
 viewport's size instead of the program's. `run-page.js` is the only one, and
@@ -360,6 +371,30 @@ Not checked:
   `walk.txt` takes there. (CL3)
 - Mouse look and pointer lock by hand. (The owner)
 
+Settled by CL4, with `templates/sdl` (Debug) and scratch pages, in headless
+Chromium 158:
+- The title ("Sdl Template", "Big"), the loading message until `main()`, and
+  Emscripten's "Downloading data... (15500000/15500000)" for a 15.5 MB
+  package served a second and a half late; served from the local disk, it
+  arrived in one chunk, so only the final count showed.
+- The canvas, and `SDL_GetWindowSize()`, followed the viewport (1000x600,
+  then 1400x800), and with `canvas=fixed` kept the program's 1280x720.
+- The canvas had the focus at `main()` and after a click, and a right click's
+  `contextmenu` was stopped.
+- An exit with code 2 (a bad flag) showed "Sdl Template stopped with exit
+  code 2." and the flag's error from stderr; an exit with code 1 showed its
+  heading; an exit with code 0 showed nothing.
+- With `WebAssembly.Suspending` removed, the JSPI message showed, and the
+  program's script never ran. Leaving the script tag in place and giving
+  Emscripten an `instantiateWasm` that never finishes doesn't work: a Debug
+  build's script asserts JSPI as it loads, and aborts.
+- `tools/run-program.sh` on pages, as before: a script's steps (with the
+  window 1280x720 and a `resize` to 640x360), a failing step (exit 1), an
+  abort (134), a timeout, `--press-keys Escape` (exit 0), a missing `.data`
+  (134, at once), packed files, `gbFiles`, and a file written to
+  `/pilot/out` coming back.
+
+
 ## CLs
 
 CL1 and CL2 can start now, in order. CL4 can start once *Files on the web*'s
@@ -428,12 +463,13 @@ Depends on: CL1, *WebGPU render backend* CL8, *Files on the web* CL1.
   recorded.
 - Sizes of the Release `.wasm` and `.data`, against [Sizes](#sizes).
 
-### CL4 [ ] build: the page for a visitor
+### CL4 [x] build: the page for a visitor
 
 Depends on: *Files on the web* CL1.
 
 - `CMake/GameBitsShell.html`, as in [The page](#the-page), with its comment.
-- `tools/run-page.js`: `canvas=fixed` in every page's address.
+- `tools/run-page.js`: `canvas=fixed` in every page's address, and
+  `--press-keys` counts its second from `main()` (the shell's `gbStarted`).
 - CLAUDE.md's Web section: what a page shows a visitor, and `canvas=fixed`.
 - Web only: nothing changes on Windows or Linux.
 

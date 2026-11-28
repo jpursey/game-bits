@@ -45,8 +45,9 @@
 # the files it saves are copied out once it has stopped. A page that aborts
 # exits with code 134, and one still running at the timeout is ended without
 # saving its stacks. Instead of a script, --press-keys presses each key (by
-# Playwright's names, such as Escape) with the real keyboard once the page has
-# run for a second, which a pilot would ignore, so the page runs without one.
+# Playwright's names, such as Escape) with the real keyboard once the program
+# has run for a second, which a pilot would ignore, so the page runs without
+# one.
 
 set -euo pipefail
 
