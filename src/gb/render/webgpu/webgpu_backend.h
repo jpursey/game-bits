@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "absl/base/thread_annotations.h"
+#include "absl/container/flat_hash_map.h"
 #include "absl/container/flat_hash_set.h"
 #include "absl/functional/any_invocable.h"
 #include "absl/functional/function_ref.h"
@@ -23,6 +24,7 @@
 #include "gb/base/validated_context.h"
 #include "gb/image/image.h"
 #include "gb/render/render_backend.h"
+#include "gb/render/sampler_options.h"
 #include "webgpu/webgpu_cpp.h"
 
 namespace gb {
@@ -160,6 +162,16 @@ class WebGpuBackend final : public RenderBackend {
   // Calls `release` once the frame being drawn is submitted, to release what a
   // draw in it may still use, or at once outside a frame.
   void ReleaseAfterFrame(absl::AnyInvocable<void() &&> release);
+
+  // Returns the sampler for `options`, made the first time it is asked for.
+  // Called on the main thread only. kClampBorder can't be sampled (see
+  // ValidateSamplerOptions()).
+  wgpu::Sampler GetSampler(const SamplerOptions& options);
+
+  // Returns what a binding with nothing set binds.
+  const DefaultBindings& GetDefaultBindings() const {
+    return default_bindings_;
+  }
 
   // Returns true if WebGPU can be used on this thread, logging why `what`
   // fails if not.
@@ -318,6 +330,8 @@ class WebGpuBackend final : public RenderBackend {
 
   // Used only on the main thread, as the resources are.
   absl::flat_hash_set<WebGpuPendingWrite*> pending_writes_;
+  absl::flat_hash_map<SamplerOptions, wgpu::Sampler> samplers_;
+  DefaultBindings default_bindings_;
 
   // What is destroyed or released once the frame being drawn is submitted, and
   // the bytes that frees.

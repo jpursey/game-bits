@@ -17,7 +17,12 @@ WebGpuTextureArray* WebGpuTextureArray::Create(ResourceEntry entry,
                                                TextureFormat format) {
   auto texels = WebGpuTexels::Create(
       backend, volatility,
-      {.format = format, .width = width, .height = height, .depth = count});
+      {.format = format,
+       .view_dimension = wgpu::TextureViewDimension::e2DArray,
+       .width = width,
+       .height = height,
+       .depth = count,
+       .options = options});
   if (texels == nullptr) {
     return nullptr;
   }

@@ -16,7 +16,7 @@ WebGpuTexture* WebGpuTexture::Create(ResourceEntry entry,
                                      TextureFormat format) {
   auto texels = WebGpuTexels::Create(
       backend, volatility,
-      {.format = format, .width = width, .height = height});
+      {.format = format, .width = width, .height = height, .options = options});
   if (texels == nullptr) {
     return nullptr;
   }

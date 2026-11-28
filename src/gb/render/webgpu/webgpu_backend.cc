@@ -273,6 +273,54 @@ bool WebGpuBackend::ValidateSamplerOptions(
   return true;
 }
 
+wgpu::Sampler WebGpuBackend::GetSampler(const SamplerOptions& options) {
+  auto [it, inserted] = samplers_.try_emplace(options);
+  if (!inserted) {
+    return it->second;
+  }
+
+  wgpu::AddressMode address_mode = wgpu::AddressMode::Repeat;
+  switch (options.address_mode) {
+    case SamplerAddressMode::kRepeat:
+      address_mode = wgpu::AddressMode::Repeat;
+      break;
+    case SamplerAddressMode::kMirrorRepeat:
+      address_mode = wgpu::AddressMode::MirrorRepeat;
+      break;
+    case SamplerAddressMode::kClampEdge:
+    case SamplerAddressMode::kClampBorder:
+      address_mode = wgpu::AddressMode::ClampToEdge;
+      break;
+  }
+  const wgpu::FilterMode filter =
+      options.filter ? wgpu::FilterMode::Linear : wgpu::FilterMode::Nearest;
+
+  // The levels sampled are limited by the tile size, as the Vulkan backend's
+  // maxLod is: a texture without tiles samples only its own level.
+  float max_lod = 0.0f;
+  if (options.mipmap) {
+    for (int size = options.tile_size >> 1; size != 0; size >>= 1) {
+      max_lod += 1.0f;
+    }
+  }
+
+  wgpu::SamplerDescriptor descriptor;
+  descriptor.addressModeU = address_mode;
+  descriptor.addressModeV = address_mode;
+  descriptor.addressModeW = address_mode;
+  descriptor.magFilter = filter;
+  descriptor.minFilter = filter;
+  descriptor.mipmapFilter = options.mipmap ? wgpu::MipmapFilterMode::Linear
+                                           : wgpu::MipmapFilterMode::Nearest;
+  descriptor.lodMinClamp = 0.0f;
+  descriptor.lodMaxClamp = max_lod;
+
+  // WebGPU allows anisotropy only where every filter is linear.
+  descriptor.maxAnisotropy = (options.filter && options.mipmap) ? 16 : 1;
+  it->second = device_.CreateSampler(&descriptor);
+  return it->second;
+}
+
 bool WebGpuBackend::ValidateThread(std::string_view what) const {
   if (emscripten_is_main_runtime_thread()) {
     return true;
@@ -368,8 +416,10 @@ bool WebGpuBackend::CanFilter(RenderInternal, TextureFormat format) const {
     case TextureFormat::kRgba8:
     case TextureFormat::kRg8:
     case TextureFormat::kR8:
-      return true;
+
+    // Held as RGBA8Unorm (see GetWebGpuFormat()).
     case TextureFormat::kRgba4:
+      return true;
     case TextureFormat::kDepth:
       return false;
   }
@@ -521,7 +571,9 @@ void WebGpuBackend::SetClearColor(RenderInternal, Pixel color) {
                   color.a / 255.0};
 }
 
-void WebGpuBackend::SetDefaultBindings(RenderInternal, const DefaultBindings&) {
+void WebGpuBackend::SetDefaultBindings(RenderInternal,
+                                       const DefaultBindings& defaults) {
+  default_bindings_ = defaults;
 }
 
 bool WebGpuBackend::BeginFrame(RenderInternal, absl::Span<RenderPass* const>) {

@@ -15,10 +15,12 @@ WebGpuVolumeTexture* WebGpuVolumeTexture::Create(
     TextureFormat format) {
   auto texels = WebGpuTexels::Create(backend, volatility,
                                      {.format = format,
-                                      .dimension = wgpu::TextureDimension::e3D,
+                                      .view_dimension =
+                                          wgpu::TextureViewDimension::e3D,
                                       .width = width,
                                       .height = height,
-                                      .depth = depth});
+                                      .depth = depth,
+                                      .options = options});
   if (texels == nullptr) {
     return nullptr;
   }
