@@ -466,8 +466,6 @@ Not checked:
 - GitHub Pages serving the demos. (CL6b)
 - A `resize` step with the canvas sized by CSS (CL4 keeps tools on
   `canvas=fixed`, so none needs it).
-- Mouse look ending when the browser releases pointer lock (Escape), which
-  the owner found broken in block-world's artifact. (A follow-up CL)
 
 Found with one private test artifact of `templates/sdl` (Release, without
 threads, with its packed `welcome.txt`), published with the owner's go-ahead
@@ -527,7 +525,7 @@ only through the orchestrator):
   The first Escape snaps the view back to where it was when the button was
   pressed, while the cursor stays hidden and moving the mouse still turns
   the view; another Escape does nothing until the button is released and
-  pressed again. A follow-up CL fixes it.
+  pressed again. CL3c fixes it.
 
 Checked on the published site, https://jpursey.github.io/game-bits/, after
 CL6a's first deploy (Pages run
@@ -675,6 +673,45 @@ Depends on: CL1, CL3a, *WebGPU render backend* CL7, *Files on the web* CL1.
   publishes block-world as a private artifact, and reports what the Artifact
   tool took (see [Claude artifacts](#claude-artifacts)). The owner opens it
   and plays it.
+
+### CL3c [x] build: pointer lock ends cleanly in a page
+
+Depends on: CL3b.
+
+The owner found that Escape didn't end block-world's mouse look in its
+artifact (see [Claude artifacts](#claude-artifacts)). The browser ends pointer
+lock itself on Escape, but SDL stays in relative mode, takes the next mouse
+move (from where the cursor was when the lock began) as a jump back, keeps
+the cursor hidden, and turns the view with each move after. SDL has no hint
+or event for it.
+- `CMake/GameBitsShell.html` keeps the mouse buttons pressed on the canvas.
+  When the browser ends a pointer lock the page held (not when the program
+  ends it, which goes through `document.exitPointerLock()`, which the shell
+  wraps), it releases each one still held, with a `mouseup` at its press, and
+  focuses the canvas. A program in relative
+  mode while a button is held (block-world's look) leaves it as on a real
+  release, which SDL then ignores as a repeat.
+- README.md's "Programs in a browser": what Escape does to pointer lock, and
+  what a program in relative mode without a held button gets.
+
+**Verify**
+- Standard checks.
+- A Playwright script drives block-world's page in Chromium (headed, under
+  `xvfb-run`, as headless doesn't composite the canvas into its
+  screenshots): play, hold the right button and move (the pointer locks),
+  end the lock as Escape does (the native `exitPointerLock()`, past the
+  shell's wrapper), move from
+  where the press was, then W, then a new look. Before: the view jumps back
+  to where the look began, moves still turn it, and the cursor stays hidden.
+  After: the view stays where the look left it, moves don't turn it, the
+  cursor shows, W walks without a click, and the next press locks and looks
+  again. A look the program ends (by releasing the right button, with the
+  left one still held) releases nothing more.
+- Checked by the owner in block-world's artifact, republished from CL3c's
+  branch (at 6a6396b, before the shell stopped releasing buttons when the
+  program ends the lock), in Chrome on Windows: Escape ends the look with no
+  snap, W walks after it, and claude.ai's top bar no longer takes the focus on
+  Escape while the cursor is hidden.
 
 ### CL4 [x] build: the page for a visitor
 

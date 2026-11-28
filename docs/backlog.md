@@ -305,6 +305,25 @@ build as platform files are, leaving each program only what is its own (as
 render-check's GPU memory count and multi-draw switch are). It adds a public
 API, so its shape is agreed before it is built.
 
+## Relative mouse mode ends with pointer lock
+
+- **Layers:** sdl, build (the page's shell)
+- **Size:** small to medium
+- **Feature workflow:** no
+- **Depends on:** nothing
+- **Background:** [Web demos](worklog/web_demos.md), CL3c
+
+When the browser ends pointer lock (on Escape), SDL stays in relative mouse
+mode and is told nothing, so the next mouse move is a jump. The page's shell
+releases any mouse button still held on the canvas, which ends a look that
+lasts while a button is held, but a program in relative mode with no button
+held gets moves from the cursor until its next click, and a button held for
+anything else is released though the user didn't. Instead, when the lock ends
+while `SDL_GetRelativeMouseMode()` is on, a web build should leave relative
+mode and tell the program (such as with an event it can handle), in a `web_`
+file in Game Bits' SDL layer, without changing SDL. Worth doing once a program
+uses relative mode without a held button.
+
 ## Texture array layers rounded on the web
 
 - **Layers:** build (CMake's shader conversion)
