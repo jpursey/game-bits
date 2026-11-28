@@ -1,0 +1,1 @@
+Welcome to the SDL template. This text is in assets/welcome.txt.

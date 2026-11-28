@@ -389,14 +389,17 @@ endfunction()
 # same name. Configuring fails if a path isn't there, on every platform.
 #
 # In a web build, a page (see gb_set_web_page_properties) has them in its file
-# system before main(), at /<folder's name>/<path>, and its current folder is
-# /. So a program that finds its assets folder by name in or above its current
-# folder finds it in a page too, as it does on Windows and Linux when run from
-# its project's root or from GB_BIN_DIR. They are packed into <name>.data,
-# beside the page, which must be served with it. The page is linked again
-# whenever a packed file changes, or one is added to or removed from a packed
-# folder. The folder's name can't be one the page's file system already has at
-# its root (dev, home, proc, or tmp), or pilot, which tools/run-page.js uses.
+# system before main(), at /<folder's name>/<path>, and both its current folder
+# and its own folder (SDL_GetBasePath()) are /. So a program that finds its
+# assets folder by name in or above either one finds it in a page too, as it
+# does on Windows and Linux: in or above its current folder when run from its
+# project's root or from GB_BIN_DIR (as block-world does), or in or above its
+# own folder, GB_BIN_DIR, wherever it is run from (as templates/sdl does). They
+# are packed into <name>.data, beside the page, which must be served with it.
+# The page is linked again whenever a packed file changes, or one is added to or
+# removed from a packed folder. The folder's name can't be one the page's file
+# system already has at its root (dev, home, proc, or tmp), or pilot, which
+# tools/run-page.js uses.
 #
 # Everywhere else, including a program for Node in a web build, the program
 # reads them where they are, and this does nothing more.

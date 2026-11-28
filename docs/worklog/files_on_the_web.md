@@ -219,6 +219,13 @@ This needs no change to `LocalFileProtocol`: its root is the found folder, as
 now (`/assets` in a page), and a protocol from `CreateOsRoot()`, as in
 `CreateCliFileSystem()`, opens `assets/...` relative to `/`.
 
+Searching from the current folder finds the wrong folder when a folder above
+the program's has an `assets` folder of its own, as Game Bits' root does for a
+template run from there (as CI runs it). Searching from the program's own
+folder instead (SDL's `SDL_GetBasePath()`: `GB_BIN_DIR`, or `/` in a page,
+where Emscripten's SDL returns `/`) finds the right one wherever the program is
+run from, and the template does that (CL2).
+
 Finding the folder this way is code each program has (block-world, and the
 template after CL2). It could be a function in `gb_file` once a third program
 needs it; until then, the template's copy is what new projects start from.
@@ -369,7 +376,7 @@ Depends on: *Programs in the browser* CL1.
 - Linux: the same scratch project builds, makes no `.data`, and run from the
   repository's root reads the same files.
 
-### CL2 [ ] templates: templates/sdl reads its assets
+### CL2 [x] templates: templates/sdl reads its assets
 
 Depends on: CL1, *Programs in the browser* CL5 and CL6.
 
@@ -377,21 +384,23 @@ Depends on: CL1, *Programs in the browser* CL5 and CL6.
   and `gb_pack_assets(sdl_template "${CURRENT_DIR}/assets" welcome.txt)` in
   its `src/CMakeLists.txt` (`CURRENT_DIR` is the template's root, as its
   top-level `CMakeLists.txt` sets).
-- `templates/sdl/src/main.cc`: `Init()` finds the `assets` folder by name from
-  the current folder, as in [Paths on every platform](#paths-on-every-platform),
-  registers it as the `asset` protocol of a `FileSystem` in the game's
-  context, reads `asset:/welcome.txt`, and logs it. Init fails if it can't, so
-  the program exits with an error. Its deps gain `gb_file`.
+- `templates/sdl/src/main.cc`: `Init()` finds the `assets` folder by name in
+  or above the program's own folder (`SDL_GetBasePath()`: `bin/`, or `/` in a
+  page), as in [Paths on every platform](#paths-on-every-platform), registers
+  it as the `asset` protocol of a `FileSystem` the game keeps, reads
+  `asset:/welcome.txt`, and logs it. Init fails if it can't, so the program
+  exits with an error. Its deps gain `gb_file` and `absl::strings`. (`Game`'s
+  context can't hold the `FileSystem`, as its contract doesn't declare one.)
 - `templates/README.md`: a project's assets, `gb_pack_assets()`, and serving
   `<name>.data` with the page.
 - A cross-platform change: the template reads a file at startup, and needs
-  its `assets` folder in or above its current folder.
+  its `assets` folder in or above its `bin/`.
 
 **Verify**
 - Standard checks, and the template builds on Linux and runs with
-  `tools/run-program.sh --steps 'hide window; wait 2'`, from the template's
-  root and from its `bin`, logging the file's text. Run from `/tmp`, it fails
-  with its error.
+  `tools/run-program.sh --steps 'hide window; wait 2'`, from the repository's
+  root, the template's root, its `bin`, and `/tmp`, logging the file's text
+  each time. With `assets` renamed, it fails with its error.
 - Web: the template builds as a page with `sdl_template.data` beside it, and
   the same steps pass in the headless browser, with the file's text in
   `stdout.txt` or `stderr.txt`. With `sdl_template.data` moved away, the run

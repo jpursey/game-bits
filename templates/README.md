@@ -42,9 +42,10 @@ same `bin/`, replacing the other's. The first build in each tree is a full
 build of the Game Bits libraries, about two minutes on 4 cores.
 
 A windowed program, such as the [sdl](sdl) template, builds for the web as a
-page instead: `bin/sdl_template.html`, beside its `.js` and `.wasm`, with SDL's
-window as the page's canvas. A browser opens it from a web server, not a
-`file:` address, such as Python's, from the template's `bin/`:
+page instead: `bin/sdl_template.html`, beside its `.js`, `.wasm`, and `.data`
+(its assets, see [Assets](#assets)), with SDL's window as the page's canvas. A
+browser opens it from a web server, not a `file:` address, such as Python's,
+from the template's `bin/`:
 
 ```
 python3 -m http.server 8000
@@ -53,6 +54,29 @@ python3 -m http.server 8000
 Then open `http://localhost:8000/sdl_template.html`. Each `arg` in the page's
 address is one of the program's arguments, in order
 (`sdl_template.html?arg=--help`), and its output goes to the browser's console.
+
+## Assets
+
+The [sdl](sdl) template reads `assets/welcome.txt` as it starts, to show where a
+game loads the files it needs at run time, its assets. It finds its `assets`
+folder by name, in the folder the program is in (`bin/`) or the nearest folder
+above it, so it finds it whatever folder it is run from, and fails if there is
+none. A project keeps its assets in that folder, and names the ones it reads in
+its `src/CMakeLists.txt`, after the program is defined:
+
+```
+gb_pack_assets(sdl_template "${CURRENT_DIR}/assets" welcome.txt)
+```
+
+Each path is a file or folder in `assets`, and a folder packs everything in it.
+On Windows and Linux, this only checks that each path is there: the program
+reads them where they are. In a web build, it packs them into
+`bin/sdl_template.data`, beside the page, which the page fetches before
+`main()` and puts at `/assets/...` in its file system, where the program finds
+them in the same way. Serve and publish `sdl_template.data` with the page: a
+page without it never starts. A file the program reads but doesn't name is
+found on Windows and Linux, but not in a page. See `gb_pack_assets` in Game
+Bits' `CMake/GameBitsTargetCommands.cmake`.
 
 ## Running with a pilot script
 
@@ -77,7 +101,8 @@ then `npx playwright install chromium`).
   - **[cli](cli)**: This template is the most minimal and has nothing but 
     logging initialization in a command line application.
   - **[sdl](sdl)**: This template is a bare bones game: a `gb::Game` with an
-    SDL window, which logs the input it gets, and quits on Escape.
+    SDL window, which reads a file from its assets folder, logs the input it
+    gets, and quits on Escape.
 
 ## Examples
 
