@@ -263,14 +263,17 @@ it adds it in one place.
   `main`, as the `github-pages` environment takes only the default branch, so
   a branch's run proves the build without publishing.
 - The site is a folder: `index.html` (from `examples/web-demos/index.html`),
-  `render-check/` (`render_check.html`, `.js`, `.wasm`), and `block-world/`
-  (`block_world.html`, `.js`, `.wasm`, `.data`). It is uploaded with
+  `render-check/` (`render_check.html`, `.js`, `.wasm`), `block-world/`
+  (`block_world.html`, `.js`, `.wasm`, `.data`), and `sdl-template/` (the
+  same four for `templates/sdl`). It is uploaded with
   `actions/upload-pages-artifact` and published with `actions/deploy-pages`,
   with the `pages: write` and `id-token: write` permissions they need.
 - `examples/web-demos/index.html` lists each demo with a line on what it is
   and how to play it (block-world: WASD to walk, hold the right button and
   move to look, left click to add a block, a right click to remove one), and
-  what a browser needs.
+  what a browser needs. Below them, the SDL template is listed as the
+  starting point for a new project: it is the program a visitor would copy
+  to make their own, and the one page that runs without WebGPU.
 - GitHub Pages serves `.wasm` as `application/wasm` and compresses it, which a
   `.wasm` needs to compile while it downloads. Block-world's Release `.wasm`
   is 2.1 MB, 0.8 MB compressed (see [Sizes](#sizes)).
@@ -287,9 +290,10 @@ newest majors when it was written, pinned by major as the CMake workflow
 pins its actions; `actions/configure-pages`,
 which only static site generators need, is left out. CL6b adds the demos.
 
-README.md gains a "Try it in a browser" section near the top, with the two
-links, what a browser needs (Chrome 137 or later on Windows, macOS, or
-ChromeOS; others as they ship JSPI and WebGPU), and the controls.
+README.md gains a "Try it in a browser" section near the top, with the
+site's address, the two links, and what a browser needs (JSPI and WebGPU, as
+the index lists). The controls are only on the index, beside the links a
+visitor follows.
 
 ### Claude artifacts
 
@@ -410,8 +414,10 @@ folders, which are mostly font weights block-world doesn't use.
     in headless Chromium, as built and as packaged for an artifact, its frames
     uploaded. Only `walk.txt` runs there, as natively: `chunk_pool.txt` would
     take far longer on SwiftShader than on lavapipe. So CI checks both builds
-    with `walk.txt` alone, and neither draws the mesh pool, which only a
-    session's run of `chunk_pool.txt` checks.
+    with `walk.txt` alone, which starts play and walks forward, drawing from
+    the mesh pool (block-world's default) at the starting view distance.
+    Drawing each chunk on its own (`I`), and a larger view distance, are only
+    checked by a session's run of `chunk_pool.txt`.
   - The Pages workflow builds both demos on each push to `main`, so one that
     no longer builds for the web is found there too.
 - **Left for the owner, by hand** (sessions and CI have neither a GPU nor
@@ -802,21 +808,44 @@ Depends on: CL4, CL5. The owner turns Pages on first (see
   with Playwright where the network allows, and reports how the `.wasm` and
   `.data` are served.
 
-### CL6b [ ] CI: the demos on GitHub Pages
+### CL6b [x] CI: the demos on GitHub Pages
 
 Depends on: CL3b, CL6a, *WebGPU render backend* CL8b and CL9
 (which bring `naga` to CI).
 
 - `.github/workflows/pages.yml` builds render-check and block-world too,
-  with the Vulkan SDK and `naga`, and the index lists them in place of its
-  line that they are coming, as in [GitHub Pages](#github-pages).
-- README.md's "Try it in a browser".
+  with the Vulkan SDK and `naga` at the CMake workflow's versions, and
+  gathers them into `render-check/` and `block-world/`.
+- The index lists the two demos, with block-world's controls (checked
+  against `play_state.cc` and `title_state.cc`), then the SDL template under
+  "Start your own", and what a browser needs, as in
+  [GitHub Pages](#github-pages).
+- README.md's "Try it in a browser", near the top.
+- Each page is built with the program's name in words as its static
+  `<title>` ("block_world" is "Block World"), rather than the shell's "Game
+  Bits": `gb_set_web_page_properties` configures a copy of the shell for each
+  page, with the rule the shell's script uses at run time. A Claude artifact
+  is named by the page's `<title>` as published, and a browser shows it
+  before the script runs.
 
 **Verify**
-- A `workflow_dispatch` run of the Pages workflow on `main` (after merge,
-  started by the orchestrator) publishes the site. A session opens the
+- The site folder, built locally as the workflow builds it, served under
+  `/game-bits/`: the index, each demo, and the template open in headless
+  Chromium (under `xvfb-run`, as `tools/run-program.sh` runs it), and each
+  demo draws its first frames with no errors. render-check's `scene.txt` and
+  block-world's `walk.txt` pass from the site's folders with
+  `tools/run-program.sh`.
+- Each page built in the tree (render-check, block-world, and the SDL
+  template) has its program's name as its static title, and still runs. An
+  edit to the shell configures again and relinks the page.
+- Both web builds of the tree, without threads and with them, and their
+  tests.
+- A `workflow_dispatch` run of the Pages workflow on the PR's branch: `build`
+  passes and `deploy` is skipped.
+- After merge, the push to `main` publishes the site. A session opens the
   published `index.html` and both demos with Playwright in headless Chromium,
-  and each draws its first frames with no errors.
+  checks that each draws its first frames with no errors, and records what is
+  served and how big.
 
 ### CL7 [x] CI: block-world in a headless browser
 

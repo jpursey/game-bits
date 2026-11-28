@@ -530,6 +530,25 @@ version, but a page run would then need the SDK's environment), or an
 `NODE_VERSION` set once in `cmake.yml`, matching the version cloud sessions
 have.
 
+## Emscripten's compiled libraries cached in CI
+
+- **Layers:** CI
+- **Size:** small
+- **Feature workflow:** no
+- **Depends on:** nothing
+- **Background:** `.github/actions/emsdk`, `.github/workflows/cmake.yml`,
+  `.github/workflows/pages.yml`
+
+`.github/actions/emsdk` caches the Emscripten SDK as installed, and saves it
+before a build runs, so the cache doesn't hold the system libraries (libc,
+SDL's port, Dawn's `emdawnwebgpu` port, and the rest) that Emscripten compiles
+into its own cache inside the SDK the first time a build needs them. Every web
+job in both workflows compiles them again, a few minutes each. A second
+`actions/cache` of Emscripten's cache folder (`emcc --cache`'s), keyed on
+`EMSDK_VERSION` and the link and compile flags that choose which variants are
+built (with and without threads, Debug and Release), saved once a build has
+filled it, would let each job reuse them.
+
 ## SDL tests in the browser
 
 - **Layers:** build, sdl, pilot

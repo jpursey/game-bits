@@ -14,10 +14,14 @@ on:
       - '**.md'
   workflow_dispatch:
 
-# The Emscripten SDK the site is built with (see .github/actions/emsdk), kept
-# the same as the CMake workflow's EMSDK_VERSION, which CI tests with.
+# What the site is built with, kept the same as the CMake workflow's versions,
+# which CI tests with: the Emscripten SDK (see .github/actions/emsdk), and for
+# the demos' shaders, the Vulkan SDK's glslc and spirv-opt (see
+# .github/actions/vulkan-sdk) and naga (see .github/actions/naga).
 env:
   EMSDK_VERSION: 7.0.1
+  VULKAN_SDK_VERSION: 1.4.363.1
+  NAGA_VERSION: 30.0.2
 
 # The workflow only reads the repository; the deploy job adds what publishing
 # needs.
@@ -44,8 +48,27 @@ jobs:
       with:
         submodules: "recursive"
 
+    - name: Install the Vulkan SDK
+      uses: ./.github/actions/vulkan-sdk
+
+    - name: Install naga
+      uses: ./.github/actions/naga
+
     - name: Install the Emscripten SDK
       uses: ./.github/actions/emsdk
+
+    # Each is its own project, which builds the Game Bits libraries it uses.
+    - name: Build RenderCheck for the web
+      working-directory: ${{github.workspace}}
+      run: |
+        emcmake cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -S examples/render-check -B examples/render-check/out/build/web
+        cmake --build examples/render-check/out/build/web --target render_check
+
+    - name: Build Block World for the web
+      working-directory: ${{github.workspace}}
+      run: |
+        emcmake cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -S examples/block-world -B examples/block-world/out/build/web
+        cmake --build examples/block-world/out/build/web --target block_world
 
     - name: Build the sdl template for the web
       working-directory: ${{github.workspace}}
@@ -61,6 +84,8 @@ jobs:
       run: |
         mkdir -p out/site
         cp examples/web-demos/index.html out/site/
+        tools/package-artifact.sh bin/render_check.html out/site/render-check
+        tools/package-artifact.sh bin/block_world.html out/site/block-world
         tools/package-artifact.sh templates/sdl/bin/sdl_template.html out/site/sdl-template
         find out/site -type f -printf '%P %s bytes\n' | sort
 

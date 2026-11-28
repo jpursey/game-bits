@@ -18,7 +18,8 @@ on:
 # headless Chromium (see .github/actions/playwright), which is the version cloud
 # sessions have, and the naga a web build converts shaders to WGSL with (see
 # .github/actions/naga). The Pages workflow (pages.yml) builds the web site with
-# the same EMSDK_VERSION, so both change together.
+# the same EMSDK_VERSION, VULKAN_SDK_VERSION, and NAGA_VERSION, so both change
+# together.
 env:
   VULKAN_SDK_VERSION: 1.4.363.1
   EMSDK_VERSION: 7.0.1
