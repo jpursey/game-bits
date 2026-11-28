@@ -149,6 +149,8 @@ async function run(options, programArgs, stdout, stderr) {
     args.push('--pilot', kScriptPath, '--pilot-output', kOutputFolder);
   }
 
+  // Headless, this runs Chromium's headless shell, which is all CI installs
+  // (see .github/actions/playwright).
   const browser = await chromium.launch({args: kBrowserArgs});
   try {
     const context = await browser.newContext();
