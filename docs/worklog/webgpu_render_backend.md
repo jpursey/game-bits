@@ -766,7 +766,10 @@ own, at the GUI's sizes:
   off each texel's center, so its first row blends in the wrapped last row,
   and rows next to a step in `kRgba4`'s 4-bit values blend too. A quad of the
   page's own samples each texel's center. render-check on the web (CL8) draws
-  them with the GUI, where they can be compared exactly.
+  them with the GUI, where they can be compared exactly. Their 16 px images,
+  drawn from mip levels, match to within 1, apart from 32 pixels along the
+  2 px stripe in the sRGB one (up to 78), where SwiftShader and lavapipe
+  filter between levels differently.
 - Painting the checkerboards each frame, changing an array's layer each
   frame, the format stripes and volume regions written a few frames in, and a
   texture binding changed after it was drawn (then set to null, which binds
