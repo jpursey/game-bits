@@ -5,6 +5,7 @@
 
 #include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include "SDL.h"
@@ -37,6 +38,7 @@ class VulkanRenderCheckBackend final : public RenderCheckBackend {
     message_system_->Send<SDL_Event>(sdl_channel_, event);
   }
   int64_t GetGpuBytes() const override;
+  std::string_view GetGpuBytesLabel() const override { return "GPU memory"; }
   bool IsMultiDrawSupported() const override {
     return backend_->IsMultiDrawSupported();
   }

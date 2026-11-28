@@ -10,6 +10,7 @@
 #include <cstring>
 #include <numbers>
 #include <optional>
+#include <string_view>
 #include <utility>
 
 #include "absl/base/log_severity.h"
@@ -1382,8 +1383,10 @@ void RenderCheck::DrawFrameGui() {
   ImGui::Text("Frame size: %d x %d", size.width, size.height);
   ImGui::Text("Frames drawn: %d   BeginFrame failures: %d", frames_drawn_,
               begin_frame_failures_);
-  ImGui::Text("GPU memory: %.2f MB (peak %.2f MB)", gpu_bytes_ / 1.0e6,
-              peak_gpu_bytes_ / 1.0e6);
+  const std::string_view gpu_label = backend_->GetGpuBytesLabel();
+  ImGui::Text("%.*s: %.2f MB (peak %.2f MB)",
+              static_cast<int>(gpu_label.size()), gpu_label.data(),
+              gpu_bytes_ / 1.0e6, peak_gpu_bytes_ / 1.0e6);
   ImGui::Text("Process memory: %.1f MB (peak %.1f MB)", process_bytes_ / 1.0e6,
               peak_process_bytes_ / 1.0e6);
   if (ImGui::Button("Reset peaks")) {
