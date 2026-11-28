@@ -430,8 +430,7 @@ Checked in this plan's experiments, on Linux in a cloud session:
 
 Not checked:
 - Block-world drawing with the WebGPU backend, which isn't finished. (CL3b)
-- GitHub Pages serving the template's page, and its compression. (After
-  CL6a merges; then CL6b, with the demos)
+- GitHub Pages serving the demos. (CL6b)
 - A `resize` step with the canvas sized by CSS (CL4 keeps tools on
   `canvas=fixed`, so none needs it).
 - Block-world's frames on SwiftShader against lavapipe's, and how long
@@ -475,6 +474,27 @@ as [this artifact](https://claude.ai/artifact/5Jh8d7k6NVKaXAeseDpWE2) from
   click (the keyboard reaches the canvas once it has been clicked). Every log
   line shows as an error in the console, as stderr goes to `console.error`,
   which the backlog's *A page's log lines by severity* covers.
+
+Checked on the published site, https://jpursey.github.io/game-bits/, after
+CL6a's first deploy (Pages run
+[46165633368](https://github.com/jpursey/game-bits/actions/runs/46165633368),
+for 876a623), from a cloud session with `jpursey.github.io` allowed, in
+headless Chromium 158 at 390x800:
+- Every file is served with HTTP/2 and `cache-control: max-age=600`. The
+  `.wasm` is `application/wasm`, gzipped (509,969 bytes on the wire for
+  1,332,417), so the browser compiles it as it streams. The `.js` is
+  `application/javascript`, gzipped (41,677 for 163,452), and the pages are
+  `text/html`, gzipped. The `.data` is `application/octet-stream`, not
+  compressed (65 bytes), and loads with a 200.
+- The index has its title, "Game Bits in a browser", with no sideways
+  scroll. Its link opens `sdl-template/sdl_template.html`, titled "SDL
+  Template". The page logged its packed welcome text and "Window size:
+  390x800" (the canvas follows the viewport). After a click in the
+  window, it logged "Mouse button 1 down at 100,100" and "Key down: A"
+  for real key presses, and Escape ended it with exit code 0.
+- `tools/run-program.sh` can't run a published page: `tools/run-page.js`
+  serves the page from a local folder. A short Playwright script did the
+  same steps.
 
 Settled by CL4, with `templates/sdl` (Debug) and scratch pages, in headless
 Chromium 158:
