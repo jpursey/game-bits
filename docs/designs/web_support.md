@@ -203,8 +203,7 @@ What only the user can do:
 - Say when each feature is complete, which is when its worklog's plan becomes
   a summary.
 - Turn GitHub Pages on for the repository, for *Web demos*: in its Settings,
-  under Pages, set "Build and deployment" to "GitHub Actions". The workflow
-  that publishes the demos is added once that is done.
+  under Pages, set "Build and deployment" to "GitHub Actions". This is done.
 - Say yes to each demo published as a Claude artifact, which is private
   until shared.
 - Try block-world's mouse look in a real browser: holding the right button
@@ -231,7 +230,7 @@ Changes outside the web's own files, as they are planned and then merged.
 | `templates/sdl` becomes a `gb::Game` that takes the pilot flags | Programs in the browser | [85](https://github.com/jpursey/game-bits/pull/85) |
 | CI builds the templates on Windows and Linux (`build-templates`), and runs the sdl template's page in headless Chromium (`build-web-template`) | Programs in the browser | [85](https://github.com/jpursey/game-bits/pull/85), [90](https://github.com/jpursey/game-bits/pull/90) |
 | `tools/install-vulkan-sdk.sh` also installs `spirv-opt`, and `gb_wgsl_bindings_test` runs on every platform | WebGPU render backend | [79](https://github.com/jpursey/game-bits/pull/79) |
-| render-check chooses its backend through an interface of its own (`RenderCheckBackend`) | WebGPU render backend | |
+| render-check chooses its backend through an interface of its own (`RenderCheckBackend`) | WebGPU render backend | [100](https://github.com/jpursey/game-bits/pull/100) |
 | `gb_pack_assets()` checks that each named asset is there | Files on the web | [86](https://github.com/jpursey/game-bits/pull/86) |
 | `templates/sdl` reads a file from its `assets` folder as it starts | Files on the web | [96](https://github.com/jpursey/game-bits/pull/96) |
 | Block-world's shaders are compiled by the build, with `gb_embed_shader()` | Web demos | [89](https://github.com/jpursey/game-bits/pull/89) |
@@ -256,7 +255,10 @@ Changes outside the web's own files, as they are planned and then merged.
   program by its script, not by its own file name. The page's `<title>`
   names the artifact. Files are served by extension, and an asset package
   (`<name>.data`) has none it knows, so it is published as
-  `application/wasm`, which the page fetches as bytes all the same.
+  `application/wasm`, which the page fetches as bytes all the same. Opened
+  in Chrome on Windows, it runs: it reads its packed asset, its canvas
+  follows the artifact's frame as the browser is resized, and the mouse and
+  (after a click) the keyboard reach it.
 - **SwiftShader's speed:** a frame of 1280 by 800 with four samples takes
   about 0.18 seconds in headless Chromium in a cloud session. Frames that
   are submitted faster than they are drawn pile up, until reading one back
