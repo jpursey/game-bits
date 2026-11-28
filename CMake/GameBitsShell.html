@@ -10,7 +10,7 @@
 
   What a visitor sees:
   - The page's title is the program's name in words ("block_world" is "Block
-    World").
+    World"), the name of its <name>.js, whatever the page itself is called.
   - A message says what is loading until main() starts.
   - The canvas fills the browser window, so SDL's window (if resizable) is the
     window's size and follows it. A window that isn't resizable is scaled to
@@ -84,8 +84,13 @@
   if (gbAddress.get('canvas') === 'fixed') {
     document.documentElement.classList.add('gb-fixed');
   }
-  const gbName = decodeURIComponent(location.pathname.split('/').pop())
-      .replace(/\.html$/, '') || 'program';
+  // The program's name (main()'s argv[0]) is its script's, <name>.js, so it
+  // is right wherever the page is served from and under whatever name, such
+  // as index.html in a Claude artifact.
+  const gbScript =
+      document.getElementById('gb-program').content.querySelector('script');
+  const gbName = (gbScript?.getAttribute('src') || '')
+      .split('/').pop().replace(/\.js$/, '') || 'program';
   document.title = gbName.split('_').filter(Boolean)
       .map((word) => word[0].toUpperCase() + word.substring(1)).join(' ');
 
