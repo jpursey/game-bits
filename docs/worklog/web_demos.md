@@ -243,8 +243,9 @@ references. What the tool does to a Game Bits page:
   there.
 - It reads the files from the session's working directory or scratchpad.
 - The artifact is private until the owner shares it. A session publishes one
-  only with the owner's go-ahead, given in that session: a go-ahead passed on
-  by another session isn't enough for the tool's permission check.
+  only with the owner's go-ahead. A session's permission check may refuse a
+  publish when that go-ahead reached it only through another session; the
+  session the owner told can publish.
 
 `tools/package-artifact.sh <dir>/<name>.html <out-dir>`:
 - Copies `<name>.html`, `<name>.js`, `<name>.wasm`, and `<name>.data` into

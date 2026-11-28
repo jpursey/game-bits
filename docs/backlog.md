@@ -149,8 +149,8 @@ gb_imgui's shaders are compiled by hand, their SPIR-V pasted into
 `gen_imgui_shaders.cc` and their WGSL into `web_imgui_shaders.cc`. Compile
 them with `gb_embed_shader`, as render-check does, and remove
 `assets/shaders/build-shaders.bat`, which only they need, as block-world's
-shaders already are ([Web demos](worklog/web_demos.md)'s Block-world's
-shaders).
+shaders already are (*Block-world's shaders* in [Web
+demos](worklog/web_demos.md)).
 
 Every project that links gb_imgui (including its unit tests, which draw with
 the test backend) would then need `glslc`, and `spirv-opt` and `naga` in a web
@@ -165,7 +165,7 @@ too.
 - **Size:** small
 - **Feature workflow:** no
 - **Depends on:** nothing
-- **Background:** [Web demos](worklog/web_demos.md)'s CI and Confirmed;
+- **Background:** *CI* and *Confirmed* in [Web demos](worklog/web_demos.md);
   `examples/block-world/scripts/chunk_pool.txt`; `Pilot::AddCondition()`
 
 Block-world's `chunk_pool.txt` draws the same view from its mesh pool, then
@@ -305,8 +305,8 @@ API, so its shape is agreed before it is built.
 - **Size:** small to medium
 - **Feature workflow:** no
 - **Depends on:** nothing
-- **Background:** [Web demos](worklog/web_demos.md)'s The page for a
-  visitor; `CMake/GameBitsShell.html`
+- **Background:** *The page for a visitor* in [Web
+  demos](worklog/web_demos.md); `CMake/GameBitsShell.html`
 
 When the browser ends pointer lock (on Escape), SDL stays in relative mouse
 mode and is told nothing, so the next mouse move is a jump. The page's shell
@@ -325,8 +325,8 @@ uses relative mode without a held button.
 - **Size:** small to medium
 - **Feature workflow:** no
 - **Depends on:** nothing
-- **Background:** [Web demos](worklog/web_demos.md)'s Block-world's
-  shaders; `examples/block-world/shaders/block.frag`
+- **Background:** *Block-world's shaders* in [Web
+  demos](worklog/web_demos.md); `examples/block-world/shaders/block.frag`
 
 A GLSL shader samples a texture array with a float layer, which SPIR-V and
 Vulkan round to the nearest layer. `gb_embed_shader`'s web conversion gives
@@ -512,7 +512,7 @@ stack to `hang-stacks.txt` before ending the page.
 - **Size:** small
 - **Feature workflow:** no
 - **Depends on:** nothing
-- **Background:** [Web demos](worklog/web_demos.md)'s GitHub Pages;
+- **Background:** *GitHub Pages* in [Web demos](worklog/web_demos.md);
   `tools/run-page.js`
 
 `tools/run-program.sh` runs a page only from a local folder, which
