@@ -1,6 +1,5 @@
 // Extensions VS Code offers to install when a checkout of Game Bits is opened
-// (see README.md's "Using VS Code"). The devcontainer installs CMake Tools and
-// C/C++ itself.
+// (see README.md's "Using VS Code"). The devcontainer installs them itself.
 {
   "recommendations": [
     // Configures, builds, runs, and tests with CMakePresets.json.
