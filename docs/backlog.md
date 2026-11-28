@@ -308,7 +308,7 @@ API, so its shape is agreed before it is built.
 ## Texture array layers rounded on the web
 
 - **Layers:** build (CMake's shader conversion)
-- **Size:** small
+- **Size:** small to medium
 - **Feature workflow:** no
 - **Depends on:** nothing
 - **Background:** [Web demos](worklog/web_demos.md), CL3b
@@ -320,12 +320,15 @@ the vertices that lands just under a whole number picks the layer below. Until
 this is done, a shader rounds the layer itself, as block-world's `block.frag`
 does, and `gb_embed_shader`'s comment and CLAUDE.md say so. Make the
 conversion give every shader SPIR-V's rounding, then remove that rule from
-both. Ways to do it:
-- Rewrite naga's output in the step that already renumbers its bindings
-  (`GameBitsWgslBindings.cmake`), turning each array layer's `i32(x)` into
-  `i32(round(x))`, which depends on the shape of naga's output.
+both, with a test in the style of `gb_wgsl_bindings_test` that a converted
+shader rounds its layer, so a later naga can't bring truncation back. Ways to
+do it, the first preferred:
 - A fix in naga's SPIR-V front end, upstream, then the naga version that has
   it.
+- Rewrite naga's output in the step that already renumbers its bindings
+  (`GameBitsWgslBindings.cmake`), turning each array layer's `i32(x)` into
+  `i32(round(x))`. That depends on the shape of naga's text, and has to tell
+  a layer's `i32()` from any other.
 
 ## Clamp to border on the web
 

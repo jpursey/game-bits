@@ -102,9 +102,18 @@ set(block_world_DEPS
 
 gb_add_win_executable(block_world)
 
-# The files the game reads at run time, from Game Bits' assets folder. A web
-# build packs them into block_world.data, beside the page.
-gb_pack_assets(block_world "${GB_DIR}/assets" fonts textures)
+# The files the game reads at run time, from Game Bits' assets folder, and the
+# fonts' licenses. A web build packs them into block_world.data, beside the
+# page.
+gb_pack_assets(block_world "${GB_DIR}/assets"
+  "fonts/chunk_five/ChunkFive-Regular.otf"
+  "fonts/chunk_five/SIL Open Font License.txt"
+  "fonts/komika_text/KOMTXT__.ttf"
+  "fonts/komika_text/Apostrophic Labs License.txt"
+  "fonts/source_code_pro/SourceCodePro-Medium.otf"
+  "fonts/source_code_pro/SIL Open Font License.txt"
+  "textures/block.png"
+)
 
 gb_embed_shader(block_world shaders/block.vert shaders/block_vert.h
   kBlockVertexShader)

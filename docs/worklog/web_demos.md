@@ -181,8 +181,10 @@ All static, as block-world needs nothing of a backend after creating it (its
   WebGPU file uses `ImGui_ImplSDL2_InitForOpenGL(window, nullptr)`, which does
   the same (`InitForMetal()` does too), with a comment saying why. render-check
   needs the same in *WebGPU render backend*'s CL8b.
-- `gb_pack_assets(block_world "${GB_DIR}/assets" fonts textures)` packs its
-  assets (2,665,844 bytes), as *Files on the web* plans.
+- `gb_pack_assets(block_world "${GB_DIR}/assets" ...)` packs the files it
+  reads (three fonts and `textures/block.png`) and the fonts' licenses, as
+  *Files on the web* plans. Its whole `fonts` and `textures` folders would be
+  2,665,844 bytes, most of them fonts it doesn't use.
 
 **Mouse look in a page.** Holding the right button turns the camera, with
 `SDL_SetRelativeMouseMode()`, which in a page locks the pointer at the next
@@ -615,16 +617,13 @@ Depends on: CL1, CL3a, *WebGPU render backend* CL7, *Files on the web* CL1.
   `CMakeLists.txt` picking it and `gb_render_webgpu` in a web build.
 - `gb_pack_assets()` for its fonts and textures.
 - README.md: building block-world for the web.
-- Two fixes its frames found, as it is the first thing drawn with face
-  culling and with a texture array layer interpolated from its vertices:
-  - `WebGpuRenderPipeline`'s front faces are counter-clockwise, as Vulkan's
-    are: they were clockwise, which drew only back faces with
-    `CullMode::kBack`. Block-world's frames are what check culling until the
-    backlog's *render-check checks face culling* is done.
-  - `block.frag` rounds its layer, as Vulkan does, as the web build's
-    conversion truncates it. `gb_embed_shader`'s comment and CLAUDE.md say a
-    shader must, until the backlog's *Texture array layers rounded on the web*
-    is done.
+- Two fixes its frames found, as the first thing drawn with face culling and
+  with an interpolated texture array layer:
+  - `WebGpuRenderPipeline`'s front faces are counter-clockwise, as Vulkan's.
+    Block-world's frames check culling until the backlog's *render-check
+    checks face culling*.
+  - `block.frag` rounds its layer, which a web build truncates (the backlog's
+    *Texture array layers rounded on the web*).
 
 **Verify**
 - Standard checks.

@@ -565,8 +565,8 @@ lavapipe, so even `walk.txt` needs a longer timeout:
 tools/run-program.sh --exe bin/block_world.html --script examples/block-world/scripts/walk.txt --timeout-secs 600
 ```
 
-In a page, holding the right button to look around locks the pointer, which
-the browser gives only after the mouse next moves, and Escape releases.
+In a page, holding the right button to look around locks the pointer (the
+browser grants it on the next mouse move), and Escape releases it.
 
 ### Running the RenderCheck example
 

@@ -626,12 +626,9 @@ instance (`pool.vert`, `storage.frag`). It read each back and checked pixels.
 - An indirect draw with `firstInstance` 2 drew with the third color.
   SwiftShader has `indirect-first-instance` and `float32-filterable`, but not
   `multi-draw-indirect`. (CL6)
-- Front faces: CL4's scratch quads were culled with `CCW` and drew with `CW`,
-  but nothing compared them with Vulkan drawing with culling (render-check's
-  materials cull nothing), and CL4 shipped `CW`. Block-world, the first thing
-  drawn with culling, showed that wrong: with `CullMode::kBack` its terrain
-  drew only its back faces. With `CCW`, as Vulkan's backend has, its frames
-  match Linux's with `kBack` and with `kFront` (*Web demos* CL3b).
+- Front faces: `CCW`, as on Vulkan. CL4's `CW`, never compared with Vulkan
+  drawing with culling, drew only back faces with `kBack`. Block-world's
+  frames match Linux's with `kBack` and `kFront` (*Web demos* CL3b).
 - Colors: with the frame resolved into an `rgba8unorm-srgb` texture and copied
   into an `rgba8unorm` canvas, the clear color (32, 32, 48) read back as
   (99, 99, 120), and a shader's (0.5, 0.25, 0) as (188, 137, 0): the sRGB
