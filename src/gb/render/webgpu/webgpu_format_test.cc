@@ -133,7 +133,6 @@ TEST(WebGpuFormatTest, PendingBytesAddReportsTheFirstChange) {
   EXPECT_FALSE(pending.Add(20, 24));
 }
 
-}  // namespace
 TEST(WebGpuFormatTest, Scissor) {
   const FrameDimensions frame = {640, 360};
   EXPECT_EQ(GetWebGpuScissor(std::nullopt, frame),
@@ -152,4 +151,5 @@ TEST(WebGpuFormatTest, Scissor) {
             (WebGpuScissor{640, 360, 0, 0}));
 }
 
+}  // namespace
 }  // namespace gb
