@@ -535,7 +535,7 @@ Depends on: CL5, *Web platform* CL8.
   with the new job, and a second run takes Playwright and its Chromium from
   the cache.
 
-### CL7 [ ] docs: programs in the browser
+### CL7 [x] docs: programs in the browser
 
 Depends on: CL6.
 

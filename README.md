@@ -420,9 +420,76 @@ As on Linux, run the tests as an ordinary user, not as root. The
 [cli template](templates/cli) builds for the web the same way (see
 [templates/README.md](templates/README.md#building-for-the-web)).
 
-A windowed program (`gb_add_win_executable`) is a page for a browser instead,
-`<name>.html` beside its `.js` and `.wasm`. Programs in a browser, with a
-window, input, and drawing, are still being added: see
+#### Programs in a browser
+
+A windowed program (`gb_add_win_executable`, or any executable that
+`add_executable(... WIN32 ...)` makes and `gb_set_target_properties()` sets
+up) is a page for a browser instead: `<name>.html` beside its `<name>.js` and
+`<name>.wasm`, in `GB_BIN_DIR`, made from Game Bits' own page around it,
+[CMake/GameBitsShell.html](CMake/GameBitsShell.html). SDL's window is the
+page's canvas. A browser opens a page from a web server, not a `file:` address,
+and any static server will do, such as Python's, from the page's folder:
+
+```
+cd templates/sdl/bin
+python3 -m http.server 8000
+```
+
+Then open `http://localhost:8000/sdl_template.html`. A page in a web build with
+threads also needs its server to send cross-origin isolation headers, which
+Python's doesn't.
+
+- **Arguments:** each `arg` in the page's address is one of `main()`'s
+  arguments, in order, so `sdl_template.html?arg=--pilot&arg=/in/s.txt` runs it
+  with `--pilot /in/s.txt`.
+- **Output:** stdout goes to the browser's console as messages, and stderr (the
+  log) as errors.
+- **Files:** the page's file system is in memory, and is gone when the page
+  closes. It starts with the assets the program packs with `gb_pack_assets`
+  (see [CLAUDE.md](CLAUDE.md)'s Build system), in `<name>.data` beside the page,
+  and nothing else.
+- **Exit:** when `main()` returns, `exit()` is called, or the program crashes,
+  the page stops, and its canvas stays as it was last drawn.
+- **Frames:** `main()` runs as the blocking loop it is on every platform, and
+  returns to the browser once a frame, which is when the page's input arrives
+  and what was drawn is shown. `Game`'s loop does this itself: in a page, it
+  waits for the browser's next animation frame, so the display paces frames,
+  and `Game::kKeyMaxFps` doesn't apply. A program with a loop of its own calls
+  `WaitForNextFrame()` or `YieldBetweenFrames()`
+  ([gb/base/frame_wait.h](src/gb/base/frame_wait.h)) each frame, or the page
+  freezes.
+
+The [sdl template](templates/sdl) is such a program (see
+[templates/README.md](templates/README.md#building-for-the-web)).
+`tools/run-program.sh` runs a page in headless Chromium, with a pilot script or
+real key presses, as it runs a program on Linux (see "Run an example" in
+[CLAUDE.md](CLAUDE.md)). It needs Playwright and its Chromium where Node finds
+them, as cloud sessions have, and as CI installs them
+([.github/actions/playwright](.github/actions/playwright/action.yml)).
+
+What SDL does in a page:
+- `SDL_CreateWindow` makes the canvas the window's size, and
+  `SDL_SetWindowSize` resizes it, with SDL's window events. The browser
+  window's size doesn't change the window.
+- Keyboard, text, mouse motion, buttons, and the wheel arrive as events. The
+  keyboard reaches the page only while it has focus: in an iframe, only once
+  the user has clicked in it.
+- Relative mouse mode (`SDL_SetRelativeMouseMode`) locks the pointer at the
+  next click or key press, as a browser allows it only then.
+- `SDL_HideWindow` marks the window hidden, but the canvas stays on the page.
+- `SDL_Delay` returns to the browser for at least 4 ms.
+
+Its limits:
+- Escape leaves pointer lock, and a browser may keep the key from the page
+  while it does, so a program that locks the pointer can't also quit on
+  Escape.
+- `SDL_WarpMouseInWindow` isn't supported.
+- The window can't be hidden, moved, or made fullscreen except from a user's
+  click or key press.
+- High-DPI windows (`SDL_WINDOW_ALLOW_HIGHDPI`) scale the canvas by the device
+  pixel ratio, which nothing checks.
+
+Drawing in a page, with WebGPU, is still being added: see
 [Web support](docs/designs/web_support.md).
 
 ### Running the BlockWorld example
