@@ -336,8 +336,9 @@ material types as test-only.
 - From `MaterialConfig`: depth compare and write from `DepthMode` and
   `DepthTest`; cull mode; blend states as Vulkan's; color write mask from the
   color channels; depth bias (its constant rounded to an integer, as WebGPU's
-  is). Front faces are `CW`: `gb_render`'s counter-clockwise faces are
-  clockwise to WebGPU once `naga` flips y (see [To confirm](#to-confirm)).
+  is). Front faces are `CCW`, as on Vulkan: the converted shader's y flip
+  makes up for WebGPU's y-up clip space, so a triangle's winding on the
+  screen is as on Vulkan (see [To confirm](#to-confirm)).
 - Vertex attributes from `VertexType`, packed as Vulkan's are, each
   `ShaderValue` to its `VertexFormat`. 3-channel 8 and 16-bit values fail.
 - A pass without a color target has no color targets in its pipelines;
@@ -625,8 +626,9 @@ instance (`pool.vert`, `storage.frag`). It read each back and checked pixels.
 - An indirect draw with `firstInstance` 2 drew with the third color.
   SwiftShader has `indirect-first-instance` and `float32-filterable`, but not
   `multi-draw-indirect`. (CL6)
-- Front faces: with `CCW`, every quad was culled; with `CW`, all drew, the
-  right way up, turned the way Vulkan turns them. (CL4)
+- Front faces: `CCW`, as on Vulkan. CL4's `CW`, never compared with Vulkan
+  drawing with culling, drew only back faces with `kBack`. Block-world's
+  frames match Linux's with `kBack` and `kFront` (*Web demos* CL3b).
 - Colors: with the frame resolved into an `rgba8unorm-srgb` texture and copied
   into an `rgba8unorm` canvas, the clear color (32, 32, 48) read back as
   (99, 99, 120), and a shader's (0.5, 0.25, 0) as (188, 137, 0): the sRGB

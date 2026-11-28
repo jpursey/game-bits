@@ -38,9 +38,14 @@ elseif (CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
 endif()
 
 # Picks the implementation of block_world_backend.h for the platform's render
-# backend (vulkan_ natively), and its libraries.
+# backend (webgpu_ on the web, vulkan_ elsewhere), and its libraries.
 if (EMSCRIPTEN)
-  message(FATAL_ERROR "block-world doesn't build for the web yet.")
+  set(block_world_backend_SOURCE
+    webgpu_block_world_backend.cc
+  )
+  set(block_world_backend_DEPS
+    gb_render_webgpu
+  )
 else()
   set(block_world_backend_SOURCE
     vulkan_block_world_backend.cc
@@ -96,6 +101,19 @@ set(block_world_DEPS
 )
 
 gb_add_win_executable(block_world)
+
+# The files the game reads at run time, from Game Bits' assets folder, and the
+# fonts' licenses. A web build packs them into block_world.data, beside the
+# page.
+gb_pack_assets(block_world "${GB_DIR}/assets"
+  "fonts/chunk_five/ChunkFive-Regular.otf"
+  "fonts/chunk_five/SIL Open Font License.txt"
+  "fonts/komika_text/KOMTXT__.ttf"
+  "fonts/komika_text/Apostrophic Labs License.txt"
+  "fonts/source_code_pro/SourceCodePro-Medium.otf"
+  "fonts/source_code_pro/SIL Open Font License.txt"
+  "textures/block.png"
+)
 
 gb_embed_shader(block_world shaders/block.vert shaders/block_vert.h
   kBlockVertexShader)

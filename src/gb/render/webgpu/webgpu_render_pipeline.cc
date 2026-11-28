@@ -217,9 +217,10 @@ wgpu::RenderPipeline WebGpuRenderPipeline::CreatePipeline(
   descriptor.vertex.buffers = &vertex_buffer;
   descriptor.primitive.topology = wgpu::PrimitiveTopology::TriangleList;
 
-  // gb_render's counter-clockwise front faces are clockwise once the shader
-  // conversion flips y.
-  descriptor.primitive.frontFace = wgpu::FrontFace::CW;
+  // gb_render's front faces are counter-clockwise. The shader conversion's y
+  // flip makes up for WebGPU's y-up clip space, so a triangle's winding on the
+  // screen is as on Vulkan.
+  descriptor.primitive.frontFace = wgpu::FrontFace::CCW;
   switch (config_.cull_mode) {
     case CullMode::kNone:
       descriptor.primitive.cullMode = wgpu::CullMode::None;

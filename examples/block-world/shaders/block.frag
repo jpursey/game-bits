@@ -31,6 +31,8 @@ void main() {
   vec3 normal = normalize(in_normal);
   vec3 light_mod = GetDirectionalLight(normal, s_sun_color, s_sun_direction);
   light_mod += s_ambient.w * s_ambient.rgb;
-  vec4 mat_color = texture(m_sampler, in_uv);
+  // Rounds the interpolated layer, which can be just under the block's: a web
+  // build's WGSL truncates it, where Vulkan rounds it.
+  vec4 mat_color = texture(m_sampler, vec3(in_uv.xy, roundEven(in_uv.z)));
   out_color = vec4(light_mod * mat_color.xyz * in_color.x, mat_color.w);
 }

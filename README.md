@@ -543,6 +543,31 @@ cmake --build examples/block-world/out/build/linux-clang-Release
 tools/run-program.sh --exe bin/block_world --script examples/block-world/scripts/chunk_pool.txt --timeout-secs 900
 ```
 
+It also builds for the web, on Linux, as a page that draws with the WebGPU
+backend: `bin/block_world.html`, beside its `.js`, `.wasm`, and `.data`, which
+holds the fonts and textures it reads, packed from the `assets` folder. Its
+shaders are converted to WGSL in the build, which needs the Vulkan SDK's
+environment and `naga` on the PATH (see [CLAUDE.md](CLAUDE.md)), as well as
+the Emscripten SDK's:
+
+```
+emcmake cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -S examples/block-world -B examples/block-world/out/build/web-Release
+cmake --build examples/block-world/out/build/web-Release
+```
+
+A browser with WebGPU and JSPI (such as a recent Chrome) opens it from a web
+server (see [Programs in a browser](#programs-in-a-browser)), and its scripts
+run in headless Chromium with [tools/run-program.sh](tools/run-program.sh),
+which draws with SwiftShader where there is no GPU. That is slower than
+lavapipe, so even `walk.txt` needs a longer timeout:
+
+```
+tools/run-program.sh --exe bin/block_world.html --script examples/block-world/scripts/walk.txt --timeout-secs 600
+```
+
+In a page, holding the right button to look around locks the pointer (the
+browser grants it on the next mouse move), and Escape releases it.
+
 ### Running the RenderCheck example
 
 The RenderCheck example exercises the render backend by hand: window resizing,
