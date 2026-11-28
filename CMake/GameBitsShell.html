@@ -134,13 +134,17 @@
 
   // The browser ends pointer lock itself on Escape, which a page can't stop,
   // while SDL stays in relative mode and takes the next move as a jump back to
-  // where the cursor was. So each button still held is released, as a program
+  // where the cursor was. So when a lock the page held ends (not when one is
+  // gained or refused), each button still held is released, as a program
   // (such as one that looks around while a button is held) leaves relative
   // mode when its button is released. SDL ignores the real release that
   // follows. The cursor is still where the lock began, which is where each
   // button was pressed.
+  let gbHadPointerLock = false;
   document.addEventListener('pointerlockchange', () => {
-    if (document.pointerLockElement !== null) {
+    const hadPointerLock = gbHadPointerLock;
+    gbHadPointerLock = document.pointerLockElement !== null;
+    if (!hadPointerLock || gbHadPointerLock) {
       return;
     }
     for (const [button, where] of [...gbHeldButtons]) {
