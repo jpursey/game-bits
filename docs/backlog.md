@@ -392,6 +392,23 @@ single file over 15 MB still can't be beside an artifact, so say what happens
 to one (such as failing the build, or splitting the file and joining it as it
 loads).
 
+## A page's log lines by severity
+
+- **Layers:** build (`CMake/GameBitsShell.html`), tools
+- **Size:** small
+- **Feature workflow:** no
+- **Depends on:** *Programs in the browser*
+- **Background:** `CMake/GameBitsShell.html`, `tools/run-page.js`
+
+A page writes its program's stderr to the browser's console as errors, and
+Abseil logs to stderr, so every log line, an `INFO` one too, shows in red in
+the console and counts as an error there. The shell could give each line the
+console level of its Abseil severity (the line's first letter: `I`, `W`, `E`,
+`F`), and leave any other stderr line an error. `tools/run-page.js` sorts
+console messages into `stdout.txt` and `stderr.txt` by their level, which
+`tools/run-program.sh` and CI read, so it would have to keep log lines in
+`stderr.txt` whatever their level.
+
 ## Stacks of a hung page
 
 - **Layers:** tools
