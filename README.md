@@ -309,7 +309,10 @@ Tools for Visual Studio 2026, which have no IDE. Install:
 - The Build Tools for Visual Studio 2026, with the "Desktop development with
   C++" workload (`Microsoft.VisualStudio.Workload.VCTools` and its recommended
   components, which include the Windows SDK).
-- LLVM, with its `bin` directory on the PATH (`winget install LLVM.LLVM`).
+- LLVM, with its `bin` directory on the PATH (`winget install LLVM.LLVM`). It
+  must be a version MSVC's standard library accepts, which is clang 22 or later
+  for the Build Tools 2026 (MSVC 14.52); an older one fails every compile with
+  STL1000.
 - CMake 3.25 or later, for [CMakePresets.json](CMakePresets.json), and Ninja.
 - The Vulkan SDK (see [Vulkan](#vulkan)).
 - clang-format 19.1.5, the version the source is formatted with, which is
