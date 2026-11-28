@@ -181,8 +181,10 @@ All static, as block-world needs nothing of a backend after creating it (its
   WebGPU file uses `ImGui_ImplSDL2_InitForOpenGL(window, nullptr)`, which does
   the same (`InitForMetal()` does too), with a comment saying why. render-check
   needs the same in *WebGPU render backend*'s CL8b.
-- `gb_pack_assets(block_world "${GB_DIR}/assets" fonts textures)` packs its
-  assets (2,665,844 bytes), as *Files on the web* plans.
+- `gb_pack_assets(block_world "${GB_DIR}/assets" ...)` packs the files it
+  reads (three fonts and `textures/block.png`) and the fonts' licenses, as
+  *Files on the web* plans. Its whole `fonts` and `textures` folders would be
+  2,665,844 bytes, most of them fonts it doesn't use.
 
 **Mouse look in a page.** Holding the right button turns the camera, with
 `SDL_SetRelativeMouseMode()`, which in a page locks the pointer at the next
@@ -379,6 +381,19 @@ links the same libraries with more of its own code and no assets, so its
 `.wasm` should be 2 to 3 MB. Both are far under an artifact's 15 MB a file;
 CL3b and *WebGPU render backend*'s CL8b measure them.
 
+Block-world with the WebGPU backend (CL3b, Release, Emscripten 7.0.1):
+
+| File | Bytes | Compressed (gzip -9) |
+|---|---|---|
+| `block_world.html` | 3,088 | 1,492 |
+| `block_world.js` | 211,748 | 51,794 |
+| `block_world.wasm` | 2,168,224 | 837,206 |
+| `block_world.data` (the files it reads, and the fonts' licenses) | 340,892 | 244,727 |
+
+The backend and Dawn's bindings add about 100 KB to the `.wasm`, against the
+test backend. The `.data` is an eighth of the whole `fonts` and `textures`
+folders, which are mostly font weights block-world doesn't use.
+
 ### Checks
 
 - **CI:** *WebGPU render backend*'s CL9 runs render-check's seven scripts in
@@ -392,11 +407,11 @@ CL3b and *WebGPU render backend*'s CL8b measure them.
     distance runs it by hand, until the backlog's *A lighter chunk pool
     script* makes it fast enough to come back to CI.
   - `build-block-world-web`: block-world for the web (Release), and `walk.txt`
-    in headless Chromium, its frames uploaded. Only `walk.txt` runs there, as
-    natively: `chunk_pool.txt` would take far longer on SwiftShader than on
-    lavapipe. So CI checks both builds with `walk.txt` alone, and neither
-    draws the mesh pool, which only a session's run of `chunk_pool.txt`
-    checks.
+    in headless Chromium, as built and as packaged for an artifact, its frames
+    uploaded. Only `walk.txt` runs there, as natively: `chunk_pool.txt` would
+    take far longer on SwiftShader than on lavapipe. So CI checks both builds
+    with `walk.txt` alone, and neither draws the mesh pool, which only a
+    session's run of `chunk_pool.txt` checks.
   - The Pages workflow builds both demos on each push to `main`, so one that
     no longer builds for the web is found there too.
 - **Left for the owner, by hand** (sessions and CI have neither a GPU nor
@@ -427,15 +442,32 @@ Checked in this plan's experiments, on Linux in a cloud session:
   viewport (1000x600, 1400x800, 640x480), with no errors; without it, it kept
   the program's 1280x720. (CL4)
 - Game Bits' copy of ImGui has no `ImGui_ImplSDL2_InitForOther()`. (CL3b)
+- Block-world draws with the WebGPU backend in headless Chromium, on
+  SwiftShader. Its frames match lavapipe's in world, textures, camera, and
+  GUI: 12% of the pixels differ by less than 16 of 255 (texture filtering),
+  and a few thousand by more, along the blocks' multisampled edges, the
+  glyphs' edges, and the timing text. `walk.txt` takes 66 to 106 s, and
+  `chunk_pool.txt` 1,492 s (about 25 minutes, three times lavapipe's; 1,908 s
+  beside a native run). The page packaged by `tools/package-artifact.sh`
+  passes `walk.txt` too, with the same frames. With
+  `CullMode::kFront` in place of the default, the two draw the same back
+  faces. (CL3b)
+- On GitHub runners (CL7's two CI runs), block-world builds for the web in
+  3.7 and 6.2 minutes, and `walk.txt` passes as a page in 67 and 112 s as
+  built, and in 66 and 106 s packaged with `tools/package-artifact.sh` (126 s
+  each in a cloud session). The job took 6.7 and 10.7 minutes. Each page run may take 240 s (`--timeout-secs`),
+  and the job 30 minutes. The same commands in a cloud session save frames
+  that draw the world and GUI as CL3b's do, with the title and start frames
+  the same byte for byte as built and packaged (the walked frame differs in
+  its timing text). The CI run's frames weren't compared: a cloud session
+  can't download a run's artifacts. (CL7)
 
 Not checked:
-- Block-world drawing with the WebGPU backend, which isn't finished. (CL3b)
 - GitHub Pages serving the demos. (CL6b)
 - A `resize` step with the canvas sized by CSS (CL4 keeps tools on
   `canvas=fixed`, so none needs it).
-- Block-world's frames on SwiftShader against lavapipe's, and how long
-  `walk.txt` takes there. (CL3b)
-- Mouse look and pointer lock by hand. (The owner)
+- Mouse look ending when the browser releases pointer lock (Escape), which
+  the owner found broken in block-world's artifact. (A follow-up CL)
 
 Found with one private test artifact of `templates/sdl` (Release, without
 threads, with its packed `welcome.txt`), published with the owner's go-ahead
@@ -474,6 +506,28 @@ as [this artifact](https://claude.ai/artifact/5Jh8d7k6NVKaXAeseDpWE2) from
   click (the keyboard reaches the canvas once it has been clicked). Every log
   line shows as an error in the console, as stderr goes to `console.error`,
   which the backlog's *A page's log lines by severity* covers.
+
+Block-world (CL3b) is published as one private
+[artifact](https://claude.ai/artifact/KMD6bwiyJpMNFEEgF3RTYK), not shared or
+pinned, with the owner's go-ahead, from the orchestrator's session (the CL3b
+session's permission check refused the publish, as the go-ahead reached it
+only through the orchestrator):
+- Built from CL3b's branch (062bdce), Release, without threads, and packaged
+  by `tools/package-artifact.sh`: `block_world.html` 3,088 bytes
+  (`text/html`), `.js` 211,952 (`text/javascript`), `.wasm` 2,173,253 and
+  `.data` 340,892 (both `application/wasm`). The tool took all four on the
+  first call, with no warnings. The packaged page passed `walk.txt` from the
+  package's folder first.
+- The packaged copy's static `<title>`, "Game Bits", was made "Block World"
+  by hand, as the page's own `<title>` names the artifact.
+- Checked by the owner, who opened it on a real GPU: it runs at 60 frames a
+  second, with no issues, on a low-end machine.
+- Found by the owner, trying mouse look (Chrome on Windows): holding the
+  right button locks the pointer, but Escape doesn't end the look cleanly.
+  The first Escape snaps the view back to where it was when the button was
+  pressed, while the cursor stays hidden and moving the mouse still turns
+  the view; another Escape does nothing until the button is released and
+  pressed again. A follow-up CL fixes it.
 
 Checked on the published site, https://jpursey.github.io/game-bits/, after
 CL6a's first deploy (Pages run
@@ -589,15 +643,22 @@ Depends on: nothing.
   before, apart from the timing text. Windows: `build-block-world` in a
   `workflow_dispatch` run.
 
-### CL3b [ ] examples: block-world in the browser
+### CL3b [x] examples: block-world in the browser
 
-Depends on: CL1, CL3a, *WebGPU render backend* CL8b, *Files on the web* CL1.
+Depends on: CL1, CL3a, *WebGPU render backend* CL7, *Files on the web* CL1.
 
 - `webgpu_block_world_backend.cc`, as in
   [Block-world in a page](#block-world-in-a-page), and block-world's
   `CMakeLists.txt` picking it and `gb_render_webgpu` in a web build.
 - `gb_pack_assets()` for its fonts and textures.
 - README.md: building block-world for the web.
+- Two fixes its frames found, as the first thing drawn with face culling and
+  with an interpolated texture array layer:
+  - `WebGpuRenderPipeline`'s front faces are counter-clockwise, as Vulkan's.
+    Block-world's frames check culling until the backlog's *render-check
+    checks face culling*.
+  - `block.frag` rounds its layer, which a web build truncates (the backlog's
+    *Texture array layers rounded on the web*).
 
 **Verify**
 - Standard checks.
@@ -607,9 +668,9 @@ Depends on: CL1, CL3a, *WebGPU render backend* CL8b, *Files on the web* CL1.
   `chunk_pool.txt` passes too, run once with a long timeout, and its time is
   recorded.
 - Sizes of the Release `.wasm` and `.data`, against [Sizes](#sizes).
-- `tools/package-artifact.sh` (CL5) packages block-world and render-check
-  from Release web builds, and each packaged page passes `walk.txt` (or a
-  render-check script) run from the package's folder.
+- `tools/package-artifact.sh` (CL5) packages block-world from its Release
+  web build, and the packaged page passes `walk.txt` run from the package's
+  folder. (render-check's page is packaged in *WebGPU render backend*'s CL8b.)
 - With the owner's go-ahead (asked through the orchestrator), the session
   publishes block-world as a private artifact, and reports what the Artifact
   tool took (see [Claude artifacts](#claude-artifacts)). The owner opens it
@@ -720,7 +781,7 @@ Depends on: CL3b, CL6a, *WebGPU render backend* CL8b and CL9
   published `index.html` and both demos with Playwright in headless Chromium,
   and each draws its first frames with no errors.
 
-### CL7 [ ] CI: block-world in a headless browser
+### CL7 [x] CI: block-world in a headless browser
 
 Depends on: CL3b, *WebGPU render backend* CL9.
 
@@ -728,6 +789,8 @@ Depends on: CL3b, *WebGPU render backend* CL9.
   `block-world-web-frames`. It runs `walk.txt` only, as CL2's native job
   does; CL2 found `chunk_pool.txt` too slow for a runner even on lavapipe,
   so it stays out of this job too.
+  It runs `walk.txt` as built, then packaged with `tools/package-artifact.sh`
+  from the package's folder, as an artifact or a web site takes it.
 - CLAUDE.md's Cloud sessions lists the job.
 
 **Verify**

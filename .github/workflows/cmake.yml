@@ -32,11 +32,11 @@ concurrency:
 
 # Every job runs at once: build-windows-release, build-windows-debug,
 # build-windows-clang-debug, build-block-world (Windows, Release),
-# build-block-world-linux (Release), build-render-check-windows and
-# build-render-check-linux (Release), build-render-check-web (Release),
-# build-templates-windows and build-templates-linux (Release),
-# build-web-template, build-linux-debug, build-linux-release, build-web, and
-# build-web-threads.
+# build-block-world-linux (Release), build-block-world-web (Release),
+# build-render-check-windows and build-render-check-linux (Release),
+# build-render-check-web (Release), build-templates-windows and
+# build-templates-linux (Release), build-web-template, build-linux-debug,
+# build-linux-release, build-web, and build-web-threads.
 jobs:
   build-windows:
     name: build-windows-${{ matrix.config }}
@@ -147,6 +147,82 @@ jobs:
       with:
         name: block-world-frames
         path: out/run/
+        if-no-files-found: ignore
+
+  # Block World for the web, drawing with WebGpuBackend, with walk.txt run as a
+  # page in headless Chromium, on SwiftShader, both as built and as packaged
+  # with package-artifact.sh, as an artifact or a web site takes it. Its shaders
+  # are built with glslc and spirv-opt from the Vulkan SDK, and converted to
+  # WGSL with naga. walk.txt takes about a minute on a runner, so each run may
+  # take 4 minutes. chunk_pool.txt isn't run, as on Linux: it would take far
+  # longer still on SwiftShader.
+  build-block-world-web:
+    name: build-block-world-web
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        submodules: "recursive"
+
+    # run-program.sh runs a page under xvfb-run too.
+    - name: Install packages
+      run: sudo tools/install-linux-packages.sh
+
+    - name: Install the Vulkan SDK
+      uses: ./.github/actions/vulkan-sdk
+
+    - name: Install naga
+      uses: ./.github/actions/naga
+
+    - name: Install the Emscripten SDK
+      uses: ./.github/actions/emsdk
+
+    - name: Install Playwright
+      uses: ./.github/actions/playwright
+
+    - name: Build Block World for the web
+      id: build
+      working-directory: ${{github.workspace}}
+      run: |
+        emcmake cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -S examples/block-world -B examples/block-world/out/build/web
+        cmake --build examples/block-world/out/build/web --target block_world
+
+    - name: Run Block World's walk script as a page
+      working-directory: ${{github.workspace}}
+      run: |
+        start=$(date +%s)
+        tools/run-program.sh --exe bin/block_world.html --script examples/block-world/scripts/walk.txt --timeout-secs 240 --out-dir out/run/block_world/walk
+        echo "walk.txt took $(( $(date +%s) - start )) seconds"
+
+    # The package runs even after the page as built fails, so both are uploaded.
+    - name: Package the page for an artifact, and run the package
+      if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+      working-directory: ${{github.workspace}}
+      run: |
+        tools/package-artifact.sh bin/block_world.html out/artifact/block_world
+        start=$(date +%s)
+        tools/run-program.sh --exe out/artifact/block_world/block_world.html --script examples/block-world/scripts/walk.txt --timeout-secs 240 --out-dir out/run/block_world/artifact
+        echo "walk.txt took $(( $(date +%s) - start )) seconds"
+
+    - name: Show the pages' logs
+      if: failure()
+      working-directory: ${{github.workspace}}
+      run: |
+        shopt -s nullglob
+        for log in out/run/block_world/*/stderr.txt; do
+          echo "::group::$log"
+          cat "$log"
+          echo "::endgroup::"
+        done
+
+    - name: Upload Block World's frames
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: block-world-web-frames
+        path: out/run/block_world/
         if-no-files-found: ignore
 
   # RenderCheck also builds its own copy of the Game Bits libraries it uses, so
