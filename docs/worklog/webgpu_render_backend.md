@@ -777,7 +777,7 @@ own, at the GUI's sizes:
   render-check's, but not pixel for pixel: the GUI's quad samples a little
   off each texel's center, so its first row blends in the wrapped last row,
   and rows next to a step in `kRgba4`'s 4-bit values blend too. A quad of the
-  page's own samples each texel's center. render-check on the web (CL8) draws
+  page's own samples each texel's center. render-check on the web (CL8b) draws
   them with the GUI, where they can be compared exactly. Their 16 px images,
   drawn from mip levels, match to within 1, apart from 32 pixels along the
   2 px stripe in the sRGB one (up to 78), where SwiftShader and lavapipe
@@ -789,7 +789,7 @@ own, at the GUI's sizes:
 - A `kStaticWrite` texture writes each change at once, so updating part of
   one already drawn succeeds, where Vulkan's fails while the texture is in
   use: render-check's "Update part of the drawn texture" check, which expects
-  it to fail, logs an error on the web. CL8 makes that expectation the
+  it to fail, logs an error on the web. CL8a makes that expectation the
   backend's. Part of a layer of a mipmapped `kStaticWrite` texture fails, as
   on Vulkan, as its mip levels are made from the whole layer; it fails even
   after the whole layer was written in the same frame, which Vulkan allows,
