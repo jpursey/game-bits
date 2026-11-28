@@ -5,14 +5,14 @@ A program built on it is compiled to WebAssembly with Emscripten, draws with
 WebGPU, and is opened as a page: from a web server, or as a Claude artifact
 shared by its link.
 
-This is the design for the whole project, which is several features. Each
-feature has its own plan in `docs/worklog/` once it starts, and is a backlog
-item until then. This doc records what holds for all of them: what is in and
-out, the decisions they share, how the project is run, and where it stands.
+This is the design for the whole project, which was five features. Each has a
+worklog in `docs/worklog/`, a summary of what it built. This doc records what
+holds for all of them: what is in and out, the decisions they share, how the
+project was run, and what it found.
 
 ## Done
 
-The project is done when:
+The project was to be done when:
 - render-check and block-world run in Chrome, from a page on GitHub Pages and
   as a Claude artifact, and are checked in a headless browser in sessions and
   CI, as render-check is on Linux today.
@@ -25,21 +25,29 @@ The project is done when:
 
 | Feature | Status | Plan |
 |---|---|---|
-| Web platform | Every CL merged | [worklog](../worklog/web_platform.md) |
-| Programs in the browser | Every CL merged | [worklog](../worklog/programs_in_the_browser.md) |
-| WebGPU render backend | Every CL merged | [worklog](../worklog/webgpu_render_backend.md) |
-| Files on the web | Every CL merged | [worklog](../worklog/files_on_the_web.md) |
-| Web demos | Every CL merged | [worklog](../worklog/web_demos.md) |
+| Web platform | Complete | [worklog](../worklog/web_platform.md) |
+| Programs in the browser | Complete | [worklog](../worklog/programs_in_the_browser.md) |
+| WebGPU render backend | Complete | [worklog](../worklog/webgpu_render_backend.md) |
+| Files on the web | Complete | [worklog](../worklog/files_on_the_web.md) |
+| Web demos | Complete | [worklog](../worklog/web_demos.md) |
 
-Every feature's CLs are merged, and each is complete when the owner says so,
-which is when its worklog's plan becomes a summary. Block-world and
-render-check are published at https://jpursey.github.io/game-bits/, and
-block-world as a Claude artifact, which the owner ran in Chrome at 60 frames a
-second.
+The project is done: the owner has said each feature is complete, and each
+worklog is a summary of what `main` has. What was set aside is in the
+[backlog](../backlog.md). Against [Done](#done):
+- Block-world and render-check are published at
+  https://jpursey.github.io/game-bits/, and their scripts run as pages in
+  headless Chromium, in sessions and CI.
+- Block-world is published as a private Claude artifact, which the owner ran
+  in Chrome at 60 frames a second. render-check hasn't been published as one:
+  `tools/package-artifact.sh` gathers it within an artifact's limits, as the
+  Pages workflow does, and a session publishes it once the owner says to.
+- `templates/sdl` builds and runs as a page with nothing web-specific of its
+  own, in CI.
+- Every library built for the web passes its unit tests in both web builds,
+  in CI.
 
-Each depends on the one above it, apart from *Files on the web*, which only
-needs *Programs in the browser*. A feature's row changes in the PR that starts
-or finishes it, and its worklog's CL marks say how far it is.
+Each feature depends on the one above it, apart from *Files on the web*, which
+only needs *Programs in the browser*.
 
 ## Scope
 
@@ -119,8 +127,8 @@ Out, each a backlog item where it is worth doing later:
   sampled through a copy. Otherwise creating the resource fails, with an
   error: clamp to border, wireframe fill, and 3-channel vertex values
   narrower than 32 bits, each a backlog item. A change to the API instead
-  needs the user's approval (see
-  [How the project is run](#how-the-project-is-run)).
+  needed the user's approval (see
+  [How the project was run](#how-the-project-was-run)).
 - **A page's assets are one file beside it.** A program names its assets in
   CMake (`gb_pack_assets()`), and a web build packs them into `<name>.data`,
   which the page fetches before `main()` into its file system, so every read
@@ -165,11 +173,11 @@ into a web file of its own (`web_imgui_shaders.cc`), which changes nothing for
 a project that links `gb_imgui`, where compiling them in the build would make
 each need `glslc`.
 
-## How the project is run
+## How the project was run
 
-This project is run differently from the feature workflow in
+This project was run differently from the feature workflow in
 [workflow.md](../workflow.md), at the user's direction, from when this design
-is approved until the project is done:
+was approved until the project was done. This is how, as it was written then:
 - **One session runs it.** It writes each feature's plan from its backlog
   item, hands each CL to an agent, reviews what comes back, and merges it.
   This doc's [Status](#status) and each worklog's CL marks are its record, so
@@ -200,24 +208,32 @@ is approved until the project is done:
   stops until it resets, and the session then tells each to carry on from
   what it pushed. So an agent commits and pushes its work in progress often.
 
-What only the user can do:
+What only the user could do, each of which they did:
 - Approve each change to the `game-bits` cloud environment, which installs
   the SDKs sessions build with. It installs the Emscripten SDK, and
-  `spirv-opt` with the Vulkan SDK. It doesn't install `naga`, which takes
-  three minutes to build: a session that converts shaders installs it for
-  itself.
-- Say when each feature is complete, which is when its worklog's plan becomes
+  `spirv-opt` with the Vulkan SDK, and allows `jpursey.github.io`, so a
+  session can check the published site. It doesn't install `naga`, which
+  takes three minutes to build: a session that converts shaders installs it
+  for itself.
+- Say when each feature is complete, which is when its worklog's plan became
   a summary.
-- Turn GitHub Pages on for the repository, for *Web demos*: in its Settings,
-  under Pages, set "Build and deployment" to "GitHub Actions". This is done.
-- Say yes to each demo published as a Claude artifact, which is private
+- Turn GitHub Pages on for the repository: in its Settings, under Pages,
+  "Build and deployment" is "GitHub Actions".
+- Say yes to each page published as a Claude artifact, which is private
   until shared.
 - Try block-world's mouse look in a real browser: holding the right button
   locks the pointer, which a headless browser can't check.
-- Open a demo in a browser on a real GPU. Sessions and CI draw with a
-  software one (SwiftShader), which shows what is drawn but not how fast.
-- Run block-world on Windows after its shaders change, as CLAUDE.md's Checks
-  already leave to the user.
+
+What is still only checked by hand, as sessions and CI draw with a software
+GPU (SwiftShader), and CI builds block-world and render-check on Windows
+without running them:
+- A demo opened from the published site on a real GPU. Block-world was, as an
+  artifact. render-check wasn't: on Windows the browser prefers a
+  `bgra8unorm` canvas to the `rgba8unorm` one the backend configures, and a
+  real GPU allows texture arrays of more than SwiftShader's 256 layers.
+- A display faster than 60 Hz, which paces a page's frames.
+- Block-world and render-check run on Windows after a change to their shaders
+  or backends, as CLAUDE.md's Checks leave to the user.
 
 ## Cross-platform changes
 
@@ -280,7 +296,7 @@ Changes outside the web's own files, as they are planned and then merged.
   runner, nearly all of it the four-sample work. Frames that are submitted
   faster than they are drawn pile up, until reading one back times out, so
   the backend waits once two frames are in flight. render-check's seven
-  scripts take 26 to 78 seconds each as a page, against 3 to 10 natively.
+  scripts take 23 to 90 seconds each as a page, against 3 to 10 natively.
 - **GitHub Pages** serves the site at https://jpursey.github.io/game-bits/,
   with block-world and render-check each in a folder of its own. A `.wasm`
   is served as `application/wasm`, compressed (each demo's is about 0.8 MB on
@@ -338,5 +354,4 @@ Changes outside the web's own files, as they are planned and then merged.
   the browser window gets a window of that size, and resize events with it.
 - **A web CI job** takes about 8 minutes. Installing the Emscripten SDK takes
   about 15 seconds, and 5 from the cache (463 MB).
-- **Trial builds** of the libraries are recorded in
-  [Web platform](../worklog/web_platform.md).
+- **Each feature's own findings** are in its worklog's Confirmed section.
