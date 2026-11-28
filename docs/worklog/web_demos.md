@@ -469,7 +469,6 @@ Checked in this plan's experiments, on Linux in a cloud session:
   can't download a run's artifacts. (CL7)
 
 Not checked:
-- GitHub Pages serving the demos. (CL6b)
 - A `resize` step with the canvas sized by CSS (CL4 keeps tools on
   `canvas=fixed`, so none needs it).
 
@@ -553,6 +552,43 @@ headless Chromium 158 at 390x800:
 - `tools/run-program.sh` can't run a published page: `tools/run-page.js`
   serves the page from a local folder. A short Playwright script did the
   same steps.
+
+Checked on the published site after CL6b's first deploy (Pages run
+[46180980217](https://github.com/jpursey/game-bits/actions/runs/46180980217),
+for ff0dca0), from a cloud session, in headless Chromium 158 on SwiftShader
+under `xvfb-run`, at 1280x720:
+- The demos are at
+  https://jpursey.github.io/game-bits/block-world/block_world.html and
+  https://jpursey.github.io/game-bits/render-check/render_check.html.
+- Every file is served with HTTP/2, a 200, and `cache-control: max-age=600`,
+  and every one is gzipped, the `.data` too:
+
+  | File | Media type | On the wire | Unpacked |
+  |---|---|---|---|
+  | `render_check.wasm` | `application/wasm` | 797,367 | 2,054,623 |
+  | `render_check.js` | `application/javascript` | 51,086 | 207,241 |
+  | `block_world.wasm` | `application/wasm` | 845,262 | 2,169,483 |
+  | `block_world.js` | `application/javascript` | 52,441 | 211,799 |
+  | `block_world.data` | `application/octet-stream` | 243,522 | 340,892 |
+  | each page (`.html`) | `text/html` | about 1,750 | |
+
+  So a visitor downloads about 0.85 MB for render-check and 1.1 MB for
+  block-world. The SDL template's `.data` (65 bytes) was sent uncompressed,
+  presumably as too small to be worth it.
+- The index has no sideways scroll at 390 px, and its three links open
+  pages titled "Block World", "Render Check", and "Sdl Template", each
+  titled so before its script runs.
+- render-check draws its panel and every section beside it, as in CI's
+  frames. Ticking "Recreate every instance each frame" starts that check:
+  after about 30 frames, "Created: 9216", "Failed: 0", and the grid's
+  colors shifted.
+- block-world draws its title screen. A key starts play: the world drawn
+  from the mesh pool (one draw call, about 1,270 chunks), its windows, and
+  the block bar. Holding W for four seconds walks forward (the camera's
+  position moves from 10 to 82 along its second axis).
+- Neither page logged an error or a page error. On SwiftShader, block-world
+  ran at about 1.5 frames a second; the owner's check in Chrome on a real
+  GPU is what says how fast it is.
 
 Settled by CL4, with `templates/sdl` (Debug) and scratch pages, in headless
 Chromium 158:
