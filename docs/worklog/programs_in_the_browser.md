@@ -313,9 +313,12 @@ Cloud sessions have Playwright 1.63.0 and its Chromium, which
 `require('playwright')` finds from any directory (through `NODE_PATH`). CI
 installs the same version, with its Chromium and the libraries it needs, in a
 composite action `.github/actions/playwright` (`npm install
-playwright@<version>` into a folder of its own, then `npx playwright install
---with-deps chromium`), cached by version, with `PLAYWRIGHT_VERSION` set once
-in `cmake.yml`. It is a dependency of CI only, for web tools, which the owner
+playwright@<version>` into a folder of its own, then `playwright install
+--with-deps --only-shell chromium`), cached by version, with
+`PLAYWRIGHT_VERSION` set once in `cmake.yml`. It installs Chromium's headless
+shell only, which is what `chromium.launch()` runs headless, as `run-page.js`
+launches it, so a launch that needs the full browser (a `channel`, or
+`headless: false`) needs the action to install it too. It is a dependency of CI only, for web tools, which the owner
 has agreed to.
 
 **Brittleness:** `run-page.js` and the shell agree on `gbFiles`, `gbExit`, and
