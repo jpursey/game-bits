@@ -678,8 +678,10 @@ move (from where the cursor was when the lock began) as a jump back, keeps
 the cursor hidden, and turns the view with each move after. SDL has no hint
 or event for it.
 - `CMake/GameBitsShell.html` keeps the mouse buttons pressed on the canvas.
-  When pointer lock ends, it releases each one still held, with a `mouseup`
-  at the cursor's position, and focuses the canvas. A program in relative
+  When the browser ends a pointer lock the page held (not when the program
+  ends it, which goes through `document.exitPointerLock()`, which the shell
+  wraps), it releases each one still held, with a `mouseup` at its press, and
+  focuses the canvas. A program in relative
   mode while a button is held (block-world's look) leaves it as on a real
   release, which SDL then ignores as a repeat.
 - README.md's "Programs in a browser": what Escape does to pointer lock, and
@@ -690,12 +692,14 @@ or event for it.
 - A Playwright script drives block-world's page in Chromium (headed, under
   `xvfb-run`, as headless doesn't composite the canvas into its
   screenshots): play, hold the right button and move (the pointer locks),
-  end the lock with `document.exitPointerLock()`, as Escape does, move from
+  end the lock as Escape does (the native `exitPointerLock()`, past the
+  shell's wrapper), move from
   where the press was, then W, then a new look. Before: the view jumps back
   to where the look began, moves still turn it, and the cursor stays hidden.
   After: the view stays where the look left it, moves don't turn it, the
   cursor shows, W walks without a click, and the next press locks and looks
-  again.
+  again. A look the program ends (by releasing the right button, with the
+  left one still held) releases nothing more.
 - What only a real browser shows (Escape itself, and focus inside claude.ai's
   viewer) is left for the owner, in the republished artifact.
 

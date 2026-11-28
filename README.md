@@ -493,9 +493,10 @@ What SDL does in a page:
 Its limits:
 - Escape leaves pointer lock, which a page can't stop, and a browser may keep
   the key from the page while it does, so a program that locks the pointer
-  can't also quit on Escape. Leaving the lock releases every mouse button
-  held on the canvas, so a program in relative mode while a button is held
-  leaves it as on a real release. A program in relative mode with no button
+  can't also quit on Escape. When the browser ends the lock (not the
+  program), the page releases every mouse button held on the canvas, so a
+  program in relative mode while a button is held leaves it as on a real
+  release. A program in relative mode with no button
   held gets motion from the cursor until its next click locks the pointer
   again.
 - `SDL_WarpMouseInWindow` isn't supported.

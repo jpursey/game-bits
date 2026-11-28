@@ -121,26 +121,44 @@
   addEventListener('unhandledrejection', gbFailedToStart);
 
   // The mouse buttons pressed on the canvas and not yet released, each with
-  // where it was pressed.
+  // where it was pressed. A button whose release the page missed (such as one
+  // released outside it) is dropped at the next press, which lists the
+  // buttons down: MouseEvent.button 0, 1, and 2 are its bits 1, 4, and 2.
   const gbHeldButtons = new Map();
+  const kGbButtonBits = [1, 4, 2];
   gbCanvas.addEventListener('mousedown', (event) => {
     gbCanvas.focus();
+    for (const button of gbHeldButtons.keys()) {
+      if ((event.buttons & kGbButtonBits[button]) === 0) {
+        gbHeldButtons.delete(button);
+      }
+    }
     gbHeldButtons.set(event.button,
                       {clientX: event.clientX, clientY: event.clientY});
   });
   addEventListener('mouseup', (event) => gbHeldButtons.delete(event.button));
   gbCanvas.addEventListener('contextmenu', (event) => event.preventDefault());
 
-  // The browser ends pointer lock on Escape, but SDL stays in relative mode
-  // and takes the next move as a jump. So when a lock the page held ends, each
-  // button still held is released where it was pressed, as the cursor hasn't
-  // moved since, and a program that leaves relative mode on the release does
-  // so. SDL ignores the real release later.
+  // The browser ends pointer lock itself on Escape, but SDL stays in relative
+  // mode and takes the next move as a jump. So when the browser ends a lock
+  // the page held (not when the program ends it, through exitPointerLock()),
+  // each button still held is released, and a program that leaves relative
+  // mode on the release does so. SDL ignores the real release later. The
+  // release is at the button's press, close to where the cursor stays while
+  // locked.
   let gbHadPointerLock = false;
+  let gbExitingPointerLock = false;
+  const gbExitPointerLock = document.exitPointerLock.bind(document);
+  document.exitPointerLock = () => {
+    gbExitingPointerLock = document.pointerLockElement !== null;
+    gbExitPointerLock();
+  };
   document.addEventListener('pointerlockchange', () => {
     const hadPointerLock = gbHadPointerLock;
     gbHadPointerLock = document.pointerLockElement !== null;
-    if (!hadPointerLock || gbHadPointerLock) {
+    const exiting = gbExitingPointerLock;
+    gbExitingPointerLock = false;
+    if (!hadPointerLock || gbHadPointerLock || exiting) {
       return;
     }
     for (const [button, where] of gbHeldButtons) {
