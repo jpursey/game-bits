@@ -27,7 +27,7 @@ The project is done when:
 |---|---|---|
 | Web platform | Every CL merged | [worklog](../worklog/web_platform.md) |
 | Programs in the browser | Every CL merged | [worklog](../worklog/programs_in_the_browser.md) |
-| WebGPU render backend | In progress | [worklog](../worklog/webgpu_render_backend.md) |
+| WebGPU render backend | Every CL merged | [worklog](../worklog/webgpu_render_backend.md) |
 | Files on the web | Every CL merged | [worklog](../worklog/files_on_the_web.md) |
 | Web demos | In progress | [worklog](../worklog/web_demos.md) |
 
@@ -236,6 +236,8 @@ Changes outside the web's own files, as they are planned and then merged.
 | Block-world's shaders are compiled by the build, with `gb_embed_shader()` | Web demos | [89](https://github.com/jpursey/game-bits/pull/89) |
 | CI builds block-world on Linux and runs its walking script (`build-block-world-linux`) | Web demos | [91](https://github.com/jpursey/game-bits/pull/91) |
 | Block-world chooses its backend through an interface of its own (`BlockWorldBackend`) | Web demos | [103](https://github.com/jpursey/game-bits/pull/103) |
+| Block-world's fragment shader rounds its texture array layer itself (`roundEven`), which draws the same on Vulkan | Web demos | [110](https://github.com/jpursey/game-bits/pull/110) |
+| render-check's panel says "Process memory: not available" where it can't be measured, and names its GPU memory figure through its backend | WebGPU render backend | [108](https://github.com/jpursey/game-bits/pull/108) |
 | gb_imgui's font atlas is clamped to its edge, not to a transparent border, which draws the same pixels | WebGPU render backend | [83](https://github.com/jpursey/game-bits/pull/83) |
 | `Game`'s loops call the frame wait each frame, which does nothing outside a page | Programs in the browser | [80](https://github.com/jpursey/game-bits/pull/80) |
 
@@ -258,12 +260,29 @@ Changes outside the web's own files, as they are planned and then merged.
   `application/wasm`, which the page fetches as bytes all the same. Opened
   in Chrome on Windows, it runs: it reads its packed asset, its canvas
   follows the artifact's frame as the browser is resized, and the mouse and
-  (after a click) the keyboard reach it.
+  (after a click) the keyboard reach it. Block-world published the same way
+  runs at 60 frames a second on a low-end machine.
+- **Escape and pointer lock:** a browser ends pointer lock on Escape itself,
+  and SDL is told nothing, so a program that looks around while a button is
+  held kept looking, after a jump in its view. The page's shell is to release
+  the held buttons when that happens (see *Web demos*).
 - **SwiftShader's speed:** a frame of 1280 by 800 with four samples takes
-  about 0.18 seconds in headless Chromium in a cloud session. Frames that
-  are submitted faster than they are drawn pile up, until reading one back
-  times out, which is why the WebGPU plan has the backend wait once two
-  frames are in flight.
+  0.2 to 0.4 seconds in headless Chromium, in a cloud session and on a CI
+  runner, nearly all of it the four-sample work. Frames that are submitted
+  faster than they are drawn pile up, until reading one back times out, so
+  the backend waits once two frames are in flight. render-check's seven
+  scripts take 26 to 78 seconds each as a page, against 3 to 10 natively.
+- **GitHub Pages** serves the site at https://jpursey.github.io/game-bits/.
+  A `.wasm` is served as `application/wasm`, compressed, as are a page and
+  its `.js`; an asset package (`.data`) is served uncompressed. A cloud
+  session checks the published site once `jpursey.github.io` is among its
+  environment's allowed hosts, which it now is.
+- **What the first programs drawn in a browser showed,** which unit tests
+  under Node (where there is no WebGPU) couldn't: the backend culled front
+  faces, not back ones, which only block-world, the first thing drawn with
+  culling, showed; and a web build's shader conversion truncates a texture
+  array layer given as a float, where Vulkan rounds it, so a shader rounds
+  it itself (see the backlog).
 - **Headless Chromium in a cloud session** (158, from Playwright, under
   `xvfb-run`) makes a WebGPU device on SwiftShader with
   `--enable-unsafe-webgpu --use-angle=swiftshader --enable-unsafe-swiftshader
