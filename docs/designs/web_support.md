@@ -26,7 +26,7 @@ The project is done when:
 | Feature | Status | Plan |
 |---|---|---|
 | Web platform | Every CL merged | [worklog](../worklog/web_platform.md) |
-| Programs in the browser | In progress | [worklog](../worklog/programs_in_the_browser.md) |
+| Programs in the browser | Every CL merged | [worklog](../worklog/programs_in_the_browser.md) |
 | WebGPU render backend | In progress | [worklog](../worklog/webgpu_render_backend.md) |
 | Files on the web | In progress | [worklog](../worklog/files_on_the_web.md) |
 | Web demos | In progress | [worklog](../worklog/web_demos.md) |
@@ -47,10 +47,9 @@ In:
   SPIR-V the build already makes, and ImGui and render-check drawing with it.
 - **Files on the web:** a program's assets, packed with it when it is built.
 - **Web demos:** render-check and block-world on GitHub Pages and as Claude
-  artifacts. Block-world's own shaders are compiled by the build for this,
-  which is the block-world half of the backlog's *Block-world and ImGui
-  shaders compiled by the build*, and block-world is made to compile with
-  clang, which is most of *Block-world on Linux*.
+  artifacts. Block-world's own shaders are compiled by the build for this
+  (gb_imgui's stay pasted in, as the backlog's *ImGui shaders compiled by the
+  build* says), and block-world builds and runs on Linux, in CI too.
 
 Out, each a backlog item where it is worth doing later:
 - **Jobs and profiles.** `gb_job` and `gb_profile` aren't built for the web,
@@ -229,14 +228,14 @@ Changes outside the web's own files, as they are planned and then merged.
 | Tests that need a file name that isn't UTF-8 are skipped where there is none | Web platform | [69](https://github.com/jpursey/game-bits/pull/69) |
 | CI builds and tests the web builds (`build-web`, `build-web-threads`), and Checks say when a session builds them too | Web platform | [73](https://github.com/jpursey/game-bits/pull/73) |
 | `tools/run-program.sh` reports a program's timeout as it does a page's | Programs in the browser | [78](https://github.com/jpursey/game-bits/pull/78) |
-| `templates/sdl` becomes a `gb::Game` that takes the pilot flags | Programs in the browser | |
-| CI builds the templates on Windows and Linux (`build-templates`) | Programs in the browser | |
+| `templates/sdl` becomes a `gb::Game` that takes the pilot flags | Programs in the browser | [85](https://github.com/jpursey/game-bits/pull/85) |
+| CI builds the templates on Windows and Linux (`build-templates`), and runs the sdl template's page in headless Chromium (`build-web-template`) | Programs in the browser | [85](https://github.com/jpursey/game-bits/pull/85), [90](https://github.com/jpursey/game-bits/pull/90) |
 | `tools/install-vulkan-sdk.sh` also installs `spirv-opt`, and `gb_wgsl_bindings_test` runs on every platform | WebGPU render backend | [79](https://github.com/jpursey/game-bits/pull/79) |
 | render-check chooses its backend through an interface of its own (`RenderCheckBackend`) | WebGPU render backend | |
-| `gb_pack_assets()` checks that each named asset is there | Files on the web | |
+| `gb_pack_assets()` checks that each named asset is there | Files on the web | [86](https://github.com/jpursey/game-bits/pull/86) |
 | `templates/sdl` reads a file from its `assets` folder as it starts | Files on the web | |
-| Block-world's shaders are compiled by the build, with `gb_embed_shader()` | Web demos | |
-| CI builds block-world on Linux and runs its scripts (`build-block-world-linux`) | Web demos | |
+| Block-world's shaders are compiled by the build, with `gb_embed_shader()` | Web demos | [89](https://github.com/jpursey/game-bits/pull/89) |
+| CI builds block-world on Linux and runs its walking script (`build-block-world-linux`) | Web demos | |
 | Block-world chooses its backend through an interface of its own (`BlockWorldBackend`) | Web demos | |
 | gb_imgui's font atlas is clamped to its edge, not to a transparent border, which draws the same pixels | WebGPU render backend | [83](https://github.com/jpursey/game-bits/pull/83) |
 | `Game`'s loops call the frame wait each frame, which does nothing outside a page | Programs in the browser | [80](https://github.com/jpursey/game-bits/pull/80) |
