@@ -38,9 +38,11 @@ worklog is a summary of what `main` has. What was set aside is in the
   https://jpursey.github.io/game-bits/, and their scripts run as pages in
   headless Chromium, in sessions and CI.
 - Block-world is published as a private Claude artifact, which the owner ran
-  in Chrome at 60 frames a second. render-check hasn't been published as one:
-  `tools/package-artifact.sh` gathers it within an artifact's limits, as the
-  Pages workflow does, and a session publishes it once the owner says to.
+  in Chrome at 60 frames a second. render-check isn't published as one, by
+  the owner's choice: an artifact is for sharing work in progress that isn't
+  on the site, and render-check is published there on every change.
+  `tools/package-artifact.sh` gathers it within an artifact's limits all the
+  same, as the Pages workflow does.
 - `templates/sdl` builds and runs as a page with nothing web-specific of its
   own, in CI.
 - Every library built for the web passes its unit tests in both web builds,
@@ -227,11 +229,10 @@ What only the user could do, each of which they did:
 What is still only checked by hand, as sessions and CI draw with a software
 GPU (SwiftShader), and CI builds block-world and render-check on Windows
 without running them:
-- A demo opened from the published site on a real GPU. Block-world was, as an
-  artifact. render-check wasn't: on Windows the browser prefers a
-  `bgra8unorm` canvas to the `rgba8unorm` one the backend configures, and a
-  real GPU allows texture arrays of more than SwiftShader's 256 layers.
-- A display faster than 60 Hz, which paces a page's frames.
+- A demo opened on a real GPU. The owner ran block-world as an artifact, and
+  render-check from the published site, and both draw as they should.
+- A display faster than 60 Hz, which paces a page's frames. This hasn't been
+  checked.
 - Block-world and render-check run on Windows after a change to their shaders
   or backends, as CLAUDE.md's Checks leave to the user.
 
