@@ -235,7 +235,7 @@ Changes outside the web's own files, as they are planned and then merged.
 | `templates/sdl` reads a file from its `assets` folder as it starts | Files on the web | [96](https://github.com/jpursey/game-bits/pull/96) |
 | Block-world's shaders are compiled by the build, with `gb_embed_shader()` | Web demos | [89](https://github.com/jpursey/game-bits/pull/89) |
 | CI builds block-world on Linux and runs its walking script (`build-block-world-linux`) | Web demos | [91](https://github.com/jpursey/game-bits/pull/91) |
-| Block-world chooses its backend through an interface of its own (`BlockWorldBackend`) | Web demos | |
+| Block-world chooses its backend through an interface of its own (`BlockWorldBackend`) | Web demos | [103](https://github.com/jpursey/game-bits/pull/103) |
 | gb_imgui's font atlas is clamped to its edge, not to a transparent border, which draws the same pixels | WebGPU render backend | [83](https://github.com/jpursey/game-bits/pull/83) |
 | `Game`'s loops call the frame wait each frame, which does nothing outside a page | Programs in the browser | [80](https://github.com/jpursey/game-bits/pull/80) |
 
