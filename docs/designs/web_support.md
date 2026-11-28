@@ -29,7 +29,13 @@ The project is done when:
 | Programs in the browser | Every CL merged | [worklog](../worklog/programs_in_the_browser.md) |
 | WebGPU render backend | Every CL merged | [worklog](../worklog/webgpu_render_backend.md) |
 | Files on the web | Every CL merged | [worklog](../worklog/files_on_the_web.md) |
-| Web demos | In progress | [worklog](../worklog/web_demos.md) |
+| Web demos | Every CL merged | [worklog](../worklog/web_demos.md) |
+
+Every feature's CLs are merged, and each is complete when the owner says so,
+which is when its worklog's plan becomes a summary. Block-world and
+render-check are published at https://jpursey.github.io/game-bits/, and
+block-world as a Claude artifact, which the owner ran in Chrome at 60 frames a
+second.
 
 Each depends on the one above it, apart from *Files on the web*, which only
 needs *Programs in the browser*. A feature's row changes in the PR that starts
@@ -238,6 +244,8 @@ Changes outside the web's own files, as they are planned and then merged.
 | Block-world chooses its backend through an interface of its own (`BlockWorldBackend`) | Web demos | [103](https://github.com/jpursey/game-bits/pull/103) |
 | Block-world's fragment shader rounds its texture array layer itself (`roundEven`), which draws the same on Vulkan | Web demos | [110](https://github.com/jpursey/game-bits/pull/110) |
 | render-check's panel says "Process memory: not available" where it can't be measured, and names its GPU memory figure through its backend | WebGPU render backend | [108](https://github.com/jpursey/game-bits/pull/108) |
+| `gb_embed_shader`'s depfiles are matched by Ninja (CMake policy CMP0116, on CMake 3.20 and later), so shaders aren't compiled again in every build | Web demos | [114](https://github.com/jpursey/game-bits/pull/114) |
+| CI builds render-check and block-world for the web and runs their scripts as pages (`build-render-check-web`, `build-block-world-web`), and a Pages workflow publishes the site | WebGPU render backend, Web demos | [109](https://github.com/jpursey/game-bits/pull/109), [113](https://github.com/jpursey/game-bits/pull/113), [105](https://github.com/jpursey/game-bits/pull/105), [114](https://github.com/jpursey/game-bits/pull/114) |
 | gb_imgui's font atlas is clamped to its edge, not to a transparent border, which draws the same pixels | WebGPU render backend | [83](https://github.com/jpursey/game-bits/pull/83) |
 | `Game`'s loops call the frame wait each frame, which does nothing outside a page | Programs in the browser | [80](https://github.com/jpursey/game-bits/pull/80) |
 
@@ -264,19 +272,23 @@ Changes outside the web's own files, as they are planned and then merged.
   runs at 60 frames a second on a low-end machine.
 - **Escape and pointer lock:** a browser ends pointer lock on Escape itself,
   and SDL is told nothing, so a program that looks around while a button is
-  held kept looking, after a jump in its view. The page's shell is to release
-  the held buttons when that happens (see *Web demos*).
+  held kept looking, after a jump in its view. The page's shell now releases
+  the held buttons when the browser ends a lock the page held, which the
+  owner checked with a real Escape in block-world's artifact.
 - **SwiftShader's speed:** a frame of 1280 by 800 with four samples takes
   0.2 to 0.4 seconds in headless Chromium, in a cloud session and on a CI
   runner, nearly all of it the four-sample work. Frames that are submitted
   faster than they are drawn pile up, until reading one back times out, so
   the backend waits once two frames are in flight. render-check's seven
   scripts take 26 to 78 seconds each as a page, against 3 to 10 natively.
-- **GitHub Pages** serves the site at https://jpursey.github.io/game-bits/.
-  A `.wasm` is served as `application/wasm`, compressed, as are a page and
-  its `.js`; an asset package (`.data`) is served uncompressed. A cloud
-  session checks the published site once `jpursey.github.io` is among its
-  environment's allowed hosts, which it now is.
+- **GitHub Pages** serves the site at https://jpursey.github.io/game-bits/,
+  with block-world and render-check each in a folder of its own. A `.wasm`
+  is served as `application/wasm`, compressed (each demo's is about 0.8 MB on
+  the wire), as are a page and its `.js`; an asset package (`.data`) is
+  compressed once it is big enough to be worth it (block-world's is, the
+  template's 65 bytes aren't). A cloud session checks the published site
+  once `jpursey.github.io` is among its environment's allowed hosts, which
+  it now is: both demos draw there in headless Chromium, with no errors.
 - **What the first programs drawn in a browser showed,** which unit tests
   under Node (where there is no WebGPU) couldn't: the backend culled front
   faces, not back ones, which only block-world, the first thing drawn with
