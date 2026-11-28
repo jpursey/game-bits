@@ -10,9 +10,10 @@ from whichever project shows the need (see [Game Bits](#game-bits)).
 
 ## Working with the user
 
-- How a change is committed, reviewed, and landed on `main` depends on where
-  the session runs: see [Local sessions](#local-sessions) and
-  [Cloud sessions](#cloud-sessions).
+- Every change reaches `main` as a GitHub pull request (PR) that the user
+  reviews and squash merges (see [Pull requests](#pull-requests)). Where the
+  session works depends on where it runs: see [Local sessions](#local-sessions)
+  and [Cloud sessions](#cloud-sessions).
 - Before handing a significant change (real code, not a one-line tweak or a doc
   edit) to the user, run `/simplify` and apply its fixes, then run
   `/code-review` at `medium`, and report what each found.
@@ -49,7 +50,7 @@ changes (CLs):
   (see the project's CLAUDE.md), plus feature-specific tests and any
   performance measurements.
 - The first edit for a CL flips its status to `[~]`, and it becomes `[x]` in the
-  CL's own commit.
+  CL's own PR.
 - After writing each CL, self-review it before handing it to the user. Check
   that it is correct, clean, simple, and not wasteful, and look for brittle
   design: ask "what does a caller have to remember to get this right?" (paired
@@ -57,9 +58,8 @@ changes (CLs):
   sync, ordering assumptions). Prefer designs that enforce it, such as RAII
   handles, private internals, and types that make misuse impossible, and call
   out any remaining brittleness.
-- Build and check the CL, then the user reviews it (and tests it, where the
-  project needs testing by hand). Once the user approves, mark the CL complete
-  in the plan and commit it.
+- Build and check the CL, then open its PR, which the user reviews (and tests,
+  where the project needs testing by hand). Merging it is their approval.
 - The feature is complete when the user says so, not when the last planned CL
   lands. Only then, replace the per-CL plan with a summary of the final
   implementation (behavior, structure, and reusable building blocks), so the
@@ -68,7 +68,7 @@ changes (CLs):
   backlog as part of the same change, rather than into the summary.
 
 Work that comes down to one or two simple CLs doesn't follow this workflow. It
-is done as an ordinary change, reviewed and committed without a worklog plan.
+is done as an ordinary PR, without a worklog plan.
 
 ## Backlog
 
@@ -82,8 +82,8 @@ on**, and **Background** fields, then a short description. Worklog docs have no
 - **Feature workflow** says whether the item follows the workflow above.
 - When an item that follows the feature workflow is picked up, it moves into its
   own `docs/worklog/<feature>.md` plan, titled with the item's name, and comes
-  out of the backlog. Any other item comes out of the backlog in the commit
-  that does it, whose message names the item.
+  out of the backlog. Any other item comes out of the backlog in the PR that
+  does it, whose title names the item.
 
 ### Across projects
 
@@ -93,14 +93,15 @@ on**, and **Background** fields, then a short description. Worklog docs have no
   the project: "Game Bits *Profiler module*". Links don't work across
   repositories, so it is named, not linked.
 - Before picking up an item, check where each item it depends on stands, and
-  say so if one isn't done. Read the other project's committed `main` (such as
-  `git -C <project> show main:docs/backlog.md`), not its working tree, which
-  may hold work not yet submitted. Leaving the backlog doesn't mean done:
+  say so if one isn't done. Read the other project's `main` as GitHub has it,
+  after fetching it (`git -C <project> fetch origin`, then
+  `git -C <project> show origin/main:docs/backlog.md`), not its working tree or
+  local `main`, which may be behind. Leaving the backlog doesn't mean done:
   - **Not started:** the item is still in the backlog.
   - **A feature:** a worklog is titled with the item's name. It is done once
     every CL in it is `[x]`, or its plan has been replaced by a summary.
   - **Any other item:** it is done once a commit on `main` names it
-    (`git -C <project> log main --grep "<item name>"`).
+    (`git -C <project> log origin/main --grep "<item name>"`).
 - An item added for another project stands on its own, in its own project's
   terms: what it does, and the constraints it must meet. It also carries a
   **Requested by** field naming the project and item that need it. That is for
@@ -116,11 +117,10 @@ beside it, as a sibling directory (`../game-bits`), and finds it through the
   test support, or profiling, belongs in Game Bits rather than in the project.
 - Game Bits code is only written in Game Bits sessions. A session in another
   project may make two kinds of change there, both docs: adding an item to its
-  backlog, and improving this file. Each is committed in Game Bits after the
-  user's review.
-- Projects build against Game Bits' main checkout as it stands, uncommitted
-  changes included, and read this file from it. Game Bits' CLAUDE.md says how
-  its own sessions keep that checkout clean.
+  backlog, and improving this file. Each is a PR of its own in Game Bits.
+- Projects build against Game Bits' main checkout as it stands, and read this
+  file from it. No session changes that checkout, so it holds only what has
+  merged, as of the user's last pull (see [Local sessions](#local-sessions)).
 - Game Bits is verified by its own unit tests, never by building the projects
   that use it. A change that breaks a public API says so in its backlog item,
   so each project can add its own follow-up.
@@ -132,27 +132,106 @@ beside it, as a sibling directory (`../game-bits`), and finds it through the
   A Game Bits change that adds a skill or changes a description says so in its
   PR, so each project can add or update its stub.
 
+## Pull requests
+
+Every session, local or cloud, sends its work to GitHub as pull requests (PRs)
+against `main`, and the user reviews and merges them there:
+- Each CL is one PR, on a branch of its own started from `origin/main`. Once a
+  CL is built, checked, and through the reviews
+  [Working with the user](#working-with-the-user) calls for, the session
+  commits it, pushes its branch (`git push -u origin <branch>`), and opens the
+  PR (`gh pr create`). It doesn't wait for the user's approval first: the PR is
+  where they review it. The PR's title and description are the CL's commit
+  message: what the change is for, and what it ended up doing. They become the
+  commit message on `main`, so how the change was verified goes in a comment on
+  the PR instead: the checks it passed, what is left to CI, and anything left
+  for the user to check by hand. What each review found is reported to the user
+  in the session.
+- Merging the PR is the user's approval. The session never merges, never
+  pushes to `main`, and pushes only its own branches, only to open or update
+  its PRs.
+- The session answers review comments with new commits rather than amending,
+  so the user sees what changed since their last review.
+- PRs are squash merged, so `main` gets one commit per CL, and its message is
+  the PR's title and description. Whenever the PR changes (a review fix, a
+  rebase, a change of approach), the session checks that the title and
+  description still describe the final change, and the verification comment
+  how it was verified, and updates them, so they are right whenever the user
+  merges.
+- If `main` moves under an open PR and they conflict, the session fetches,
+  rebases onto `origin/main`, and force-pushes (`git push --force-with-lease`).
+- A check the session can't run itself (such as a build on another platform) is
+  left to CI or to the user, and the PR's verification comment says which.
+  Where the project's CI on a PR's branch is started by hand (see its
+  CLAUDE.md), the session starts it
+  (`gh workflow run <workflow> --ref <branch>`) once the PR is ready for
+  review, and again after its last change for review, not on every push in
+  between.
+- Once the PR merges, the session deletes its branch on GitHub
+  (`git push origin --delete <branch>`), unless GitHub already has.
+
+### Independent and dependent work
+
+- Independent pieces of work run in separate sessions, each with its own branch
+  and PR. If two conflict, whichever merges second is rebased by its session.
+- CLs that build on each other can be stacked in one session, at most three
+  deep. The first CL is on the session's branch, and each one after it is on a
+  branch named the same with `-2`, `-3`, ... appended, started from the branch
+  below it. Its PR's base is that branch, so its diff holds only its own change.
+  The session may create and push these branches, and force-push any of its own
+  branches after a rebase.
+- When a PR in a stack is merged, the session fetches, rebases the next branch
+  onto the new `main`
+  (`git rebase --onto origin/main <merged branch> <next branch>`),
+  force-pushes it, and makes `main` its PR's base, before deleting the merged
+  branch. A review fix lower in the stack is a new commit on that branch, and
+  each branch above it is rebased and force-pushed.
+- Stack a CL only when the one below it is unlikely to change much in review.
+  Otherwise, wait for it to merge.
+
 ## Local sessions
 
-A local session runs on the user's machine, in a project's main checkout or a
-git worktree of it. The user reviews its changes there before they are
-committed:
-- Commit only after the user explicitly approves the change, or says to commit.
-  Passing tests, answered questions, or no objection to "if you're happy I'll
-  commit" are not approval. Show the final diff, with any temporary code
-  removed, and wait.
-- Don't `git push`, or suggest pushing. The user pushes.
+A local session runs on the user's machine. It works in its own git worktree
+of the project's main checkout, never in the main checkout itself, which stays
+on `main` with no changes of its own:
+- The worktree starts from `origin/main`, fetched first, not the local `main`,
+  which is behind whenever a PR has merged since the user last pulled. Then
+  the session switches into it (EnterWorktree with its `path`). The project's
+  CLAUDE.md says what else a new worktree needs.
+
+  ```
+  git fetch origin
+  git worktree add --no-track -b <branch> .claude/worktrees/<branch> origin/main
+  ```
+
+- Where the project needs testing by hand, the user tests in the worktree, so
+  the session gives them its path.
+- Review comments, CI results, and the merge reach the session through its app
+  where the app watches the PR, and otherwise through the user.
+- After merging, the user pulls the main checkout (`git pull` on `main`), so
+  it is current. Nothing is committed there, so the pull always fast-forwards.
+- Once the PR merges, the session leaves the worktree, keeping it (ExitWorktree
+  with `keep`), since a session in a worktree can't run git against the main
+  checkout. Then it removes the worktree and its branch from the main checkout,
+  after checking that `git status` in the worktree is clean and that no shell
+  is still inside it. The branch takes `-D`, since a squash merge leaves its own
+  commits off `main`, so git doesn't count it as merged:
+
+  ```
+  git worktree remove .claude/worktrees/<branch>
+  git branch -D <branch>
+  ```
+
+  If removal fails with "Permission denied", git has already unregistered the
+  worktree. Delete the leftover folder, then run `git worktree prune`.
 
 ### Parallel sessions
 
-Work can run in parallel sessions, each in its own git worktree. The project's
-CLAUDE.md says which work needs the main checkout, and who lands a side
-session's commit on `main`.
-- A side session builds and runs the unit tests in its worktree, gets the
-  user's review, and commits on the worktree's branch as usual.
-- Once the user approves and the change is committed, it sends a message to the
-  session named in its prompt with the commit hash, the branch, and a short
-  summary of the change and how it was verified.
+Work can run in parallel sessions, each in its own worktree, with its own branch
+and PR.
+- Once a side session's PR is open, it sends a message to the session named in
+  its prompt with the PR's link, its branch, and a short summary of the change
+  and how it was verified.
 - Message exactly the session named in the prompt (such as `XTouch utility
   buttons [0eff92]`). If the prompt names none, or that session isn't
   reachable, tell the user instead of picking another session.
@@ -169,66 +248,12 @@ is stranded and has to ask the user who to message.
 
 A cloud session (Claude Code on the web) works in its own fresh clone of each
 repository it was given, on a branch named for the session, with no access to
-the user's machine. The user reviews its work as GitHub pull requests (PRs), so
-these rules replace those for [Local sessions](#local-sessions):
-- Each CL is one PR against `main`. Once a CL is built, checked, and through
-  the reviews [Working with the user](#working-with-the-user) calls for, the
-  session commits it, pushes its branch, and opens the PR. The PR's title and
-  description are the CL's commit message: what the change is for, and what it
-  ended up doing. They become the commit message on `main`, so how the change
-  was verified goes in a comment on the PR instead: the checks it passed, what
-  is left to CI, and anything left for the user to check by hand. What each
-  review found is reported to the user in the session.
-- Merging the PR is the user's approval. The session never merges, never
-  pushes to `main`, and pushes only its own branches, only to open or update
-  its PRs.
-- The session subscribes to each PR it opens, so review comments and CI results
-  reach it. It answers review comments with new commits rather than amending,
-  so the user sees what changed since their last review.
-- PRs are squash merged, so `main` gets one commit per CL, and its message is
-  the PR's title and description. Whenever the PR changes (a review fix, a
-  rebase, a change of approach), the session checks that the title and
-  description still describe the final change, and the verification comment
-  how it was verified, and updates them, so they are right whenever the user
-  merges.
-- A CL's `[x]` in its worklog is part of its PR.
-- If `main` moves under an open PR and they conflict, the session rebases onto
-  it and force-pushes.
-- Sessions start from `origin/main`. The user pushes their local `main` before
-  starting a cloud session in a project, and pulls after merging, before working
-  locally again.
-- A check the session can't run itself (such as a build on another platform) is
-  left to CI or to the user, and the PR's verification comment says which.
-  Where the project's CI on a PR's branch is started by hand (see its
-  CLAUDE.md), the session starts it once the PR is ready for review, and again
-  after its last change for review, not on every push in between.
-
-### Independent and dependent work
-
-- Independent pieces of work run in separate cloud sessions, each with its own
-  branch and PR, as local worktrees do. If two conflict, whichever merges
-  second is rebased by its session.
-- CLs that build on each other can be stacked in one session, at most three
-  deep. The first CL is on the session's branch, and each one after it is on a
-  branch named the same with `-2`, `-3`, ... appended, started from the branch
-  below it. Its PR's base is that branch, so its diff holds only its own change.
-  The session may create and push these branches, and force-push any of its own
-  branches after a rebase.
-- When a PR in a stack is merged, the session rebases the next branch onto the
-  new `main` (`git rebase --onto main <merged branch> <next branch>`),
-  force-pushes it, and makes `main` its PR's base. A review fix lower in the
-  stack is a new commit on that branch, and each branch above it is rebased
-  and force-pushed.
-- Stack a CL only when the one below it is unlikely to change much in review.
-  Otherwise, wait for it to merge.
-
-### Other projects
-
-- A session in a project built on Game Bits builds against its Game Bits clone,
-  which it leaves at `origin/main`, so it builds only reviewed code as a local
-  session does.
-- A backlog item or workflow change it makes in Game Bits (see
-  [Game Bits](#game-bits)) is a PR of its own in Game Bits.
+the user's machine. It follows [Pull requests](#pull-requests), and also:
+- It subscribes to each PR it opens, so review comments and CI results reach
+  it.
+- In a project built on Game Bits, it builds against its Game Bits clone, which
+  it leaves at `origin/main`, so it builds only merged code, as a local session
+  does.
 
 ## Tests
 
