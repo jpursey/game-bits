@@ -255,7 +255,8 @@ change what frame N reads. So the Vulkan backend's per-frame copies of
 - **Samplers**, cached by options as Vulkan's are: filter is linear or
   nearest for magnification and minification, and the mip filter linear with
   mipmaps; address modes `repeat`, `mirror-repeat`, and `clamp-to-edge`;
-  `lodMaxClamp` from the tile size as Vulkan's `maxLod` is. Anisotropy is 16
+  no `lodMaxClamp`, as the view holds only the texture's own mip levels (which
+  stop at the tile size's). Anisotropy is 16
   where every filter is linear (a filtered, mipmapped texture), and otherwise
   1, as WebGPU allows nothing else. `kClampBorder` fails (see
   [The gaps](#the-gaps)).
@@ -301,15 +302,20 @@ the stages of the binding's `shader_types`:
   their slot, so changing them never changes the bind group. A slot never
   moves, and buffers never grow: a factory with no free slot adds a buffer,
   so no bind group is ever made again for its constants.
-- `WebGpuBindingData` holds one bind group, made again at `EndFrame()` when a
-  texture or storage buffer binding changed, or when the object behind one was
-  replaced (a render target resized), which each resource marks with a
-  version number, as Vulkan's descriptor sets track theirs. A null texture or
-  storage buffer is bound to its `DefaultBindings` resource.
+- `WebGpuBindingData` holds one bind group, made when it is first drawn, and
+  again when a texture or storage buffer binding is set to another resource.
+  A null texture or storage buffer is bound to its `DefaultBindings`
+  resource. Textures and storage buffers never replace their GPU objects, so
+  nothing else changes a bind group until a render target replaces its
+  texture as it is resized (CL7), which a version number on the target will
+  mark, as Vulkan's descriptor sets track theirs.
 - Limits, each failing the layout or pipeline with an error: a binding index
   above 499 (WebGPU numbers bindings below `maxBindingsPerBindGroup`, 1000),
-  and more constants bindings in a stage, across a pipeline's three sets,
-  than the device allows (`maxUniformBuffersPerShaderStage`, 12 by default),
+  and more constants, storage buffer, or texture bindings in a stage, across
+  a pipeline's three sets, than the device allows
+  (`maxUniformBuffersPerShaderStage`, 12 by default,
+  `maxStorageBuffersPerShaderStage`, 8, and the smaller of
+  `maxSampledTexturesPerShaderStage` and `maxSamplersPerShaderStage`, 16),
   which `WebGpuRenderPipeline` counts before WebGPU sees the layout.
 
 **Brittleness:** the numbering is computed in two places, the CMake script
@@ -747,13 +753,67 @@ change each frame) run with `tools/run-program.sh`:
   its pipeline, with WebGPU's message. gb_imgui's and render-check's vertex
   types pack to whole 4-byte values.
 
+Settled by CL5, with a scratch page that is render-check itself, built for
+the web on `WebGpuBackend`: its GUI isn't drawn, its mesh pool and passes
+aren't made (CL6, CL7), its blend quads are drawn one at a time rather than
+in a draw list, and the textures its GUI shows are drawn with quads of their
+own, at the GUI's sizes:
+- Against render-check's Linux `textures.txt` frame, the blend modes, unset
+  bindings, and storage buffers sections are the same pixel for pixel, and the
+  quad grid and volume textures to within 1 in a channel, which is how far
+  SwiftShader's and lavapipe's sRGB encoding of the same float differ. The
+  read-write texture and the static-write texture (after its two-region
+  update) are the same pixel for pixel as the GUI's images of them.
+- The texture formats (`kRgba4` included) and the texture arrays match
+  render-check's, but not pixel for pixel: the GUI's quad samples a little
+  off each texel's center, so its first row blends in the wrapped last row,
+  and rows next to a step in `kRgba4`'s 4-bit values blend too. A quad of the
+  page's own samples each texel's center. render-check on the web (CL8) draws
+  them with the GUI, where they can be compared exactly. Their 16 px images,
+  drawn from mip levels, match to within 1, apart from 32 pixels along the
+  2 px stripe in the sRGB one (up to 78), where SwiftShader and lavapipe
+  filter between levels differently.
+- Painting the checkerboards each frame, changing an array's layer each
+  frame, the format stripes and volume regions written a few frames in, and a
+  texture binding changed after it was drawn (then set to null, which binds
+  the white default) all draw as they should.
+- A `kStaticWrite` texture writes each change at once, so updating part of
+  one already drawn succeeds, where Vulkan's fails while the texture is in
+  use: render-check's "Update part of the drawn texture" check, which expects
+  it to fail, logs an error on the web. CL8 makes that expectation the
+  backend's. Part of a layer of a mipmapped `kStaticWrite` texture fails, as
+  on Vulkan, as its mip levels are made from the whole layer; it fails even
+  after the whole layer was written in the same frame, which Vulkan allows,
+  as it keeps the layer until the frame ends. A texture array's layers have
+  mip levels, as Vulkan's do; a volume texture has none. Each write makes
+  the whole mip chain of each layer it touches again, from a new buffer, as
+  Vulkan does from its host buffer, so painting a texture each frame costs a
+  resize of every layer painted.
+- A texture's size and tile size are checked as Vulkan checks them (a tile
+  size dividing the size, and powers of two for mipmaps), so a texture that
+  fails there fails here too, rather than reading past its layer's edge as
+  its mip levels are made.
+- A binding with nothing set, drawn when the render system has no defaults
+  (before it sets them, or after it clears them), draws nothing, with an
+  error, rather than an invalid bind group.
+- A texture array of 257 layers fails with an error naming the limit (256),
+  and no WebGPU error.
+- Vulkan's `maxLod` (from the tile size, or the texture's size without
+  tiles) always ends at the texture's last mip level, which a WebGPU view
+  already holds no more than, so the sampler leaves `lodMaxClamp` at its
+  default, and samplers are cached without the tile size.
+- A binding data's bind group is made when it is first drawn, and again when
+  a texture or storage buffer binding changes, so a binding data made before
+  the defaults are set (or after they are cleared) is never drawn with them
+  missing. Textures are never replaced, so no version numbers are needed
+  until render targets (CL7).
+
 Not checked:
 - A real GPU: Chrome on Windows (whose canvas prefers `bgra8unorm`) with the
   canvas configured as `rgba8unorm`, and whether its sRGB resolve differs
   from SwiftShader's. The copy is right either way. (The owner, by hand, after
   CL8.)
-- `kRgba4` expanded, mip levels written with `WriteTexture()`, texture arrays
-  beyond 256 layers where an adapter allows them. (CL5)
+- Texture arrays beyond 256 layers where an adapter allows them.
 - `Destroy()` freeing memory promptly, so render-check's GPU bytes stay level
   in `instances.txt`. (CL8)
 - How long render-check's scripts take on SwiftShader, against
@@ -878,7 +938,7 @@ Depends on: CL1, CL3.
 - A material with `RasterMode::kLine`, and a shader with an error, each fail
   to create with an error and no uncaptured WebGPU error.
 
-### CL5 [ ] render: textures, samplers, and storage buffers
+### CL5 [x] render: textures, samplers, and storage buffers
 
 Depends on: CL4.
 

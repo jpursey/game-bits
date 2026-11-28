@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string_view>
 #include <utility>
 
 #include "absl/log/log.h"
@@ -76,6 +77,19 @@ wgpu::BlendState GetBlendState(BlendMode mode) {
   return blend;
 }
 
+// Returns true if `count` bindings of a kind fit the device's limit for one
+// shader stage, logging why not if they don't.
+bool ValidateStageLimit(std::string_view what, int count, int64_t limit) {
+  if (count <= limit) {
+    return true;
+  }
+  LOG(ERROR) << "A pipeline has " << count << " " << what
+             << " bindings in one shader stage, beyond the WebGPU device's "
+                "limit of "
+             << limit;
+  return false;
+}
+
 }  // namespace
 
 std::unique_ptr<WebGpuRenderPipeline> WebGpuRenderPipeline::Create(
@@ -120,22 +134,40 @@ bool WebGpuRenderPipeline::Init(WebGpuBindingLayout* binding_layout,
   // WebGPU would refuse the layout too, but with a message that doesn't say
   // which limit it is. A view's bindings are visible in both stages (see
   // WebGpuBindingDataFactory).
-  const int max_uniform_buffers =
-      static_cast<int>(backend_->GetLimits().maxUniformBuffersPerShaderStage);
+  const wgpu::Limits& limits = backend_->GetLimits();
   for (const ShaderType shader_type :
        {ShaderType::kVertex, ShaderType::kFragment}) {
-    const int count = static_cast<int>(std::count_if(
-        bindings.begin(), bindings.end(),
-        [shader_type](const Binding& binding) {
-          return binding.binding_type == BindingType::kConstants &&
-                 (binding.set == BindingSet::kView ||
-                  binding.shader_types.IsSet(shader_type));
-        }));
-    if (count > max_uniform_buffers) {
-      LOG(ERROR) << "A pipeline has " << count
-                 << " constants bindings in one shader stage, beyond the "
-                    "WebGPU device's limit of "
-                 << max_uniform_buffers;
+    int constants = 0;
+    int storage_buffers = 0;
+    int textures = 0;
+    for (const Binding& binding : bindings) {
+      if (binding.set != BindingSet::kView &&
+          !binding.shader_types.IsSet(shader_type)) {
+        continue;
+      }
+      switch (binding.binding_type) {
+        case BindingType::kNone:
+          break;
+        case BindingType::kConstants:
+          ++constants;
+          break;
+        case BindingType::kStorageBuffer:
+          ++storage_buffers;
+          break;
+        case BindingType::kTexture:
+        case BindingType::kTextureArray:
+        case BindingType::kVolumeTexture:
+          ++textures;
+          break;
+      }
+    }
+    if (!ValidateStageLimit("constants", constants,
+                            limits.maxUniformBuffersPerShaderStage) ||
+        !ValidateStageLimit("storage buffer", storage_buffers,
+                            limits.maxStorageBuffersPerShaderStage) ||
+        !ValidateStageLimit("texture", textures,
+                            std::min(limits.maxSampledTexturesPerShaderStage,
+                                     limits.maxSamplersPerShaderStage))) {
       return false;
     }
   }

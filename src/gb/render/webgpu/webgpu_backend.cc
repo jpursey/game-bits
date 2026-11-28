@@ -264,13 +264,72 @@ bool WebGpuBackend::CreateInErrorScope(std::string_view what,
   return true;
 }
 
-bool WebGpuBackend::ValidateSamplerOptions(
-    const SamplerOptions& options) const {
+bool WebGpuBackend::ValidateSamplerOptions(const SamplerOptions& options,
+                                           int width, int height) const {
   if (options.address_mode == SamplerAddressMode::kClampBorder) {
     LOG(ERROR) << "WebGPU has no clamp to border: use kClampEdge";
     return false;
   }
+  if (options.tile_size != 0 &&
+      (width % options.tile_size != 0 || height % options.tile_size != 0)) {
+    LOG(ERROR) << "Texture tile size " << options.tile_size
+               << " is not evenly divisible into dimensions " << width << ","
+               << height;
+    return false;
+  }
+  if (options.mipmap) {
+    if ((width & (width - 1)) != 0 || (height & (height - 1)) != 0) {
+      LOG(ERROR) << "Texture dimensions " << width << "," << height
+                 << " must be a power of two for mipmapping";
+      return false;
+    }
+    if ((options.tile_size & (options.tile_size - 1)) != 0) {
+      LOG(ERROR) << "Texture tile size " << options.tile_size
+                 << " must be a power of two for mipmapping";
+      return false;
+    }
+  }
   return true;
+}
+
+wgpu::Sampler WebGpuBackend::GetSampler(SamplerOptions options) {
+  // A texture's view holds only its own mip levels, which already end at the
+  // tile size's (see GetMipLevelCount()), so the sampler needn't clamp them.
+  options.tile_size = 0;
+  auto [it, inserted] = samplers_.try_emplace(options);
+  if (!inserted) {
+    return it->second;
+  }
+
+  wgpu::AddressMode address_mode = wgpu::AddressMode::Repeat;
+  switch (options.address_mode) {
+    case SamplerAddressMode::kRepeat:
+      address_mode = wgpu::AddressMode::Repeat;
+      break;
+    case SamplerAddressMode::kMirrorRepeat:
+      address_mode = wgpu::AddressMode::MirrorRepeat;
+      break;
+    case SamplerAddressMode::kClampEdge:
+    case SamplerAddressMode::kClampBorder:
+      address_mode = wgpu::AddressMode::ClampToEdge;
+      break;
+  }
+  const wgpu::FilterMode filter =
+      options.filter ? wgpu::FilterMode::Linear : wgpu::FilterMode::Nearest;
+
+  wgpu::SamplerDescriptor descriptor;
+  descriptor.addressModeU = address_mode;
+  descriptor.addressModeV = address_mode;
+  descriptor.addressModeW = address_mode;
+  descriptor.magFilter = filter;
+  descriptor.minFilter = filter;
+  descriptor.mipmapFilter = options.mipmap ? wgpu::MipmapFilterMode::Linear
+                                           : wgpu::MipmapFilterMode::Nearest;
+
+  // WebGPU allows anisotropy only where every filter is linear.
+  descriptor.maxAnisotropy = (options.filter && options.mipmap) ? 16 : 1;
+  it->second = device_.CreateSampler(&descriptor);
+  return it->second;
 }
 
 bool WebGpuBackend::ValidateThread(std::string_view what) const {
@@ -368,8 +427,10 @@ bool WebGpuBackend::CanFilter(RenderInternal, TextureFormat format) const {
     case TextureFormat::kRgba8:
     case TextureFormat::kRg8:
     case TextureFormat::kR8:
-      return true;
+
+    // Held as RGBA8Unorm (see GetWebGpuFormat()).
     case TextureFormat::kRgba4:
+      return true;
     case TextureFormat::kDepth:
       return false;
   }
@@ -385,7 +446,7 @@ Texture* WebGpuBackend::CreateTexture(RenderInternal, ResourceEntry entry,
                                       int height, const SamplerOptions& options,
                                       TextureFormat format) {
   if (!ValidateThread("Creating a texture") ||
-      !ValidateSamplerOptions(options)) {
+      !ValidateSamplerOptions(options, width, height)) {
     return nullptr;
   }
   return WebGpuTexture::Create(std::move(entry), this, volatility, width,
@@ -397,7 +458,7 @@ TextureArray* WebGpuBackend::CreateTextureArray(
     int width, int height, const SamplerOptions& options,
     TextureFormat format) {
   if (!ValidateThread("Creating a texture array") ||
-      !ValidateSamplerOptions(options)) {
+      !ValidateSamplerOptions(options, width, height)) {
     return nullptr;
   }
   return WebGpuTextureArray::Create(std::move(entry), this, volatility, count,
@@ -409,7 +470,7 @@ VolumeTexture* WebGpuBackend::CreateVolumeTexture(
     int height, int depth, const SamplerOptions& options,
     TextureFormat format) {
   if (!ValidateThread("Creating a volume texture") ||
-      !ValidateSamplerOptions(options)) {
+      !ValidateSamplerOptions(options, width, height)) {
     return nullptr;
   }
   return WebGpuVolumeTexture::Create(std::move(entry), this, volatility, width,
@@ -521,7 +582,9 @@ void WebGpuBackend::SetClearColor(RenderInternal, Pixel color) {
                   color.a / 255.0};
 }
 
-void WebGpuBackend::SetDefaultBindings(RenderInternal, const DefaultBindings&) {
+void WebGpuBackend::SetDefaultBindings(RenderInternal,
+                                       const DefaultBindings& defaults) {
+  default_bindings_ = defaults;
 }
 
 bool WebGpuBackend::BeginFrame(RenderInternal, absl::Span<RenderPass* const>) {
@@ -608,15 +671,24 @@ void WebGpuBackend::Draw(RenderInternal, RenderView* view,
   if (frame_pipeline == nullptr) {
     return;
   }
+
+  // Neither does one whose bind groups can't be made (which was logged).
+  wgpu::BindGroup view_group = static_cast<WebGpuView*>(view)
+                                   ->GetWebGpuViewBindingData()
+                                   ->GetBindGroup();
+  wgpu::BindGroup material_group =
+      static_cast<WebGpuBindingData*>(material_data)->GetBindGroup();
+  wgpu::BindGroup instance_group =
+      static_cast<WebGpuBindingData*>(instance_data)->GetBindGroup();
+  if (view_group == nullptr || material_group == nullptr ||
+      instance_group == nullptr) {
+    return;
+  }
   frame_draws_[view->GetOrder()].push_back({
       .pipeline = std::move(frame_pipeline),
-      .view_group = static_cast<WebGpuView*>(view)
-                        ->GetWebGpuViewBindingData()
-                        ->GetBindGroup(),
-      .material_group =
-          static_cast<WebGpuBindingData*>(material_data)->GetBindGroup(),
-      .instance_group =
-          static_cast<WebGpuBindingData*>(instance_data)->GetBindGroup(),
+      .view_group = std::move(view_group),
+      .material_group = std::move(material_group),
+      .instance_group = std::move(instance_group),
       .vertices = static_cast<WebGpuRenderBuffer*>(vertices)->GetBuffer(),
       .indices = static_cast<WebGpuRenderBuffer*>(indices)->GetBuffer(),
       .index_count = static_cast<uint32_t>(indices->GetSize()),

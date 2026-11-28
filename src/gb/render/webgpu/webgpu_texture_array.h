@@ -28,6 +28,8 @@ class WebGpuTextureArray final : public TextureArray {
                                     const SamplerOptions& options,
                                     TextureFormat format);
 
+  WebGpuTexels* GetTexels() const { return texels_.get(); }
+
  protected:
   bool DoClear(int index, const void* texel) override;
   bool DoSet(int index, const void* texels) override;
