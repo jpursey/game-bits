@@ -386,12 +386,13 @@ Block-world with the WebGPU backend (CL3b, Release, Emscripten 7.0.1):
 | File | Bytes | Compressed (gzip -9) |
 |---|---|---|
 | `block_world.html` | 3,088 | 1,492 |
-| `block_world.js` | 213,759 | 52,143 |
-| `block_world.wasm` | 2,168,480 | 837,287 |
-| `block_world.data` (fonts and textures) | 2,665,844 | 1,741,566 |
+| `block_world.js` | 211,748 | 51,794 |
+| `block_world.wasm` | 2,168,224 | 837,206 |
+| `block_world.data` (the files it reads, and the fonts' licenses) | 340,892 | 244,727 |
 
 The backend and Dawn's bindings add about 100 KB to the `.wasm`, against the
-test backend.
+test backend. The `.data` is an eighth of the whole `fonts` and `textures`
+folders, which are mostly font weights block-world doesn't use.
 
 ### Checks
 
@@ -446,12 +447,16 @@ Checked in this plan's experiments, on Linux in a cloud session:
   GUI: 12% of the pixels differ by less than 16 of 255 (texture filtering),
   and a few thousand by more, along the blocks' multisampled edges, the
   glyphs' edges, and the timing text. `walk.txt` takes 66 to 106 s, and
-  `chunk_pool.txt` 1,492 s (about 25 minutes, three times lavapipe's). With
+  `chunk_pool.txt` 1,492 s (about 25 minutes, three times lavapipe's; 1,908 s
+  beside a native run). The page packaged by `tools/package-artifact.sh`
+  passes `walk.txt` too, with the same frames. With
   `CullMode::kFront` in place of the default, the two draw the same back
   faces. (CL3b)
 
 Not checked:
 - GitHub Pages serving the demos. (CL6b)
+- Block-world as an artifact: CL3b's session packaged it, but its permission
+  check refused the publish. (The owner)
 - A `resize` step with the canvas sized by CSS (CL4 keeps tools on
   `canvas=fixed`, so none needs it).
 - Mouse look and pointer lock by hand. (The owner)
