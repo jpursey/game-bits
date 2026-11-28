@@ -496,9 +496,8 @@ Its limits:
   can't also quit on Escape. When the browser ends the lock (not the
   program), the page releases every mouse button held on the canvas, so a
   program in relative mode while a button is held leaves it as on a real
-  release. A program in relative mode with no button
-  held gets motion from the cursor until its next click locks the pointer
-  again.
+  release. A program in relative mode with no button held gets motion from
+  the cursor until its next click locks the pointer again.
 - `SDL_WarpMouseInWindow` isn't supported.
 - The window can't be hidden, moved, or made fullscreen except from a user's
   click or key press.
