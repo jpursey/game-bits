@@ -319,6 +319,26 @@ mode and tell the program (such as with an event it can handle), in a `web_`
 file in Game Bits' SDL layer, without changing SDL. Worth doing once a program
 uses relative mode without a held button.
 
+## Sharp pages on high-DPI displays
+
+- **Layers:** render (`gb_render_webgpu`), examples
+- **Size:** small
+- **Feature workflow:** no
+- **Depends on:** nothing
+- **Background:** [Programs in the browser](worklog/programs_in_the_browser.md),
+  `CMake/GameBitsShell.html`
+
+In a page, a resizable SDL window is the canvas's CSS size, in CSS pixels, so
+on a display whose device pixel ratio is above 1 (most laptops and phones) the
+browser scales what the program draws up to the screen, and it looks soft. SDL
+sizes the canvas in device pixels instead for a window that asks for high DPI
+(`SDL_WINDOW_ALLOW_HIGHDPI`), which no Game Bits program does, and which
+nothing checks. Ask for it in the programs that run in a page, check that
+`WebGpuBackend` draws at the window's size in pixels
+(`SDL_GetWindowSizeInPixels()`) rather than its size, that mouse positions and
+ImGui's scale still match what is drawn, and say what it costs on a slow GPU,
+where drawing four times the pixels may not be worth it.
+
 ## Texture array layers rounded on the web
 
 - **Layers:** build (CMake's shader conversion)
