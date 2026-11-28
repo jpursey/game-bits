@@ -363,7 +363,8 @@ EndFrame:    write marked buffers, textures, and mesh pools; clear new render
                resolved into the frame texture (1 sample, sRGB).
              Copy the frame texture into the canvas's current texture.
              (EndFrameAndReadImage: copy the frame texture to a buffer.)
-             Submit.
+             Submit, and wait for the oldest frame while more than two are
+             in flight.
              (EndFrameAndReadImage: map the buffer, wait, make the Image.)
 ```
 
@@ -400,8 +401,16 @@ EndFrame:    write marked buffers, textures, and mesh pools; clear new render
   same order. Scissors are set as Vulkan's are, and reset at each draw list's
   end.
 - **Default bindings and the clear color** are kept as Vulkan keeps them.
-- There are no frames in flight to wait for: `BeginFrame()` never blocks, and
-  the browser paces frames (see *Programs in the browser*'s frame wait).
+- **Frames in flight:** at most two, as Vulkan's backend keeps. After each
+  submit, the frame's end keeps the future of
+  `Queue::OnSubmittedWorkDone()`, and while more than two are outstanding,
+  waits for the oldest (`WaitAny()` with the backend's timeout, which works
+  under JSPI). A wait that times out is logged and its future dropped, as the
+  next frame's wait covers it. The backend waits for every frame in flight
+  as it is destroyed. A page the browser paces never waits, as each frame
+  is drawn before the next animation frame; a piloted page, which only yields
+  between frames, otherwise submits faster than SwiftShader draws, and after
+  about 300 frames without a read back, the next read back times out.
 
 **Brittleness:** taking the canvas's texture anywhere but `EndFrame()` would
 break in a piloted run, where the program yields between frames. It is only
@@ -449,7 +458,8 @@ which adds the copy pass.
   from (color with `resolveTarget`, depth with the resolve above).
 - Load and store: color clears to the pass's clear color unless it keeps it;
   depth clears to 1, loads (`kKeep`), or is read-only (`kReadOnly`); a
-  multisampled pass's multisampled textures are discarded after the resolve.
+  multisampled pass's multisampled color is discarded after the resolve, and
+  its multisampled depth is stored for the depth resolve that follows.
 - Passes are encoded in the order `BeginFrame()` gave them, then the frame,
   all in one command encoder, so a later pass samples what an earlier one drew
   this frame.
@@ -866,13 +876,57 @@ saving a frame every 30:
   the GUI. As with a mesh's draw, a draw list's draw whose bind group can't
   be made (which is logged) draws nothing.
 
+Settled by CL7, with a scratch page that is render-check built for the web
+as in CL5, now with its passes section (and still without its GUI and mesh
+pool), multisampling toggled with a pilot command where `passes.txt` clicks:
+- Against render-check's Linux `passes.txt` frames, saved at the same frames
+  (65, 96, 102, 107, 119 at 1085 by 399, and 135): the world pass with its
+  mist and water, the world's depth, and the depth-only pass's depth match,
+  multisampled and not, before and after the resize. They differ only along
+  the quads' edges, where SwiftShader and lavapipe cover edge pixels
+  differently (in the single-sampled depth-only pass as well as the
+  multisampled world), and on a few contours of the water's ripples; about
+  1,100 of the world's 76,800 pixels differ by more than 8. With the passes
+  hidden, the frame is within 1.
+- The mist's material type, which writes depth, draws in the read-only depth
+  pass (its pipeline for that kind of pass doesn't write depth), and the
+  composite and water sample the world's depth through its copy, as the plan
+  has it.
+- A binding data made again when a bound render target is resized (its
+  version changed) checks the targets it bound as each draw takes its bind
+  group, so a texture or render target bound to binding data must outlive
+  it while it is drawn, as on Vulkan, whose binding data reads its bound
+  textures' images each frame.
+- At most two frames in flight, which settles what CL6 found: a piloted page
+  submitted frames faster than SwiftShader drew them, and a read back after
+  about 300 frames without one timed out. With the bound, a piloted run of
+  714 frames, saving after 412 and 713, passes.
+- With CL6 merged, render-check (built for the web as above, now with its GUI
+  drawn by `ImGuiInstance` and its mesh pools section) runs its own
+  `passes.txt` and `mesh_pools.txt` scripts unchanged, clicks included, and
+  passes, in 57 and 108 seconds. Its GUI matches the Linux frames to within
+  8 in each channel, apart from text that says what differs on the web
+  (multi-draw unsupported, the pool's range counts).
+- Frame time on SwiftShader, at 1280 by 800, is almost all 4-sample work:
+  10 quads in the frame take 0.18 s a frame, with or without the copy into
+  the canvas, and 0.02 s with the frame drawn with 1 sample instead of 4.
+  render-check's passes section, with the multisampled world pass, takes
+  about 0.38 s a frame, and 0.21 s with it single-sampled: each frame-sized
+  4-sample pass (its clear, draws, and resolve) costs about 0.17 s, and the
+  depth copies, a single-sampled pass each, little. render-check's seven
+  scripts run 84 to 265 frames on Linux, so about 15 to 50 s each on
+  SwiftShader, close to `run-program.sh`'s 60 s timeout (CL8b, CL9).
+
+- The frame is still encoded beside the passes rather than as one of them:
+  `DoEndFrame()` sets up its 4-sample color and depth and the resolve as
+  `WebGpuPass::Encode()` does for a multisampled pass, and its draws are kept
+  under a null pass. Making the frame a pass of the backend's own (its
+  textures the frame's) would leave one way to encode a pass. With CL6's draw
+  encoding in, it reworks `DoEndFrame()`, the frame's textures, and the null
+  pass's draws together, which is more than a follow-up here, so it is left
+  for a CL of its own.
+
 Not checked:
-- A piloted page submits its frames as fast as it makes them, faster than
-  SwiftShader draws them, so they back up: the scratch page timed out reading
-  back a frame (10 seconds) after 300 frames without one, drawing only nine
-  small shapes. A frame read back waits for every frame before it, so saving
-  frames often keeps it short. render-check's scripts, which run hundreds of
-  frames between saves, need frames paced to the GPU. (CL8)
 - A real GPU: Chrome on Windows (whose canvas prefers `bgra8unorm`) with the
   canvas configured as `rgba8unorm`, and whether its sRGB resolve differs
   from SwiftShader's. The copy is right either way. (The owner, by hand, after
@@ -881,7 +935,8 @@ Not checked:
 - `Destroy()` freeing memory promptly, so render-check's GPU bytes stay level
   in `instances.txt`. (CL8b)
 - How long render-check's scripts take on SwiftShader, against
-  `run-program.sh`'s timeout. (CL8b)
+  `run-program.sh`'s timeout (60 s by default; see CL7's frame times).
+  (CL8b)
 - Installing `naga` in CI, and its cache. (CL9)
 - A web build with threads, which nothing checks.
 
@@ -1038,7 +1093,7 @@ Depends on: CL4.
   the window draws as render-check's does on Linux (the font atlas, colors,
   and clipping).
 
-### CL7 [ ] render: passes, render targets, and depth
+### CL7 [x] render: passes, render targets, and depth
 
 Depends on: CL5.
 

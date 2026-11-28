@@ -151,5 +151,13 @@ TEST(WebGpuFormatTest, Scissor) {
             (WebGpuScissor{640, 360, 0, 0}));
 }
 
+TEST(WebGpuFormatTest, ClearColor) {
+  const wgpu::Color color = GetWebGpuClearColor(Pixel(255, 0, 51, 102));
+  EXPECT_EQ(color.r, 1.0);
+  EXPECT_EQ(color.g, 0.0);
+  EXPECT_DOUBLE_EQ(color.b, 0.2);
+  EXPECT_DOUBLE_EQ(color.a, 0.4);
+}
+
 }  // namespace
 }  // namespace gb

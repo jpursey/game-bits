@@ -8,6 +8,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <deque>
 #include <map>
 #include <memory>
 #include <optional>
@@ -32,8 +33,11 @@
 
 namespace gb {
 
-// WebGpuPendingWrite and WebGpuBackend refer to each other.
+// WebGpuPendingWrite and WebGpuBackend refer to each other, and the backend
+// to the passes and depth copy, which refer to it.
 class WebGpuBackend;
+class WebGpuDepthCopy;
+class WebGpuPass;
 
 //==============================================================================
 // WebGpuPendingWrite
@@ -116,12 +120,16 @@ class WebGpuBackend final : public RenderBackend {
   using Contract =
       ContextContract<kConstraintCanvasSelector, kConstraintBackend>;
 
-  // How long a wait for the browser (an adapter, a device, or a frame read
-  // back) may take before it fails.
+  // How long a wait for the browser (an adapter, a device, a frame read back,
+  // or a frame in flight to be drawn) may take before it fails.
   static constexpr int kWaitTimeoutSecs = 10;
 
   // The number of samples each frame is drawn with.
   static constexpr int kSampleCount = 4;
+
+  // The most frames submitted and not yet drawn by the GPU. Ending another
+  // waits for the oldest, as Vulkan's backend waits for its frames.
+  static constexpr int kMaxFramesInFlight = 2;
 
   //----------------------------------------------------------------------------
   // Construction / Destruction
@@ -266,6 +274,44 @@ class WebGpuBackend final : public RenderBackend {
  private:
   friend class WebGpuPendingWrite;
 
+  // A draw in the frame. It holds what it draws with, so what it was drawn
+  // from may be destroyed before the frame ends.
+  struct FrameDraw {
+    // Returns true if the draw has its pipeline and bind groups. A pipeline or
+    // bind group that can't be made (which was logged) draws nothing.
+    bool CanDraw() const {
+      return pipeline != nullptr && view_group != nullptr &&
+             material_group != nullptr && instance_group != nullptr;
+    }
+
+    wgpu::RenderPipeline pipeline;
+    wgpu::BindGroup view_group;
+    wgpu::BindGroup material_group;
+    wgpu::BindGroup instance_group;
+
+    // A mesh pool's buffers are read as the draw is encoded: the vertices are
+    // `vertex_pool`'s if it is set, and the indices `index_pool`'s.
+    wgpu::Buffer vertices;
+    wgpu::Buffer indices;
+    std::shared_ptr<const WebGpuMeshPoolBuffers::Buffers> vertex_pool;
+    std::shared_ptr<const WebGpuMeshPoolBuffers::Buffers> index_pool;
+    wgpu::IndexFormat index_format = wgpu::IndexFormat::Uint16;
+
+    // The whole pass if unset.
+    std::optional<DrawCommand::Rect> scissor;
+
+    // DrawIndexed() with `draw`, or if `indirect` is set, DrawIndexedIndirect()
+    // for each of its `indirect_count` MeshDraw values from `indirect_first`.
+    DrawCommand::Draw draw = {};
+    wgpu::Buffer indirect;
+    uint32_t indirect_first = 0;
+    uint32_t indirect_count = 0;
+    uint32_t indirect_stride = 0;
+  };
+
+  // A pass's draws, by view order.
+  using ViewDraws = std::map<int, std::vector<FrameDraw>>;
+
   explicit WebGpuBackend(ValidatedContext context);
 
   bool Init();
@@ -303,9 +349,21 @@ class WebGpuBackend final : public RenderBackend {
   // into it, with rows `read_row_bytes` apart.
   void DoEndFrame(const wgpu::Buffer& read_buffer, int read_row_bytes);
 
-  // Encodes the frame's draws, in view order, into the frame's pass, which is
-  // `frame` in size.
-  void EncodeDraws(const wgpu::RenderPassEncoder& pass, FrameDimensions frame);
+  // Encodes the draws of `frame_pass` (null for the frame), in view order,
+  // into its render pass, which is `size` in pixels.
+  void EncodeDraws(const wgpu::RenderPassEncoder& pass,
+                   const RenderPass* frame_pass, FrameDimensions size);
+
+  // Clears the frame's draws, as it ends.
+  void ClearFrameDraws();
+
+  // Adds the frame just submitted to the frames in flight, and waits for the
+  // oldest while there are more than kMaxFramesInFlight.
+  void LimitFramesInFlight();
+
+  // Waits for the oldest frame in flight, and removes it. Returns false,
+  // having logged why, if the wait failed.
+  bool WaitForOldestFrame();
 
   // Destroys and releases what DestroyAfterFrame() and ReleaseAfterFrame()
   // were given.
@@ -359,46 +417,19 @@ class WebGpuBackend final : public RenderBackend {
   absl::flat_hash_set<WebGpuMeshPoolBuffers*> mesh_pools_
       ABSL_GUARDED_BY(mesh_pools_mutex_);
 
-  // A draw in the frame. It holds what it draws with, so what it was drawn
-  // from may be destroyed before the frame ends.
-  struct FrameDraw {
-    // Returns true if the draw has its pipeline and bind groups. A pipeline or
-    // bind group that can't be made (which was logged) draws nothing.
-    bool CanDraw() const {
-      return pipeline != nullptr && view_group != nullptr &&
-             material_group != nullptr && instance_group != nullptr;
-    }
+  // The frame's passes, in order, and the draws in each pass (null for the
+  // frame), by view order, from BeginFrame() until the frame ends.
+  std::vector<WebGpuPass*> frame_passes_;
+  absl::flat_hash_map<const RenderPass*, ViewDraws> frame_draws_;
 
-    wgpu::RenderPipeline pipeline;
-    wgpu::BindGroup view_group;
-    wgpu::BindGroup material_group;
-    wgpu::BindGroup instance_group;
-
-    // A mesh pool's buffers are read as the draw is encoded: the vertices are
-    // `vertex_pool`'s if it is set, and the indices `index_pool`'s.
-    wgpu::Buffer vertices;
-    wgpu::Buffer indices;
-    std::shared_ptr<const WebGpuMeshPoolBuffers::Buffers> vertex_pool;
-    std::shared_ptr<const WebGpuMeshPoolBuffers::Buffers> index_pool;
-    wgpu::IndexFormat index_format = wgpu::IndexFormat::Uint16;
-
-    // The whole frame if unset.
-    std::optional<DrawCommand::Rect> scissor;
-
-    // DrawIndexed() with `draw`, or if `indirect` is set, DrawIndexedIndirect()
-    // for each of its `indirect_count` MeshDraw values from `indirect_first`.
-    DrawCommand::Draw draw = {};
-    wgpu::Buffer indirect;
-    uint32_t indirect_first = 0;
-    uint32_t indirect_count = 0;
-    uint32_t indirect_stride = 0;
-  };
-
-  // The frame's draws, by view order, from BeginFrame() until the frame ends.
-  std::map<int, std::vector<FrameDraw>> frame_draws_;
+  std::unique_ptr<WebGpuDepthCopy> depth_copy_;
 
   // True from a BeginFrame() that succeeds until the frame ends.
   bool in_frame_ = false;
+
+  // The frames submitted and not yet known to be drawn, oldest first, each
+  // done when its future is.
+  std::deque<wgpu::Future> frames_in_flight_;
 };
 
 }  // namespace gb

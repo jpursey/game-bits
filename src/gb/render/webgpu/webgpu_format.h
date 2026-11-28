@@ -10,6 +10,7 @@
 #include <optional>
 
 #include "absl/types/span.h"
+#include "gb/image/pixel.h"
 #include "gb/render/draw_list.h"
 #include "gb/render/render_types.h"
 #include "webgpu/webgpu_cpp.h"
@@ -40,6 +41,23 @@ inline int64_t GetWebGpuTextureSizeInBytes(TextureFormat format, int width,
 // reads the same value it would from a 4-bit channel. `out` holds 4 bytes for
 // each texel.
 void ExpandRgba4(absl::Span<const uint16_t> texels, uint8_t* out);
+
+// The format of every depth texture the backend draws into.
+inline constexpr wgpu::TextureFormat kWebGpuDepthFormat =
+    wgpu::TextureFormat::Depth32Float;
+
+// Creates a 2D texture of one mip level, for drawing into (with
+// RenderAttachment usage, and `usage` too).
+wgpu::Texture CreateWebGpuDrawTexture(const wgpu::Device& device,
+                                      wgpu::TextureFormat format, int width,
+                                      int height, int sample_count,
+                                      wgpu::TextureUsage usage);
+
+// Returns the color a pass clears to for `color`: each channel over 255, as
+// the Vulkan backend gives it, which an sRGB target encodes.
+inline wgpu::Color GetWebGpuClearColor(Pixel color) {
+  return {color.r / 255.0, color.g / 255.0, color.b / 255.0, color.a / 255.0};
+}
 
 // Returns `value` rounded up to a multiple of `alignment`, as WebGPU's copies
 // and writes need.

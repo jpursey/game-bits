@@ -21,7 +21,7 @@ wgpu::TextureFormat GetWebGpuFormat(TextureFormat format) {
     case TextureFormat::kR8:
       return wgpu::TextureFormat::R8Unorm;
     case TextureFormat::kDepth:
-      return wgpu::TextureFormat::Depth32Float;
+      return kWebGpuDepthFormat;
   }
   return wgpu::TextureFormat::Undefined;
 }
@@ -169,6 +169,19 @@ WebGpuScissor GetWebGpuScissor(const std::optional<DrawCommand::Rect>& rect,
           .y = y,
           .width = std::min<uint32_t>(rect->width, width - x),
           .height = std::min<uint32_t>(rect->height, height - y)};
+}
+
+wgpu::Texture CreateWebGpuDrawTexture(const wgpu::Device& device,
+                                      wgpu::TextureFormat format, int width,
+                                      int height, int sample_count,
+                                      wgpu::TextureUsage usage) {
+  wgpu::TextureDescriptor descriptor;
+  descriptor.usage = wgpu::TextureUsage::RenderAttachment | usage;
+  descriptor.size = {static_cast<uint32_t>(width),
+                     static_cast<uint32_t>(height), 1};
+  descriptor.format = format;
+  descriptor.sampleCount = static_cast<uint32_t>(sample_count);
+  return device.CreateTexture(&descriptor);
 }
 
 }  // namespace gb

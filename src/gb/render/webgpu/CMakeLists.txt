@@ -7,10 +7,13 @@ set(gb_render_webgpu_SOURCE
   webgpu_backend.cc webgpu_backend.h
   webgpu_binding_data.cc webgpu_binding_data.h
   webgpu_binding_layout.cc webgpu_binding_layout.h
+  webgpu_depth_copy.cc webgpu_depth_copy.h
   webgpu_format.cc webgpu_format.h
   webgpu_mesh_pool_buffers.cc webgpu_mesh_pool_buffers.h
+  webgpu_pass.cc webgpu_pass.h
   webgpu_render_buffer.cc webgpu_render_buffer.h
   webgpu_render_pipeline.cc webgpu_render_pipeline.h
+  webgpu_render_target.cc webgpu_render_target.h
   webgpu_shader_code.cc webgpu_shader_code.h
   webgpu_texels.cc webgpu_texels.h
   webgpu_texture.cc webgpu_texture.h
