@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -23,8 +24,10 @@
 #include "absl/types/span.h"
 #include "gb/base/validated_context.h"
 #include "gb/image/image.h"
+#include "gb/render/draw_list.h"
 #include "gb/render/render_backend.h"
 #include "gb/render/sampler_options.h"
+#include "gb/render/webgpu/webgpu_mesh_pool_buffers.h"
 #include "webgpu/webgpu_cpp.h"
 
 namespace gb {
@@ -142,6 +145,9 @@ class WebGpuBackend final : public RenderBackend {
   // Bytes of GPU memory in the buffers and textures the backend holds.
   int64_t GetAllocatedBytes() const { return allocated_bytes_; }
 
+  // The number of frames ended (and submitted) so far.
+  uint64_t GetFramesEnded() const { return frames_ended_; }
+
   //----------------------------------------------------------------------------
   // For the backend's resources
   //----------------------------------------------------------------------------
@@ -172,6 +178,11 @@ class WebGpuBackend final : public RenderBackend {
   const DefaultBindings& GetDefaultBindings() const {
     return default_bindings_;
   }
+
+  // Called by WebGpuMeshPoolBuffers as it is created and destroyed, so each
+  // frame that ends writes what was written to it. These are thread-safe.
+  void RegisterMeshPool(WebGpuMeshPoolBuffers* buffers);
+  void UnregisterMeshPool(WebGpuMeshPoolBuffers* buffers);
 
   // Returns true if WebGPU can be used on this thread, logging why `what`
   // fails if not.
@@ -292,8 +303,9 @@ class WebGpuBackend final : public RenderBackend {
   // into it, with rows `read_row_bytes` apart.
   void DoEndFrame(const wgpu::Buffer& read_buffer, int read_row_bytes);
 
-  // Encodes the frame's draws, in view order, into the frame's pass.
-  void EncodeDraws(const wgpu::RenderPassEncoder& pass);
+  // Encodes the frame's draws, in view order, into the frame's pass, which is
+  // `frame` in size.
+  void EncodeDraws(const wgpu::RenderPassEncoder& pass, FrameDimensions frame);
 
   // Destroys and releases what DestroyAfterFrame() and ReleaseAfterFrame()
   // were given.
@@ -305,6 +317,7 @@ class WebGpuBackend final : public RenderBackend {
   ValidatedContext context_;
   const std::string canvas_selector_;
   std::atomic<int64_t> allocated_bytes_ = 0;
+  std::atomic<uint64_t> frames_ended_ = 0;
 
   // Released in the reverse order, the instance last, as the backend is
   // destroyed: a page whose program returns still holding WebGPU objects never
@@ -342,16 +355,43 @@ class WebGpuBackend final : public RenderBackend {
   std::vector<absl::AnyInvocable<void() &&>> after_frame_releases_;
   int64_t after_frame_bytes_ = 0;
 
-  // A mesh drawn in the frame. It holds what it draws with, so what it was
-  // drawn from may be destroyed before the frame ends.
+  absl::Mutex mesh_pools_mutex_;
+  absl::flat_hash_set<WebGpuMeshPoolBuffers*> mesh_pools_
+      ABSL_GUARDED_BY(mesh_pools_mutex_);
+
+  // A draw in the frame. It holds what it draws with, so what it was drawn
+  // from may be destroyed before the frame ends.
   struct FrameDraw {
+    // Returns true if the draw has its pipeline and bind groups. A pipeline or
+    // bind group that can't be made (which was logged) draws nothing.
+    bool CanDraw() const {
+      return pipeline != nullptr && view_group != nullptr &&
+             material_group != nullptr && instance_group != nullptr;
+    }
+
     wgpu::RenderPipeline pipeline;
     wgpu::BindGroup view_group;
     wgpu::BindGroup material_group;
     wgpu::BindGroup instance_group;
+
+    // A mesh pool's buffers are read as the draw is encoded: the vertices are
+    // `vertex_pool`'s if it is set, and the indices `index_pool`'s.
     wgpu::Buffer vertices;
     wgpu::Buffer indices;
-    uint32_t index_count = 0;
+    std::shared_ptr<const WebGpuMeshPoolBuffers::Buffers> vertex_pool;
+    std::shared_ptr<const WebGpuMeshPoolBuffers::Buffers> index_pool;
+    wgpu::IndexFormat index_format = wgpu::IndexFormat::Uint16;
+
+    // The whole frame if unset.
+    std::optional<DrawCommand::Rect> scissor;
+
+    // DrawIndexed() with `draw`, or if `indirect` is set, DrawIndexedIndirect()
+    // for each of its `indirect_count` MeshDraw values from `indirect_first`.
+    DrawCommand::Draw draw = {};
+    wgpu::Buffer indirect;
+    uint32_t indirect_first = 0;
+    uint32_t indirect_count = 0;
+    uint32_t indirect_stride = 0;
   };
 
   // The frame's draws, by view order, from BeginFrame() until the frame ends.

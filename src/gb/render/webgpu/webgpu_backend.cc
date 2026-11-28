@@ -8,6 +8,8 @@
 #include <emscripten/html5.h>
 #include <emscripten/threading.h>
 
+#include <algorithm>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -15,6 +17,7 @@
 #include "absl/memory/memory.h"
 #include "gb/render/webgpu/webgpu_binding_layout.h"
 #include "gb/render/webgpu/webgpu_format.h"
+#include "gb/render/webgpu/webgpu_mesh_pool_buffers.h"
 #include "gb/render/webgpu/webgpu_render_buffer.h"
 #include "gb/render/webgpu/webgpu_render_pipeline.h"
 #include "gb/render/webgpu/webgpu_shader_code.h"
@@ -58,6 +61,39 @@ wgpu::Texture CreateFrameTexture(const wgpu::Device& device,
   descriptor.format = format;
   descriptor.sampleCount = static_cast<uint32_t>(sample_count);
   return device.CreateTexture(&descriptor);
+}
+
+// Returns `pipeline`'s WebGPU pipeline for the frame, or null if it can't be
+// made (which was logged).
+wgpu::RenderPipeline GetFramePipeline(RenderPipeline* pipeline) {
+  return static_cast<WebGpuRenderPipeline*>(pipeline)->Get(kFrameKind);
+}
+
+// Returns true if `indirect`'s draws are within its buffer, logging an error if
+// they aren't: WebGPU fails the whole frame for one that isn't.
+bool ValidateIndirect(const DrawCommand::Indirect& indirect) {
+  const int64_t end = int64_t{indirect.first} + indirect.count;
+  if (end > indirect.draws->GetCapacity()) {
+    LOG(ERROR) << "An indirect draw of " << indirect.count << " draws from "
+               << indirect.first << " is past the end of its buffer of "
+               << indirect.draws->GetCapacity();
+    return false;
+  }
+  return true;
+}
+
+wgpu::BindGroup GetViewGroup(RenderView* view) {
+  return static_cast<WebGpuView*>(view)
+      ->GetWebGpuViewBindingData()
+      ->GetBindGroup();
+}
+
+wgpu::BindGroup GetBindGroup(BindingData* binding_data) {
+  return static_cast<WebGpuBindingData*>(binding_data)->GetBindGroup();
+}
+
+wgpu::Buffer GetBuffer(RenderBuffer* buffer) {
+  return static_cast<WebGpuRenderBuffer*>(buffer)->GetBuffer();
 }
 
 }  // namespace
@@ -381,6 +417,16 @@ void WebGpuBackend::ReleaseAfterFrame(absl::AnyInvocable<void() &&> release) {
   }
 }
 
+void WebGpuBackend::RegisterMeshPool(WebGpuMeshPoolBuffers* buffers) {
+  absl::MutexLock lock(&mesh_pools_mutex_);
+  mesh_pools_.insert(buffers);
+}
+
+void WebGpuBackend::UnregisterMeshPool(WebGpuMeshPoolBuffers* buffers) {
+  absl::MutexLock lock(&mesh_pools_mutex_);
+  mesh_pools_.erase(buffers);
+}
+
 void WebGpuBackend::DoAfterFrame() {
   // Releases go first, as one may destroy more (a binding data factory's last
   // slot releases the factory, which destroys its buffers).
@@ -406,6 +452,10 @@ void WebGpuBackend::WritePending(const wgpu::CommandEncoder& encoder) {
     write->WritePending(queue_, encoder);
   }
   pending_writes_.clear();
+  absl::MutexLock lock(&mesh_pools_mutex_);
+  for (WebGpuMeshPoolBuffers* mesh_pool : mesh_pools_) {
+    mesh_pool->WritePending(queue_);
+  }
 }
 
 //------------------------------------------------------------------------------
@@ -566,9 +616,13 @@ std::unique_ptr<RenderBuffer> WebGpuBackend::CreateStorageBuffer(
 }
 
 std::unique_ptr<MeshPoolBuffers> WebGpuBackend::CreateMeshPoolBuffers(
-    RenderInternal, int, IndexType, int, int) {
-  LogUnsupported("mesh pools");
-  return nullptr;
+    RenderInternal, int vertex_size, IndexType index_type, int vertex_capacity,
+    int index_capacity) {
+  if (!ValidateThread("Creating a mesh pool")) {
+    return nullptr;
+  }
+  return WebGpuMeshPoolBuffers::Create(this, vertex_size, index_type,
+                                       vertex_capacity, index_capacity);
 }
 
 //------------------------------------------------------------------------------
@@ -664,52 +718,114 @@ void WebGpuBackend::Draw(RenderInternal, RenderView* view,
                          RenderPipeline* pipeline, BindingData* material_data,
                          BindingData* instance_data, RenderBuffer* vertices,
                          RenderBuffer* indices) {
-  // A pipeline that can't be made for the frame (which was logged) draws
-  // nothing.
-  wgpu::RenderPipeline frame_pipeline =
-      static_cast<WebGpuRenderPipeline*>(pipeline)->Get(kFrameKind);
-  if (frame_pipeline == nullptr) {
+  FrameDraw draw = {
+      .pipeline = GetFramePipeline(pipeline),
+      .view_group = GetViewGroup(view),
+      .material_group = GetBindGroup(material_data),
+      .instance_group = GetBindGroup(instance_data),
+      .vertices = GetBuffer(vertices),
+      .indices = GetBuffer(indices),
+      .draw = {.index_count = static_cast<uint32_t>(indices->GetSize())},
+  };
+  if (draw.CanDraw()) {
+    frame_draws_[view->GetOrder()].push_back(std::move(draw));
+  }
+}
+
+void WebGpuBackend::Draw(RenderInternal, RenderView* view,
+                         absl::Span<const DrawCommand> commands) {
+  // Draws before the first pipeline command use that pipeline, as Vulkan's do.
+  auto first_pipeline = std::find_if(
+      commands.begin(), commands.end(), [](const DrawCommand& command) {
+        return command.type == DrawCommand::Type::kPipeline;
+      });
+  if (first_pipeline == commands.end()) {
     return;
   }
 
-  // Neither does one whose bind groups can't be made (which was logged).
-  wgpu::BindGroup view_group = static_cast<WebGpuView*>(view)
-                                   ->GetWebGpuViewBindingData()
-                                   ->GetBindGroup();
-  wgpu::BindGroup material_group =
-      static_cast<WebGpuBindingData*>(material_data)->GetBindGroup();
-  wgpu::BindGroup instance_group =
-      static_cast<WebGpuBindingData*>(instance_data)->GetBindGroup();
-  if (view_group == nullptr || material_group == nullptr ||
-      instance_group == nullptr) {
-    return;
+  // Each command changes `state`, which each draw is a copy of. A pipeline
+  // that can't be made for the frame (which was logged) draws nothing until
+  // the next.
+  FrameDraw state = {
+      .pipeline = GetFramePipeline(first_pipeline->pipeline),
+      .view_group = GetViewGroup(view),
+  };
+  std::vector<FrameDraw>& draws = frame_draws_[view->GetOrder()];
+  for (const DrawCommand& command : commands) {
+    switch (command.type) {
+      case DrawCommand::Type::kPipeline:
+        state.pipeline = GetFramePipeline(command.pipeline);
+        break;
+      case DrawCommand::Type::kVertices:
+        state.vertices = GetBuffer(command.buffer);
+        state.vertex_pool = nullptr;
+        break;
+      case DrawCommand::Type::kIndices:
+        state.indices = GetBuffer(command.buffer);
+        state.index_format = wgpu::IndexFormat::Uint16;
+        state.index_pool = nullptr;
+        break;
+      case DrawCommand::Type::kMeshPool: {
+        auto* buffers =
+            static_cast<WebGpuMeshPoolBuffers*>(command.mesh_pool_buffers);
+        state.vertices = nullptr;
+        state.indices = nullptr;
+        state.vertex_pool = buffers->GetBuffers();
+        state.index_pool = state.vertex_pool;
+        state.index_format = buffers->GetIndexFormat();
+        break;
+      }
+      case DrawCommand::Type::kMaterialData:
+        state.material_group = GetBindGroup(command.binding_data);
+        break;
+      case DrawCommand::Type::kInstanceData:
+        state.instance_group = GetBindGroup(command.binding_data);
+        break;
+      case DrawCommand::Type::kScissor:
+        state.scissor = command.rect;
+        break;
+      case DrawCommand::Type::kDraw:
+        if (state.CanDraw()) {
+          draws.emplace_back(state).draw = command.draw;
+        }
+        break;
+      case DrawCommand::Type::kIndirect:
+        if (state.CanDraw() && command.indirect.count > 0 &&
+            ValidateIndirect(command.indirect)) {
+          FrameDraw& draw = draws.emplace_back(state);
+          draw.indirect = GetBuffer(command.indirect.draws);
+          draw.indirect_first = command.indirect.first;
+          draw.indirect_count = command.indirect.count;
+          draw.indirect_stride =
+              static_cast<uint32_t>(command.indirect.draws->GetValueSize());
+        }
+        break;
+      case DrawCommand::Type::kReset:
+        // As in Vulkan, what is bound is kept, and the scissor reset.
+        state.scissor.reset();
+        break;
+    }
   }
-  frame_draws_[view->GetOrder()].push_back({
-      .pipeline = std::move(frame_pipeline),
-      .view_group = std::move(view_group),
-      .material_group = std::move(material_group),
-      .instance_group = std::move(instance_group),
-      .vertices = static_cast<WebGpuRenderBuffer*>(vertices)->GetBuffer(),
-      .indices = static_cast<WebGpuRenderBuffer*>(indices)->GetBuffer(),
-      .index_count = static_cast<uint32_t>(indices->GetSize()),
-  });
 }
 
-void WebGpuBackend::Draw(RenderInternal, RenderView*,
-                         absl::Span<const DrawCommand>) {
-  LOG_FIRST_N(ERROR, 1)
-      << "The WebGPU backend doesn't support draw lists yet, so they draw "
-         "nothing";
-}
-
-void WebGpuBackend::EncodeDraws(const wgpu::RenderPassEncoder& pass) {
+void WebGpuBackend::EncodeDraws(const wgpu::RenderPassEncoder& pass,
+                                FrameDimensions frame) {
   const FrameDraw none;
   const FrameDraw* last = &none;
+  WebGpuScissor scissor = GetWebGpuScissor(std::nullopt, frame);
+  const wgpu::Buffer* last_vertices = &none.vertices;
+  const wgpu::Buffer* last_indices = &none.indices;
   for (const auto& [order, draws] : frame_draws_) {
     for (const FrameDraw& draw : draws) {
-      // Each call reaches JavaScript, so state is only set as it changes.
+      // Each call reaches JavaScript, so state is only set as it changes. A
+      // mesh pool's buffers are read now, after any growth was applied.
       if (draw.pipeline.Get() != last->pipeline.Get()) {
         pass.SetPipeline(draw.pipeline);
+      }
+      if (const WebGpuScissor next = GetWebGpuScissor(draw.scissor, frame);
+          next != scissor) {
+        pass.SetScissorRect(next.x, next.y, next.width, next.height);
+        scissor = next;
       }
       if (draw.view_group.Get() != last->view_group.Get()) {
         pass.SetBindGroup(0, draw.view_group);
@@ -720,17 +836,43 @@ void WebGpuBackend::EncodeDraws(const wgpu::RenderPassEncoder& pass) {
       if (draw.instance_group.Get() != last->instance_group.Get()) {
         pass.SetBindGroup(2, draw.instance_group);
       }
-      if (draw.vertices.Get() != last->vertices.Get()) {
-        pass.SetVertexBuffer(0, draw.vertices);
+      const wgpu::Buffer* vertices = draw.vertex_pool != nullptr
+                                         ? &draw.vertex_pool->vertices
+                                         : &draw.vertices;
+      const wgpu::Buffer* indices = draw.index_pool != nullptr
+                                        ? &draw.index_pool->indices
+                                        : &draw.indices;
+      if (vertices->Get() != last_vertices->Get()) {
+        pass.SetVertexBuffer(0, *vertices);
       }
-      if (draw.indices.Get() != last->indices.Get()) {
-        pass.SetIndexBuffer(draw.indices, wgpu::IndexFormat::Uint16);
+
+      // An index buffer is only ever read with one index format.
+      if (indices->Get() != last_indices->Get()) {
+        pass.SetIndexBuffer(*indices, draw.index_format);
       }
-      pass.DrawIndexed(draw.index_count);
+      if (draw.indirect != nullptr) {
+        // With indirect-first-instance, which the device has, each draw's
+        // first instance is its own.
+        uint64_t offset = uint64_t{draw.indirect_first} * draw.indirect_stride;
+        for (uint32_t i = 0; i < draw.indirect_count; ++i) {
+          pass.DrawIndexedIndirect(draw.indirect, offset);
+          offset += draw.indirect_stride;
+        }
+      } else {
+        pass.DrawIndexed(draw.draw.index_count, 1, draw.draw.index_offset,
+                         draw.draw.vertex_offset, draw.draw.first_instance);
+      }
       last = &draw;
+      last_vertices = vertices;
+      last_indices = indices;
     }
   }
-  frame_draws_.clear();
+  // A view order drawn this frame keeps its vector's capacity for the next.
+  std::erase_if(frame_draws_,
+                [](const auto& entry) { return entry.second.empty(); });
+  for (auto& [order, draws] : frame_draws_) {
+    draws.clear();
+  }
 }
 
 void WebGpuBackend::EndFrame(RenderInternal) { DoEndFrame(nullptr, 0); }
@@ -803,7 +945,7 @@ void WebGpuBackend::DoEndFrame(const wgpu::Buffer& read_buffer,
   pass_descriptor.colorAttachments = &color;
   pass_descriptor.depthStencilAttachment = &depth;
   wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&pass_descriptor);
-  EncodeDraws(pass);
+  EncodeDraws(pass, frame);
   pass.End();
 
   // The canvas has a new texture after every return to the browser, so it is
@@ -836,6 +978,7 @@ void WebGpuBackend::DoEndFrame(const wgpu::Buffer& read_buffer,
   wgpu::CommandBuffer commands = encoder.Finish();
   queue_.Submit(1, &commands);
   in_frame_ = false;
+  ++frames_ended_;
   DoAfterFrame();
 }
 
