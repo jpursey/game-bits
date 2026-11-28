@@ -917,6 +917,34 @@ pool), multisampling toggled with a pilot command where `passes.txt` clicks:
   scripts run 84 to 265 frames on Linux, so about 15 to 50 s each on
   SwiftShader, close to `run-program.sh`'s 60 s timeout (CL8b, CL9).
 
+- render-check's seven scripts, run as a page with `tools/run-program.sh`
+  (Release, headless Chromium on SwiftShader, at 1280 by 800), take, from
+  start to exit: `gui.txt` 53 s (138 frames), `instances.txt` 33 s (84),
+  `mesh_pools.txt` 90 s (265), `passes.txt` 46 s (136), `scene.txt` 33 s
+  (92), `texture_arrays.txt` 31 s (84), and `textures.txt` 32 s (91). That is
+  about 0.3 s a frame after about 6 s of starting up. All but
+  `mesh_pools.txt` fit `run-program.sh`'s 60 s timeout; it passes with
+  `--timeout-secs 300`. The same scripts take 3 to 10 s each on Linux, on
+  lavapipe. (CL8b)
+- `instances.txt`'s GPU bytes stay level as it recreates every instance each
+  frame (47.75 MB before, during, and after), as Linux's do. (CL8b)
+- `textures.txt` failed on the page at first: the WebGPU backend logged an
+  error when part of a mipmapped `kStaticWrite` layer was written, which
+  Texture documents as failing and Vulkan refuses without logging. It
+  doesn't log now. (CL8b)
+- The page's frames show what Linux's do, differing in: multisampled and
+  filtered edges (a few hundred to two thousand pixels a frame, by more than 24
+  in a channel); the GPU memory line (the backend's own count, 47.75 MB, against
+  VMA's 81 MB); process memory, which reads "not available", as a web build has
+  no measure of it (`GetProcessMemoryBytes()` returns none); the multi-draw line
+  ("a call per range"); and the two drawn-texture checks, which succeed and show
+  the change (a white square in the kStaticWrite texture's corner, and layer 0
+  of the drawn array white). `gui.txt`'s `after_over_limit` frame also logs 19
+  errors to Linux's 2, as the GUI's vertex limit error is logged at most once a
+  second of real time, and the page takes about 19 s over the script's 60
+  frames; the longer log gives the panel a scroll bar, which narrows its text.
+  That is a difference a slow frame makes, left as it is. (CL8b)
+
 - The frame is still encoded beside the passes rather than as one of them:
   `DoEndFrame()` sets up its 4-sample color and depth and the resolve as
   `WebGpuPass::Encode()` does for a multisampled pass, and its draws are kept
@@ -932,11 +960,6 @@ Not checked:
   from SwiftShader's. The copy is right either way. (The owner, by hand, after
   CL8b.)
 - Texture arrays beyond 256 layers where an adapter allows them.
-- `Destroy()` freeing memory promptly, so render-check's GPU bytes stay level
-  in `instances.txt`. (CL8b)
-- How long render-check's scripts take on SwiftShader, against
-  `run-program.sh`'s timeout (60 s by default; see CL7's frame times).
-  (CL8b)
 - Installing `naga` in CI, and its cache. (CL9)
 - A web build with threads, which nothing checks.
 
@@ -1125,7 +1148,7 @@ Depends on: nothing.
   are byte for byte as before this CL. Windows: `build-render-check-windows`
   in a `workflow_dispatch` run.
 
-### CL8b [ ] examples: render-check in the browser
+### CL8b [x] examples: render-check in the browser
 
 Depends on: CL2, CL6, CL7, CL8a, *Programs in the browser* CL5.
 
@@ -1138,7 +1161,8 @@ Depends on: CL2, CL6, CL7, CL8a, *Programs in the browser* CL5.
 **Verify**
 - Standard checks.
 - Web: render-check builds in Release, and each of its seven scripts passes
-  with `tools/run-program.sh`, within the default timeout. Every saved frame
+  with `tools/run-program.sh`, with `--timeout-secs 300` (SwiftShader takes
+  about 0.3 s a frame, so `mesh_pools.txt` takes about 90 s). Every saved frame
   is compared with the Linux frame of the same name: the same things in the
   same places and colors, differing only in multisampled edges, the
   multi-draw line, and the memory figures. The verification comment lists any
@@ -1152,6 +1176,10 @@ Depends on: CL8b, *Programs in the browser* CL6.
 - `.github/actions/naga`, `NAGA_VERSION` in `cmake.yml`, and the
   `build-render-check-web` job, as in [Tools and CI](#tools-and-ci).
 - CLAUDE.md's Cloud sessions lists the job.
+- The job runs each of render-check's scripts as a page with one generous
+  `--timeout-secs` for all seven, set from their times on a runner: in a
+  cloud session they take 31 to 90 s (see CL8b's in [To confirm](#to-confirm)),
+  past `run-program.sh`'s 60 s default for `mesh_pools.txt`.
 
 **Verify**
 - A `workflow_dispatch` run of the CMake workflow on the PR's branch passes,

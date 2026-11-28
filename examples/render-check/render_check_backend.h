@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <string_view>
 
 #include "SDL.h"
 #include "gb/render/render_backend.h"
@@ -43,8 +44,10 @@ class RenderCheckBackend {
   // Gives the backend an SDL event the game read (such as a resize).
   virtual void OnEvent(const SDL_Event& event) = 0;
 
-  // Returns the GPU memory the backend has allocated, in bytes.
+  // Returns the GPU memory the backend has allocated, in bytes, and the name
+  // of that figure for the panel, which says how it is counted.
   virtual int64_t GetGpuBytes() const = 0;
+  virtual std::string_view GetGpuBytesLabel() const = 0;
 
   // Returns whether an indirect draw of many ranges can be one call
   // (multi-draw), and sets whether it may be.

@@ -38,9 +38,14 @@ elseif (CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
 endif()
 
 # Picks the implementation of render_check_backend.h for the platform's render
-# backend (vulkan_ natively), and its libraries.
+# backend (webgpu_ on the web, vulkan_ elsewhere), and its libraries.
 if (EMSCRIPTEN)
-  message(FATAL_ERROR "render-check doesn't build for the web yet.")
+  set(render_check_backend_SOURCE
+    webgpu_render_check_backend.cc
+  )
+  set(render_check_backend_DEPS
+    gb_render_webgpu
+  )
 else()
   set(render_check_backend_SOURCE
     vulkan_render_check_backend.cc

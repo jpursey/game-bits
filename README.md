@@ -545,7 +545,7 @@ tools/run-program.sh --exe bin/block_world --script examples/block-world/scripts
 
 ### Running the RenderCheck example
 
-The RenderCheck example exercises the Vulkan backend by hand: window resizing,
+The RenderCheck example exercises the render backend by hand: window resizing,
 binding data churn, bindings left unset, texture and texture array updates
 while they are drawn, and GUI meshes up to and past their vertex limit, with
 memory use and any logged errors (including the Vulkan validation layer's)
@@ -591,6 +591,36 @@ virtual X server of its own:
 ```
 tools/run-program.sh --exe bin/render_check --script examples/render-check/scripts/textures.txt
 ```
+
+It also builds for the web, on Linux, as a page that draws with the WebGPU
+backend: `bin/render_check.html`, beside its `.js` and `.wasm`. Its shaders
+are converted to WGSL in the build, which needs the Vulkan SDK's environment
+and `naga` on the PATH (see [CLAUDE.md](CLAUDE.md)), as well as the Emscripten
+SDK's:
+
+```
+emcmake cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -S examples/render-check -B examples/render-check/out/build/web-Release
+cmake --build examples/render-check/out/build/web-Release
+```
+
+A browser with WebGPU and JSPI (such as a recent Chrome) opens it from a web
+server (see [Programs in a browser](#programs-in-a-browser)), and its scripts
+run in headless Chromium with [tools/run-program.sh](tools/run-program.sh),
+which draws with SwiftShader where there is no GPU:
+
+```
+tools/run-program.sh --exe bin/render_check.html --script examples/render-check/scripts/textures.txt --timeout-secs 300
+```
+
+SwiftShader is slow (about 0.3 s a frame), so a script needs a longer
+`--timeout-secs` than the 60 s default.
+
+The page draws what the program draws on Windows and Linux, apart from what
+differs between the backends: its GPU memory figure is the backend's own count
+of its buffers and textures, it has no multi-draw, and updating part of a
+texture already drawn succeeds, which the checks that do so expect there. A
+browser has no measure of the process's memory, so that line reads "not
+available".
 
 ## Using Game Bits CMake commands
 
