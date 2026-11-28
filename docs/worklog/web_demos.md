@@ -162,10 +162,11 @@ class BlockWorldBackend {
   // WebGPU.
   static uint32_t GetWindowFlags();
 
-  // Creates the backend for the platform, drawing into the window, taking
-  // what it needs from the game's context (Vulkan's window takes its SDL
-  // events from the context's message system).
-  static std::unique_ptr<gb::RenderBackend> Create(gb::Context& context);
+  // Creates the backend for the platform, drawing into the context's
+  // SDL_Window, taking what it needs from the game's context (Vulkan's
+  // window takes its SDL events from the context's message system).
+  static std::unique_ptr<gb::RenderBackend> Create(
+      const gb::ValidatedContext& context);
 
   // Initializes ImGui's SDL support for the backend.
   static void InitImGui(SDL_Window* window);
@@ -364,7 +365,7 @@ whole experiment page of *WebGPU render backend*, with the bindings, was
 201 KB at `-O1`, so the backend should add well under 1 MB. render-check
 links the same libraries with more of its own code and no assets, so its
 `.wasm` should be 2 to 3 MB. Both are far under an artifact's 15 MB a file;
-CL3 and *WebGPU render backend*'s CL8 measure them.
+CL3b and *WebGPU render backend*'s CL8 measure them.
 
 ### Checks
 
@@ -392,7 +393,7 @@ CL3 and *WebGPU render backend*'s CL8 measure them.
     load, draw as in CI's frames, and how fast.
   - Block-world's mouse look in a page: pointer lock with the right button,
     and the cursor after it.
-  - Block-world on Windows after CL1 (its shaders built in) and CL3 (its
+  - Block-world on Windows after CL1 (its shaders built in) and CL3a (its
     backend chosen per platform), as CLAUDE.md always leaves to the owner.
 
 ### To confirm
@@ -408,25 +409,25 @@ Checked in this plan's experiments, on Linux in a cloud session:
   about 15 for the slowest other job (`build-windows-release`). (CL2)
 - Block-world compiles for the web in Release with only its backend swapped,
   and its pilot steps pass in headless Chromium with a non-drawing backend:
-  so nothing but the backend and its assets stand in its way. (CL3)
-- The sizes above. (CL3, CL5)
+  so nothing but the backend and its assets stand in its way. (CL3b)
+- The sizes above. (CL3b, CL5)
 - With the canvas's CSS size set to the window, SDL's canvas followed the
   viewport (1000x600, 1400x800, 640x480), with no errors; without it, it kept
   the program's 1280x720. (CL4)
-- Game Bits' copy of ImGui has no `ImGui_ImplSDL2_InitForOther()`. (CL3)
+- Game Bits' copy of ImGui has no `ImGui_ImplSDL2_InitForOther()`. (CL3b)
 
 Not checked:
-- Block-world drawing with the WebGPU backend, which isn't finished. (CL3)
+- Block-world drawing with the WebGPU backend, which isn't finished. (CL3b)
 - A published page running in the artifact's frame: JSPI, its `.wasm` and
   `.data` fetched there, input, and focus (see the test artifact above). The
   design's findings say a `.wasm` beside an artifact's page loads. (The
-  owner, with the test artifact; then CL3's demos)
+  owner, with the test artifact; then CL3b's demos)
 - GitHub Pages serving the demos, and its compression. (CL6, after the owner
   turns Pages on)
 - A `resize` step with the canvas sized by CSS (CL4 keeps tools on
   `canvas=fixed`, so none needs it).
 - Block-world's frames on SwiftShader against lavapipe's, and how long
-  `walk.txt` takes there. (CL3)
+  `walk.txt` takes there. (CL3b)
 - Mouse look and pointer lock by hand. (The owner)
 
 Found with one private test artifact of `templates/sdl` (Release, without
@@ -491,10 +492,10 @@ Chromium 158:
 ## CLs
 
 CL1 and CL2 can start now, in order. CL4 can start once *Files on the web*'s
-CL1 has merged, and runs beside the rest. CL3 waits for *WebGPU render
-backend*'s CL8. CL5 was built after CL4, with the pages there were, and
-packaging the demos is in CL3's Verify. CL6 and CL7 wait for CL3 and *WebGPU
-render backend*'s CL9.
+CL1 has merged, and runs beside the rest. CL3a can be done at any time; CL3b
+waits for it and *WebGPU render backend*'s CL8. CL5 was built after CL4, with
+the pages there were, and packaging the demos is in CL3b's Verify. CL6 and CL7
+wait for CL3b and *WebGPU render backend*'s CL9.
 
 ### CL1 [x] examples: block-world's shaders compiled by the build
 
@@ -537,21 +538,37 @@ Depends on: CL1.
   `walk.txt`'s frames, which match a cloud session's run of it, and the job
   no slower than the Windows jobs.
 
-### CL3 [ ] examples: block-world in the browser
+### CL3a [x] examples: block-world chooses its backend
 
-Depends on: CL1, *WebGPU render backend* CL8, *Files on the web* CL1.
+Depends on: nothing.
 
-- `BlockWorldBackend` and its two files, as in
-  [Block-world in a page](#block-world-in-a-page); `block_world.cc` without
-  its Vulkan names.
-- `gb_pack_assets()` for its fonts and textures.
-- README.md: building block-world for the web.
+- `BlockWorldBackend` (`block_world_backend.h`) and
+  `vulkan_block_world_backend.cc`, as in
+  [Block-world in a page](#block-world-in-a-page); `block_world.cc` and
+  `block_world.h` lose their Vulkan names (and the unused `render_backend_`).
+- block-world's `CMakeLists.txt` picks the backend's file and libraries with
+  `if (EMSCRIPTEN)`, failing to configure for the web until CL3b adds its
+  file.
 - A change to block-world on Windows: its backend is created through
   `BlockWorldBackend`, as before.
 
 **Verify**
 - Standard checks. Linux: both scripts pass, with frames byte for byte as
-  before, apart from the timing text.
+  before, apart from the timing text. Windows: `build-block-world` in a
+  `workflow_dispatch` run.
+
+### CL3b [ ] examples: block-world in the browser
+
+Depends on: CL1, CL3a, *WebGPU render backend* CL8, *Files on the web* CL1.
+
+- `webgpu_block_world_backend.cc`, as in
+  [Block-world in a page](#block-world-in-a-page), and block-world's
+  `CMakeLists.txt` picking it and `gb_render_webgpu` in a web build.
+- `gb_pack_assets()` for its fonts and textures.
+- README.md: building block-world for the web.
+
+**Verify**
+- Standard checks.
 - Web: block-world builds in Release; `walk.txt` passes with
   `tools/run-program.sh`, and its frames match the Linux frames (the same
   world, GUI, and camera, differing in multisampled edges and timing text).
@@ -588,7 +605,7 @@ Depends on: *Files on the web* CL1.
 
 ### CL5 [x] tools: Claude artifacts
 
-Depends on: CL4. Packaging and publishing the demos themselves are in CL3's
+Depends on: CL4. Packaging and publishing the demos themselves are in CL3b's
 Verify, as they need its builds.
 
 - `tools/package-artifact.sh`, as in [Claude artifacts](#claude-artifacts).
@@ -624,7 +641,7 @@ Verify, as they need its builds.
 
 ### CL6 [ ] CI: the demos on GitHub Pages
 
-Depends on: CL3, CL4, *WebGPU render backend* CL9.
+Depends on: CL3b, CL4, *WebGPU render backend* CL9.
 
 - `.github/workflows/pages.yml` and `examples/web-demos/index.html`, as in
   [GitHub Pages](#github-pages).
@@ -639,7 +656,7 @@ Depends on: CL3, CL4, *WebGPU render backend* CL9.
 
 ### CL7 [ ] CI: block-world in a headless browser
 
-Depends on: CL3, *WebGPU render backend* CL9.
+Depends on: CL3b, *WebGPU render backend* CL9.
 
 - `cmake.yml`: `build-block-world-web`, as in [Checks](#checks), uploading
   `block-world-web-frames`. It runs `walk.txt` only, as CL2's native job
@@ -649,4 +666,4 @@ Depends on: CL3, *WebGPU render backend* CL9.
 
 **Verify**
 - A `workflow_dispatch` run passes, with the new job's frames matching
-  CL3's.
+  CL3b's.

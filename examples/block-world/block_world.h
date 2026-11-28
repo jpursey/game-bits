@@ -91,7 +91,6 @@ class BlockWorld final : public gb::Game {
   gb::GameStateMachine* state_machine_ = nullptr;
   SDL_Window* window_ = nullptr;
   gb::RenderSystem* render_system_ = nullptr;
-  gb::RenderBackend* render_backend_ = nullptr;
   gb::ImGuiInstance* gui_instance_ = nullptr;
   GuiFonts* gui_fonts_ = nullptr;
   std::unique_ptr<gb::PilotSdl> pilot_sdl_;

@@ -15,12 +15,11 @@
 #include "gb/game/game_state.h"
 #include "gb/pilot/pilot.h"
 #include "gb/render/render_system.h"
-#include "gb/render/vulkan/sdl/sdl_vulkan_window.h"
-#include "gb/render/vulkan/vulkan_backend.h"
 #include "gb/resource/resource_system.h"
 #include "imgui_impl_sdl.h"
 
 // Game includes
+#include "block_world_backend.h"
 #include "gui_fonts.h"
 #include "states.h"
 #include "world_resources.h"
@@ -35,9 +34,9 @@ bool BlockWorld::Init(const std::vector<std::string_view>&) {
     return false;
   }
 
-  window_ = SDL_CreateWindow("Block World", SDL_WINDOWPOS_CENTERED,
-                             SDL_WINDOWPOS_CENTERED, 1280, 720,
-                             SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE);
+  window_ = SDL_CreateWindow(
+      "Block World", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1280, 720,
+      BlockWorldBackend::GetWindowFlags() | SDL_WINDOW_RESIZABLE);
   if (window_ == nullptr) {
     LOG(ERROR) << "Could not create SDL window.";
     return false;
@@ -140,19 +139,10 @@ bool BlockWorld::InitMessages() {
 }
 
 bool BlockWorld::InitRenderSystem() {
-  auto window = gb::SdlVulkanWindow::Create(
-      gb::ContextBuilder().SetParent(context_).Build());
-  auto backend = gb::VulkanBackend::Create(
-      gb::ContextBuilder()
-          .SetParent(context_)
-          .SetValue<std::string>(gb::VulkanBackend::kKeyAppName, "Block World")
-          .SetOwned<gb::VulkanWindow>(std::move(window))
-          .Build());
+  auto backend = BlockWorldBackend::Create(context_);
   if (backend == nullptr) {
-    LOG(ERROR) << "Cound not create vulkan backend.";
     return false;
   }
-  render_backend_ = backend.get();
   auto render_system = gb::RenderSystem::Create(
       gb::ContextBuilder()
           .SetParent(context_)
@@ -199,7 +189,7 @@ bool BlockWorld::InitGui() {
   context_.SetOwned(std::move(gui_instance));
   context_.SetValue<GuiFonts>(fonts);
   gui_fonts_ = context_.GetPtr<GuiFonts>();
-  ImGui_ImplSDL2_InitForVulkan(window_);
+  BlockWorldBackend::InitImGui(window_);
 
   // ImGui loads the window layout in the first frame, unless a pilot is
   // running.

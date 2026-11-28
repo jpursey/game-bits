@@ -37,10 +37,26 @@ elseif (CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
   add_compile_options(/WX)
 endif()
 
+# Picks the implementation of block_world_backend.h for the platform's render
+# backend (vulkan_ natively), and its libraries.
+if (EMSCRIPTEN)
+  message(FATAL_ERROR "block-world doesn't build for the web yet.")
+else()
+  set(block_world_backend_SOURCE
+    vulkan_block_world_backend.cc
+  )
+  set(block_world_backend_DEPS
+    gb_render_vulkan
+    gb_render_vulkan_sdl
+  )
+endif()
+
 set(block_world_SOURCE
   base_state.cc base_state.h
   block.h
   block_world.cc block_world.h
+  block_world_backend.h
+  ${block_world_backend_SOURCE}
   camera.cc camera.h
   chunk.cc chunk.h
   cube.h
@@ -72,12 +88,11 @@ set(block_world_DEPS
   gb_pilot_script
   gb_pilot_sdl
   gb_render
-  gb_render_vulkan
-  gb_render_vulkan_sdl
   gb_resource
   sdl2
   sdl2_main
   stb_perlin
+  ${block_world_backend_DEPS}
 )
 
 gb_add_win_executable(block_world)
