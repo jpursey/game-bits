@@ -299,9 +299,12 @@ artifact's file, and its `.js`, `.wasm`, and `.data` as files beside it.
   code), which one without them never has.
 - Prints the files with their sizes and media types, and the Artifact tool's
   `files` map to publish them with: each published at its own name beside the
-  page, with `contentType` set (`text/javascript`, `application/wasm`, and
-  `application/octet-stream`), as the tool infers types only for common
-  extensions, and `.wasm` and `.data` may not be among them.
+  page, with `contentType` set: `text/javascript` and `application/wasm`
+  for the `.js` and `.wasm`, and `application/wasm` for the `.data` too. The
+  tool serves only the types it lists, by extension, and refused
+  `application/octet-stream`; the package loader `fetch()`es the `.data` as
+  bytes whatever its type, so publishing it as the one binary type the tool
+  serves for a page's scripts changes nothing in the page.
 - Publishes nothing.
 
 A session then publishes it with the Artifact tool: the page as `file_path`,
@@ -334,8 +337,11 @@ page might not survive it, for a first test publish to look for:
   published files.** A Game Bits page loads only its own files, published
   beside it, so this should hold, but it is the rule that decides whether
   files beside a page load at all.
-- **Standard web media types only.** `application/wasm` is one;
-  `application/octet-stream` for `.data` is generic, and may be refused.
+- **Standard web media types only.** Found: the tool refused the `.data` as
+  `application/octet-stream`, listing what it serves by extension (pages
+  `.html`; scripts `.js` `.mjs` `.wasm`; data such as `.json` and `.txt`;
+  images, fonts, media, and `.pdf`). It took the `.data` as
+  `application/wasm`.
 - **JSPI and keyboard focus in the artifact's frame.** An artifact is in an
   iframe: keys reach it only after a click, which the shell's focus on click
   supports, and the design's findings say JSPI works there.
@@ -411,12 +417,10 @@ Checked in this plan's experiments, on Linux in a cloud session:
 
 Not checked:
 - Block-world drawing with the WebGPU backend, which isn't finished. (CL3)
-- A page and its files published as an artifact: what of the list in
-  [Claude artifacts](#claude-artifacts) holds (the page wrapped, its
-  `<template>`, `.wasm` and `.data` fetched beside it and taken with their
-  media types, JSPI and focus in the frame). The design's findings say a
-  `.wasm` beside an artifact's page loads. (A private test publish of
-  `templates/sdl`, with the owner's go-ahead, then CL3's demos)
+- A published page running in the artifact's frame: JSPI, its `.wasm` and
+  `.data` fetched there, input, and focus (see the test artifact above). The
+  design's findings say a `.wasm` beside an artifact's page loads. (The
+  owner, with the test artifact; then CL3's demos)
 - GitHub Pages serving the demos, and its compression. (CL6, after the owner
   turns Pages on)
 - A `resize` step with the canvas sized by CSS (CL4 keeps tools on
@@ -424,6 +428,37 @@ Not checked:
 - Block-world's frames on SwiftShader against lavapipe's, and how long
   `walk.txt` takes there. (CL3)
 - Mouse look and pointer lock by hand. (The owner)
+
+Found with one private test artifact of `templates/sdl` (Release, without
+threads, with its packed `welcome.txt`), published with the owner's go-ahead
+as [this artifact](https://claude.ai/artifact/5Jh8d7k6NVKaXAeseDpWE2) from
+`tools/package-artifact.sh`'s folder (CL5), and read back with the tool:
+- The tool refused the first publish for the `.data` as
+  `application/octet-stream`, and took it as `application/wasm`, which the
+  script now prints. The `.js` (`text/javascript`, 163,452 bytes) and
+  `.wasm` (`application/wasm`, 1,332,417 bytes) were taken as given.
+- The page is published as `index.html`, with the other three files beside
+  it at their own names, so the page's relative `sdl_template.js` (and the
+  `.wasm` and `.data` it fetches relative to it and to the page) resolve to
+  them.
+- The page is wrapped: the tool puts its own `<!doctype html>`, `<html>`,
+  `<head>` (charset and viewport `<meta>`, and a `<style>` with a white
+  14px body and `[hidden]{display:none!important}`) and `<body>` around the
+  whole of the shell, which is kept byte for byte inside that `<body>`, its
+  own `<!doctype>`, `<html>`, `<head>`, `<title>`, and `<style>` included.
+  The `<template>` holding Emscripten's script tag is kept. The shell's
+  `<title>` names the artifact ("Game Bits"), not the publish's title.
+- As the page is `index.html`, the shell's name for the program, taken from
+  the page's file name, is "index": its title becomes "Index" and `argv[0]`
+  `index`. Taking the name from Emscripten's script tag in the `<template>`
+  (`sdl_template.js`) instead would keep it, a small change to the shell not
+  made here.
+- Not checked, as a session can't open the artifact's private address in a
+  browser (left for the owner): that the page runs in the artifact's frame
+  (JSPI there, the `.wasm` and `.data` fetched), the welcome text and key
+  presses in the console, the keyboard reaching the canvas after a click, and
+  how the skeleton's white body and font look under the shell's own black
+  background.
 
 Settled by CL4, with `templates/sdl` (Debug) and scratch pages, in headless
 Chromium 158:
@@ -575,6 +610,10 @@ Verify, as they need its builds.
   with threads, in Debug and Release.
 - A packaged page put inside another page's `<body>` (a guess at the
   Artifact tool's document skeleton) still runs and sets its title.
+- With the owner's go-ahead, one private test artifact of `templates/sdl`
+  was published from the package, and read back: what the tool took, and how
+  it changed the page, are in [To confirm](#to-confirm). Whether it runs
+  there is the owner's to check by opening it.
 
 ### CL6 [ ] CI: the demos on GitHub Pages
 

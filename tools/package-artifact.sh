@@ -20,8 +20,10 @@
 # - The page was built with threads (GB_WEB_THREADS), which an artifact can't
 #   run, as it isn't cross-origin isolated.
 #
-# Nothing is published: whether an artifact is made, and shared, is its
-# owner's call each time. <out-dir> must be in the session's working directory
+# The Artifact tool publishes the page as index.html, inside a document
+# skeleton of its own, with the other files beside it at their own names, so
+# the page's relative addresses find them. Nothing is published here: whether
+# an artifact is made, and shared, is its owner's call each time. <out-dir> must be in the session's working directory
 # or scratchpad, where the Artifact tool reads files from.
 
 set -euo pipefail
@@ -61,13 +63,15 @@ if grep -q "new Worker" "$dir/$name.js"; then
        "artifact can't run. Package a build without threads."
 fi
 
-# The media type of a file the Artifact tool doesn't infer one for.
+# The media type each file is published with. The Artifact tool serves only
+# the types it lists (by extension), and refuses application/octet-stream, so
+# .data, which the page fetches as bytes whatever its type, is published as
+# application/wasm, the one binary type it serves for a page's scripts.
 media_type() {
   case "$1" in
     *.html) echo "text/html" ;;
     *.js) echo "text/javascript" ;;
-    *.wasm) echo "application/wasm" ;;
-    *) echo "application/octet-stream" ;;
+    *) echo "application/wasm" ;;
   esac
 }
 
