@@ -6,11 +6,14 @@
   in the LICENSE file or at https://opensource.org/licenses/MIT.
 
   The page every windowed Game Bits program is in a web build (see
-  gb_set_web_page_properties). SDL's window is its canvas.
+  gb_set_web_page_properties), which configures a copy of it for each
+  program, with its <title> filled in. SDL's window is its canvas.
 
   What a visitor sees:
   - The page's title is the program's name in words ("block_world" is "Block
-    World"), the name of its <name>.js, whatever the page itself is called.
+    World"). The build sets it in <title> from the program's name, and the
+    script sets it again by the same rule from the name of its <name>.js, so
+    it is right whatever the page itself is called.
   - A message says what is loading until main() starts.
   - The canvas fills the browser window, so SDL's window (if resizable) is the
     window's size and follows it. A window that isn't resizable is scaled to
@@ -23,6 +26,9 @@
     the last lines it wrote to stderr are shown over the canvas.
   - The canvas takes the keyboard's focus when the program starts and when it
     is clicked, and right-clicking it opens no menu.
+  - When the browser ends pointer lock (on Escape), each mouse button still
+    held on the canvas is released, so a program in relative mouse mode while
+    a button is held leaves it cleanly, and the canvas keeps the focus.
 
   What a tool can use:
   - Each "arg" in the page's address is one of main()'s arguments, in order:
@@ -47,7 +53,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Game Bits</title>
+<title>@GB_PAGE_TITLE@</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
   canvas { display: block; }
@@ -117,8 +123,53 @@
   }
   addEventListener('unhandledrejection', gbFailedToStart);
 
-  gbCanvas.addEventListener('mousedown', () => gbCanvas.focus());
+  // The mouse buttons pressed on the canvas and not yet released, each with
+  // where it was pressed. A button whose release the page missed (such as one
+  // released outside it) is dropped at the next press, which lists the
+  // buttons down: MouseEvent.button 0, 1, and 2 are its bits 1, 4, and 2.
+  const gbHeldButtons = new Map();
+  const kGbButtonBits = [1, 4, 2];
+  gbCanvas.addEventListener('mousedown', (event) => {
+    gbCanvas.focus();
+    for (const button of gbHeldButtons.keys()) {
+      if ((event.buttons & kGbButtonBits[button]) === 0) {
+        gbHeldButtons.delete(button);
+      }
+    }
+    gbHeldButtons.set(event.button,
+                      {clientX: event.clientX, clientY: event.clientY});
+  });
+  addEventListener('mouseup', (event) => gbHeldButtons.delete(event.button));
   gbCanvas.addEventListener('contextmenu', (event) => event.preventDefault());
+
+  // The browser ends pointer lock itself on Escape, but SDL stays in relative
+  // mode and takes the next move as a jump. So when the browser ends a lock
+  // the page held (not when the program ends it, through exitPointerLock()),
+  // each button still held is released, and a program that leaves relative
+  // mode on the release does so. SDL ignores the real release later. The
+  // release is at the button's press, close to where the cursor stays while
+  // locked.
+  let gbHadPointerLock = false;
+  let gbExitingPointerLock = false;
+  const gbExitPointerLock = document.exitPointerLock.bind(document);
+  document.exitPointerLock = () => {
+    gbExitingPointerLock = document.pointerLockElement !== null;
+    gbExitPointerLock();
+  };
+  document.addEventListener('pointerlockchange', () => {
+    const hadPointerLock = gbHadPointerLock;
+    gbHadPointerLock = document.pointerLockElement !== null;
+    const exiting = gbExitingPointerLock;
+    gbExitingPointerLock = false;
+    if (!hadPointerLock || gbHadPointerLock || exiting) {
+      return;
+    }
+    for (const [button, where] of gbHeldButtons) {
+      gbCanvas.dispatchEvent(
+          new MouseEvent('mouseup', {bubbles: true, button, ...where}));
+    }
+    gbCanvas.focus();
+  });
 
   var Module = {
     canvas: gbCanvas,

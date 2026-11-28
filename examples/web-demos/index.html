@@ -76,7 +76,30 @@
   tools, compiled to WebAssembly, so they run here as they do on Windows and
   Linux.</p>
 
-  <h2>Programs</h2>
+  <h2>Demos</h2>
+  <div class="program">
+    <h3><a href="block-world/block_world.html">Block World</a></h3>
+    <p>A world of blocks to walk around in and build with, which uses most of
+    Game Bits' libraries together. Press any key at its title to start.</p>
+    <ul>
+      <li>W, A, S, and D walk forward, left, back, and right.</li>
+      <li>Hold the right mouse button and move the mouse to look around. The
+      page locks the pointer while you look, and releasing the button, or
+      Escape, ends the look.</li>
+      <li>Click with the left button to add a block, and click briefly with
+      the right button to remove one.</li>
+      <li>Choose the block to add from the row at the bottom.</li>
+    </ul>
+  </div>
+  <div class="program">
+    <h3><a href="render-check/render_check.html">RenderCheck</a></h3>
+    <p>A panel of checks on Game Bits' renderer, drawn with WebGPU: blend
+    modes, texture formats and arrays, storage buffers, render passes, and GUI
+    meshes past their limits. Its buttons and check boxes start each check,
+    and it shows what each should look like, with any errors logged.</p>
+  </div>
+
+  <h2>Start your own</h2>
   <div class="program">
     <h3><a href="sdl-template/sdl_template.html">SDL template</a></h3>
     <p>The smallest Game Bits program with a window, which new projects start
@@ -85,19 +108,19 @@
     developer tools to see it). Click in the window first, so it gets your
     keys. Escape ends it.</p>
   </div>
-  <p class="muted">Two demos are coming: render-check, which checks what
-  Game Bits draws, and block-world, a world of blocks to walk around in and
-  build with.</p>
 
   <h2>What your browser needs</h2>
-  <p>WebAssembly with JavaScript Promise Integration (JSPI), which lets a
-  program wait for the browser between frames:</p>
+  <p>Every program needs WebAssembly with JavaScript Promise Integration
+  (JSPI), which lets a program wait for the browser between frames, and the
+  demos also need WebGPU, which they draw with. Browsers with both:</p>
   <ul>
-    <li>Chrome or Edge 137 or later</li>
-    <li>Firefox 153 or later</li>
-    <li>Safari 27 or later</li>
+    <li>Chrome or Edge 137 or later, on Windows, macOS, ChromeOS, and Android
+    12 or later. On Linux, WebGPU needs a recent Intel or NVIDIA GPU.</li>
+    <li>Firefox 153 or later, on Windows and macOS.</li>
+    <li>Safari 27 or later.</li>
   </ul>
-  <p>A page says so if your browser doesn't have it. The programs are for a
+  <p>A page says so if your browser doesn't have JSPI, and a demo stops with
+  an error saying so if it doesn't have WebGPU. The programs are for a
   keyboard and mouse.</p>
 
   <footer>

@@ -299,6 +299,25 @@ build as platform files are, leaving each program only what is its own (as
 render-check's GPU memory count and multi-draw switch are). It adds a public
 API, so its shape is agreed before it is built.
 
+## Relative mouse mode ends with pointer lock
+
+- **Layers:** sdl, build (the page's shell)
+- **Size:** small to medium
+- **Feature workflow:** no
+- **Depends on:** nothing
+- **Background:** [Web demos](worklog/web_demos.md), CL3c
+
+When the browser ends pointer lock (on Escape), SDL stays in relative mouse
+mode and is told nothing, so the next mouse move is a jump. The page's shell
+releases any mouse button still held on the canvas, which ends a look that
+lasts while a button is held, but a program in relative mode with no button
+held gets moves from the cursor until its next click, and a button held for
+anything else is released though the user didn't. Instead, when the lock ends
+while `SDL_GetRelativeMouseMode()` is on, a web build should leave relative
+mode and tell the program (such as with an event it can handle), in a `web_`
+file in Game Bits' SDL layer, without changing SDL. Worth doing once a program
+uses relative mode without a held button.
+
 ## Texture array layers rounded on the web
 
 - **Layers:** build (CMake's shader conversion)
@@ -504,6 +523,25 @@ version, but a page run would then need the SDK's environment), or an
 `actions/setup-node` step in `.github/actions/playwright` at a
 `NODE_VERSION` set once in `cmake.yml`, matching the version cloud sessions
 have.
+
+## Emscripten's compiled libraries cached in CI
+
+- **Layers:** CI
+- **Size:** small
+- **Feature workflow:** no
+- **Depends on:** nothing
+- **Background:** `.github/actions/emsdk`, `.github/workflows/cmake.yml`,
+  `.github/workflows/pages.yml`
+
+`.github/actions/emsdk` caches the Emscripten SDK as installed, and saves it
+before a build runs, so the cache doesn't hold the system libraries (libc,
+SDL's port, Dawn's `emdawnwebgpu` port, and the rest) that Emscripten compiles
+into its own cache inside the SDK the first time a build needs them. Every web
+job in both workflows compiles them again, a few minutes each. A second
+`actions/cache` of Emscripten's cache folder (`emcc --cache`'s), keyed on
+`EMSDK_VERSION` and the link and compile flags that choose which variants are
+built (with and without threads, Debug and Release), saved once a build has
+filled it, would let each job reuse them.
 
 ## SDL tests in the browser
 

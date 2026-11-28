@@ -7,6 +7,20 @@ grow up into a full featured Game Engine geared at hobbyist game programmers.
 To jump right in and start building and using Game Bits, see the
 [Getting started](#getting-started) section.
 
+## Try it in a browser
+
+Two of its examples run in a browser, at
+https://jpursey.github.io/game-bits/:
+- [Block World](https://jpursey.github.io/game-bits/block-world/block_world.html),
+  a world of blocks to walk around in and build with.
+- [RenderCheck](https://jpursey.github.io/game-bits/render-check/render_check.html),
+  a panel of checks on the renderer.
+
+They need a browser with WebGPU and JavaScript Promise Integration, such as
+Chrome or Edge 137, Firefox 153 (on Windows and macOS), or Safari 27, or
+later, and a keyboard and mouse. The site's page lists the controls, and
+[Programs in a browser](#programs-in-a-browser) says how they are built.
+
 # Overview
 
 This is the personal game engine for myself (John Pursey), which I use on my own
@@ -516,9 +530,13 @@ What SDL does in a page:
 - `SDL_Delay` returns to the browser for at least 4 ms.
 
 Its limits:
-- Escape leaves pointer lock, and a browser may keep the key from the page
-  while it does, so a program that locks the pointer can't also quit on
-  Escape.
+- Escape leaves pointer lock, which a page can't stop, and a browser may keep
+  the key from the page while it does, so a program that locks the pointer
+  can't also quit on Escape. When the browser ends the lock (not the
+  program), the page releases every mouse button held on the canvas, so a
+  program in relative mode while a button is held leaves it as on a real
+  release. A program in relative mode with no button held gets motion from
+  the cursor until its next click locks the pointer again.
 - `SDL_WarpMouseInWindow` isn't supported.
 - The window can't be hidden, moved, or made fullscreen except from a user's
   click or key press.
@@ -591,7 +609,8 @@ tools/run-program.sh --exe bin/block_world.html --script examples/block-world/sc
 ```
 
 In a page, holding the right button to look around locks the pointer (the
-browser grants it on the next mouse move), and Escape releases it.
+browser grants it on the next mouse move), and Escape ends the look as
+releasing the button does.
 
 ### Running the RenderCheck example
 
