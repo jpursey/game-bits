@@ -23,8 +23,9 @@
 # The Artifact tool publishes the page as index.html, inside a document
 # skeleton of its own, with the other files beside it at their own names, so
 # the page's relative addresses find them. Nothing is published here: whether
-# an artifact is made, and shared, is its owner's call each time. <out-dir> must be in the session's working directory
-# or scratchpad, where the Artifact tool reads files from.
+# an artifact is made, and shared, is its owner's call each time. <out-dir>
+# must be in the session's working directory or scratchpad, where the Artifact
+# tool reads files from.
 
 set -euo pipefail
 
