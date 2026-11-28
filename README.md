@@ -449,7 +449,14 @@ Python's doesn't.
   (see [CLAUDE.md](CLAUDE.md)'s Build system), in `<name>.data` beside the page,
   and nothing else.
 - **Exit:** when `main()` returns, `exit()` is called, or the program crashes,
-  the page stops, and its canvas stays as it was last drawn.
+  the page stops, and its canvas stays as it was last drawn. If it stops with
+  an error (an exit code other than 0, or a crash), or can't start, the last
+  lines of its stderr are shown over the canvas.
+- **The page:** its title is the program's name in words (`sdl_template` is
+  "Sdl Template"), and a message says what is loading until `main()` starts.
+  A browser without JSPI gets a message naming the browsers that have it
+  instead of the program. The canvas takes the keyboard's focus when `main()`
+  starts and when it is clicked, and right-clicking it opens no menu.
 - **Frames:** `main()` runs as the blocking loop it is on every platform, and
   returns to the browser once a frame, which is when the page's input arrives
   and what was drawn is shown. `Game`'s loop does this itself: in a page, it
@@ -468,9 +475,13 @@ them, as cloud sessions have, and as CI installs them
 ([.github/actions/playwright](.github/actions/playwright/action.yml)).
 
 What SDL does in a page:
-- `SDL_CreateWindow` makes the canvas the window's size, and
-  `SDL_SetWindowSize` resizes it, with SDL's window events. The browser
-  window's size doesn't change the window.
+- The canvas fills the browser window. A resizable window
+  (`SDL_WINDOW_RESIZABLE`) is the browser window's size and follows it, with
+  SDL's window events; one that isn't keeps the size `SDL_CreateWindow` gives
+  it, scaled to fit the browser window. With `canvas=fixed` in the page's
+  address (`sdl_template.html?canvas=fixed`), the canvas is the window's own
+  size instead, and `SDL_SetWindowSize` resizes it, as `tools/run-program.sh`
+  needs for a script's window size and `resize` steps, so it always adds it.
 - Keyboard, text, mouse motion, buttons, and the wheel arrive as events. The
   keyboard reaches the page only while it has focus: in an iframe, only once
   the user has clicked in it.

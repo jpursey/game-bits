@@ -8,6 +8,23 @@
   The page every windowed Game Bits program is in a web build (see
   gb_set_web_page_properties). SDL's window is its canvas.
 
+  What a visitor sees:
+  - The page's title is the program's name in words ("block_world" is "Block
+    World").
+  - A message says what is loading until main() starts.
+  - The canvas fills the browser window, so SDL's window (if resizable) is the
+    window's size and follows it. A window that isn't resizable is scaled to
+    fit, keeping its shape. With "canvas=fixed" in the page's address,
+    the canvas keeps the size the program gives its window instead, as tools
+    need for a script's window size and resize steps.
+  - In a browser without JSPI, a message names the browsers that have it, and
+    the program isn't loaded.
+  - If the program exits with a code other than 0, or aborts, or can't start,
+    the last lines it wrote to stderr are shown over the canvas.
+  - The canvas takes the keyboard's focus when the program starts and when it
+    is clicked, and right-clicking it opens no menu.
+
+  What a tool can use:
   - Each "arg" in the page's address is one of main()'s arguments, in order:
     <name>.html?arg=--pilot&arg=/pilot/script.txt
   - stdout goes to the console as messages, and stderr as errors.
@@ -17,6 +34,7 @@
     packs, as the program then fails to start.
   - The program's assets (see gb_pack_assets) are in its file system before
     main(), fetched from <name>.data beside the page.
+  - Once main() is about to start, globalThis.gbStarted is true.
   - Once the program has stopped, globalThis.gbExit is its exit code, or the
     message it aborted with (a string). If the page can't start the program,
     such as when <name>.data can't be fetched, gbExit is the error's
@@ -31,27 +49,76 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Game Bits</title>
 <style>
-  html, body { margin: 0; background: #000; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
   canvas { display: block; }
+  canvas:focus { outline: none; }
+  html:not(.gb-fixed) canvas {
+    width: 100vw; height: 100dvh; object-fit: contain;
+  }
+  #gb-message {
+    position: fixed; inset: 0; box-sizing: border-box; padding: 16px;
+    display: flex; align-items: center; justify-content: center;
+    color: #ccc; font: 16px sans-serif; text-align: center;
+    white-space: pre-wrap; pointer-events: none;
+  }
+  #gb-message.gb-error {
+    display: block; overflow: auto; pointer-events: auto; text-align: left;
+    background: rgba(0, 0, 0, 0.85); font: 13px monospace;
+  }
+  #gb-message[hidden] { display: none; }
 </style>
 </head>
 <body>
 <canvas id="canvas" tabindex="-1"></canvas>
+<div id="gb-message">Loading...</div>
+<template id="gb-program">{{{ SCRIPT }}}</template>
 <script>
+  // How many of stderr's last lines an error shows.
+  const kGbErrorLines = 20;
+
+  const gbCanvas = document.getElementById('canvas');
+  const gbMessage = document.getElementById('gb-message');
+  const gbErrorLines = [];
+
+  const gbAddress = new URLSearchParams(location.search);
+  if (gbAddress.get('canvas') === 'fixed') {
+    document.documentElement.classList.add('gb-fixed');
+  }
+  const gbName = decodeURIComponent(location.pathname.split('/').pop())
+      .replace(/\.html$/, '') || 'program';
+  document.title = gbName.split('_').filter(Boolean)
+      .map((word) => word[0].toUpperCase() + word.substring(1)).join(' ');
+
+  function gbShowMessage(text) {
+    gbMessage.classList.remove('gb-error');
+    gbMessage.textContent = text;
+    gbMessage.hidden = text === '';
+  }
+
+  function gbShowError(heading) {
+    gbMessage.classList.add('gb-error');
+    gbMessage.textContent = [heading, '', ...gbErrorLines].join('\n');
+    gbMessage.hidden = false;
+  }
+
   // Before main(), a failed fetch of the page's assets is a promise nothing
   // handles, and the program never starts, so it is the program's end. Nothing
   // else in a page's start is a promise left unhandled, so any is taken as one.
   function gbFailedToStart(event) {
     if (globalThis.gbExit === undefined) {
       globalThis.gbExit = String(event.reason);
+      gbShowError(`${document.title} could not start: ${event.reason}`);
     }
   }
   addEventListener('unhandledrejection', gbFailedToStart);
+
+  gbCanvas.addEventListener('mousedown', () => gbCanvas.focus());
+  gbCanvas.addEventListener('contextmenu', (event) => event.preventDefault());
+
   var Module = {
-    canvas: document.getElementById('canvas'),
-    thisProgram:
-        location.pathname.split('/').pop().replace(/\.html$/, '') || 'program',
-    arguments: new URLSearchParams(location.search).getAll('arg'),
+    canvas: gbCanvas,
+    thisProgram: gbName,
+    arguments: gbAddress.getAll('arg'),
     // A list, as the loader of the page's assets adds a step of its own.
     preRun: [() => {
       const files = globalThis.gbFiles || {};
@@ -60,17 +127,47 @@
         Module.FS.writeFile(path, files[path]);
       }
     }],
+    // Emscripten says what it is loading (such as a package's progress).
+    setStatus: (text) => {
+      if (!globalThis.gbStarted && globalThis.gbExit === undefined &&
+          text !== '') {
+        gbShowMessage(text);
+      }
+    },
     onRuntimeInitialized: () => {
+      globalThis.gbStarted = true;
       removeEventListener('unhandledrejection', gbFailedToStart);
+      gbShowMessage('');
+      gbCanvas.focus();
+    },
+    printErr: (text) => {
+      console.error(text);
+      gbErrorLines.push(text);
+      if (gbErrorLines.length > kGbErrorLines) {
+        gbErrorLines.shift();
+      }
     },
     onExit: (code) => {
       globalThis.gbExit = code;
+      if (code !== 0) {
+        gbShowError(`${document.title} stopped with exit code ${code}.`);
+      }
     },
     onAbort: (what) => {
       globalThis.gbExit = String(what);
+      gbShowError(`${document.title} stopped: ${what}`);
     },
   };
+
+  // The program needs JSPI (WebAssembly.Suspending) to wait for the browser,
+  // so without it, it isn't loaded.
+  if (typeof WebAssembly === 'object' && 'Suspending' in WebAssembly) {
+    const program = document.getElementById('gb-program').content;
+    document.body.appendChild(document.importNode(program, true));
+  } else {
+    gbShowMessage(`${document.title} needs a browser with JavaScript Promise ` +
+                  'Integration: Chrome 137, Firefox 153, Safari 27, or later.');
+  }
 </script>
-{{{ SCRIPT }}}
 </body>
 </html>
