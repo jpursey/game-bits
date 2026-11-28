@@ -33,6 +33,6 @@ void main() {
   light_mod += s_ambient.w * s_ambient.rgb;
   // Rounds the interpolated layer, which can be just under the block's: a web
   // build's WGSL truncates it, where Vulkan rounds it.
-  vec4 mat_color = texture(m_sampler, vec3(in_uv.xy, round(in_uv.z)));
+  vec4 mat_color = texture(m_sampler, vec3(in_uv.xy, roundEven(in_uv.z)));
   out_color = vec4(light_mod * mat_color.xyz * in_color.x, mat_color.w);
 }

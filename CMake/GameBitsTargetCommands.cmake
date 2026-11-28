@@ -308,7 +308,7 @@ endfunction()
 # (see GameBitsWgslBindings.cmake), which the WebGPU backend expects. A float
 # texture array layer is truncated in a web build, where Vulkan rounds it, so a
 # shader whose layer may not be a whole number (such as one interpolated from
-# its vertices) rounds it itself: texture(s, vec3(uv, round(layer))).
+# its vertices) rounds it itself: texture(s, vec3(uv, roundEven(layer))).
 function(gb_embed_shader TARGET FILE HEADER NAME)
   # FindVulkan has usually found it already. The hint is for CMake before 3.19,
   # whose FindVulkan doesn't look for it.

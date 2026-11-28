@@ -26,8 +26,8 @@ std::unique_ptr<gb::RenderBackend> BlockWorldBackend::Create(
 }
 
 // This copy of ImGui's SDL support has no InitForOther(). InitForOpenGL() does
-// the same setup, ignoring the GL context, where InitForVulkan() fails without
-// SDL's Vulkan support, which a web build doesn't have.
+// the same setup, ignoring the GL context, where InitForVulkan() asserts that
+// SDL has Vulkan support, which a web build doesn't have.
 void BlockWorldBackend::InitImGui(SDL_Window* window) {
   ImGui_ImplSDL2_InitForOpenGL(window, nullptr);
 }
