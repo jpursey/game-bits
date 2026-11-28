@@ -1125,7 +1125,7 @@ Depends on: nothing.
   are byte for byte as before this CL. Windows: `build-render-check-windows`
   in a `workflow_dispatch` run.
 
-### CL8b [ ] examples: render-check in the browser
+### CL8b [~] examples: render-check in the browser
 
 Depends on: CL2, CL6, CL7, CL8a, *Programs in the browser* CL5.
 
