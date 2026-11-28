@@ -49,9 +49,11 @@ std::filesystem::path FindFolderAbove(std::filesystem::path folder,
 // reads a file from its assets folder as it starts, and logs the input it gets,
 // to show where a game would load its assets and handle its input.
 //
-// Its assets are read through file_system_, which only it has. Game Bits
-// systems that read files (such as gb_resource or gb_imgui) take a FileSystem
-// in the context they are given, which would hold file_system_.
+// Its assets are read through file_system_, which has the "asset" protocol. It
+// isn't the FileSystem in its context, which main() made for the command
+// line's paths. Game Bits systems that read files (such as gb_resource or
+// gb_imgui) find a FileSystem in the context they are given, so a game gives
+// them file_system_.
 class SdlTemplate final : public gb::Game {
  protected:
   bool Init(const std::vector<std::string_view>& args) override;
@@ -109,23 +111,26 @@ bool SdlTemplate::InitAssets() {
     LOG(ERROR) << "Could not find the program's folder: " << SDL_GetError();
     return false;
   }
-  const std::filesystem::path program_folder = base_path;
+  // SDL's paths are UTF-8, as are a program's narrow strings on every platform
+  // Game Bits supports (see README.md).
+  const std::string program_folder = base_path;
   SDL_free(base_path);
   const std::filesystem::path assets =
       FindFolderAbove(program_folder, "assets");
   if (assets.empty()) {
-    LOG(ERROR) << "No assets folder in " << program_folder.string()
-               << " or any folder above it.";
+    LOG(ERROR) << "No assets folder in or above " << program_folder;
     return false;
   }
   file_system_ = std::make_unique<gb::FileSystem>();
   if (!file_system_->Register(gb::LocalFileProtocol::Create(assets), "asset")) {
-    LOG(ERROR) << "Could not open the assets folder: " << assets.string();
+    LOG(ERROR) << "Could not open the assets folder in or above "
+               << program_folder;
     return false;
   }
   std::string welcome;
   if (!file_system_->ReadFile("asset:/welcome.txt", &welcome)) {
-    LOG(ERROR) << "Could not read asset:/welcome.txt in " << assets.string();
+    LOG(ERROR) << "Could not read asset:/welcome.txt from the assets folder "
+               << "in or above " << program_folder;
     return false;
   }
   LOG(INFO) << absl::StripTrailingAsciiWhitespace(welcome);

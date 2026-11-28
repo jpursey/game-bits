@@ -394,11 +394,12 @@ endfunction()
 # assets folder by name in or above either one finds it in a page too, as it
 # does on Windows and Linux: in or above its current folder when run from its
 # project's root or from GB_BIN_DIR (as block-world does), or in or above its
-# own folder, GB_BIN_DIR, wherever it is run from (as templates/sdl does). They are packed into <name>.data,
-# beside the page, which must be served with it. The page is linked again
-# whenever a packed file changes, or one is added to or removed from a packed
-# folder. The folder's name can't be one the page's file system already has at
-# its root (dev, home, proc, or tmp), or pilot, which tools/run-page.js uses.
+# own folder, GB_BIN_DIR, wherever it is run from (as templates/sdl does). They
+# are packed into <name>.data, beside the page, which must be served with it.
+# The page is linked again whenever a packed file changes, or one is added to or
+# removed from a packed folder. The folder's name can't be one the page's file
+# system already has at its root (dev, home, proc, or tmp), or pilot, which
+# tools/run-page.js uses.
 #
 # Everywhere else, including a program for Node in a web build, the program
 # reads them where they are, and this does nothing more.
