@@ -369,7 +369,7 @@ Depends on: *Programs in the browser* CL1.
 - Linux: the same scratch project builds, makes no `.data`, and run from the
   repository's root reads the same files.
 
-### CL2 [ ] templates: templates/sdl reads its assets
+### CL2 [x] templates: templates/sdl reads its assets
 
 Depends on: CL1, *Programs in the browser* CL5 and CL6.
 

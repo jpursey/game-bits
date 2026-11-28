@@ -400,6 +400,26 @@ stack, WebAssembly functions included, by name in a Debug build (the DevTools
 protocol's `Debugger.pause`, through Playwright's CDP session). Save that
 stack to `hang-stacks.txt` before ending the page.
 
+## A pinned Node for pages and tools
+
+- **Layers:** tools, CI
+- **Size:** small
+- **Feature workflow:** no
+- **Depends on:** nothing
+- **Background:** `tools/run-program.sh`, `.github/actions/playwright`
+
+`tools/run-program.sh` runs `tools/run-page.js` with whatever `node` is on the
+PATH: Node 22 in a cloud session, and the runner image's own in CI, which can
+change under a run with no change to the repository. Playwright is pinned
+(`PLAYWRIGHT_VERSION`), but the Node it runs on isn't, and the Emscripten SDK's
+Node (`EMSDK_NODE`, which ctest uses) is only put on the PATH where there is no
+`node` already. Pinning it would take either `run-program.sh` running pages
+with `EMSDK_NODE` where it is set (one Node for tests and pages, at the SDK's
+version, but a page run would then need the SDK's environment), or an
+`actions/setup-node` step in `.github/actions/playwright` at a
+`NODE_VERSION` set once in `cmake.yml`, matching the version cloud sessions
+have.
+
 ## SDL tests in the browser
 
 - **Layers:** build, sdl, pilot

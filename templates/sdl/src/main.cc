@@ -1,4 +1,6 @@
+#include <filesystem>
 #include <memory>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -8,6 +10,7 @@
 #include "absl/log/globals.h"
 #include "absl/log/log.h"
 #include "absl/status/statusor.h"
+#include "absl/strings/ascii.h"
 #include "absl/time/time.h"
 #include "gb/base/context_builder.h"
 #include "gb/base/init_logging.h"
@@ -16,6 +19,8 @@
 #include "gb/cli/cli_command_line.h"
 #include "gb/cli/cli_path.h"
 #include "gb/cli/run_command_line.h"
+#include "gb/file/file_system.h"
+#include "gb/file/local_file_protocol.h"
 #include "gb/game/game.h"
 #include "gb/pilot/pilot.h"
 #include "gb/pilot/script/cli_pilot.h"
@@ -26,8 +31,30 @@ namespace {
 constexpr int kWindowWidth = 1280;
 constexpr int kWindowHeight = 720;
 
-// A game with an SDL window, which closing it or pressing Escape quits. It logs
-// the input it gets, to show where a game would handle it.
+// Returns the folder named `name` in the current folder, or in the nearest
+// folder above it that has one, or an empty path if there is none. A game finds
+// its assets folder this way wherever it is run from: its project's root, its
+// bin folder, or a browser page (whose current folder is "/").
+std::filesystem::path FindFolderAbove(std::string_view name) {
+  std::error_code error;
+  std::filesystem::path folder = std::filesystem::current_path(error);
+  if (error) {
+    return {};
+  }
+  while (true) {
+    if (std::filesystem::is_directory(folder / name, error)) {
+      return folder / name;
+    }
+    if (folder == folder.root_path()) {
+      return {};
+    }
+    folder = folder.parent_path();
+  }
+}
+
+// A game with an SDL window, which closing it or pressing Escape quits. It
+// reads a file from its assets folder as it starts, and logs the input it gets,
+// to show where a game would load its assets and handle its input.
 class SdlTemplate final : public gb::Game {
  protected:
   bool Init(const std::vector<std::string_view>& args) override;
@@ -35,14 +62,22 @@ class SdlTemplate final : public gb::Game {
   void CleanUp() override;
 
  private:
+  // Finds the assets folder, makes it the "asset" protocol of file_system_, and
+  // reads a file from it.
+  bool InitAssets();
+
   // Handles one event, returning false if the game should quit.
   bool HandleEvent(const SDL_Event& event);
 
+  std::unique_ptr<gb::FileSystem> file_system_;
   SDL_Window* window_ = nullptr;
   std::unique_ptr<gb::PilotSdl> pilot_sdl_;
 };
 
 bool SdlTemplate::Init(const std::vector<std::string_view>& args) {
+  if (!InitAssets()) {
+    return false;
+  }
   if (SDL_Init(SDL_INIT_VIDEO) != 0) {
     LOG(ERROR) << "Unable to initialize SDL: " << SDL_GetError();
     return false;
@@ -70,12 +105,36 @@ bool SdlTemplate::Init(const std::vector<std::string_view>& args) {
   return true;
 }
 
+bool SdlTemplate::InitAssets() {
+  const std::filesystem::path assets = FindFolderAbove("assets");
+  if (assets.empty()) {
+    std::error_code error;
+    LOG(ERROR) << "No assets folder in "
+               << std::filesystem::current_path(error).string()
+               << " or any folder above it.";
+    return false;
+  }
+  file_system_ = std::make_unique<gb::FileSystem>();
+  if (!file_system_->Register(gb::LocalFileProtocol::Create(assets), "asset")) {
+    LOG(ERROR) << "Could not open the assets folder: " << assets.string();
+    return false;
+  }
+  std::string welcome;
+  if (!file_system_->ReadFile("asset:/welcome.txt", &welcome)) {
+    LOG(ERROR) << "Could not read asset:/welcome.txt in " << assets.string();
+    return false;
+  }
+  LOG(INFO) << absl::StripTrailingAsciiWhitespace(welcome);
+  return true;
+}
+
 void SdlTemplate::CleanUp() {
   pilot_sdl_.reset();
   if (window_ != nullptr) {
     SDL_DestroyWindow(window_);
   }
   SDL_Quit();
+  file_system_.reset();
 }
 
 bool SdlTemplate::Update(absl::Duration delta_time) {
