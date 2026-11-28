@@ -491,9 +491,15 @@ What SDL does in a page:
 - `SDL_Delay` returns to the browser for at least 4 ms.
 
 Its limits:
-- Escape leaves pointer lock, and a browser may keep the key from the page
-  while it does, so a program that locks the pointer can't also quit on
-  Escape.
+- Escape leaves pointer lock, which a page can't stop, and a browser may keep
+  the key from the page while it does, so a program that locks the pointer
+  can't also quit on Escape. SDL stays in relative mode without the lock, so
+  the page then releases every mouse button still held on the canvas: a
+  program that is in relative mode while a button is held (such as to look
+  around) leaves it as it would when the button is released, and the real
+  release later is ignored. A program in relative mode with no button held
+  gets mouse motion from the cursor's position until its next click locks the
+  pointer again.
 - `SDL_WarpMouseInWindow` isn't supported.
 - The window can't be hidden, moved, or made fullscreen except from a user's
   click or key press.
@@ -566,7 +572,8 @@ tools/run-program.sh --exe bin/block_world.html --script examples/block-world/sc
 ```
 
 In a page, holding the right button to look around locks the pointer (the
-browser grants it on the next mouse move), and Escape releases it.
+browser grants it on the next mouse move), and Escape ends the look as
+releasing the button does.
 
 ### Running the RenderCheck example
 

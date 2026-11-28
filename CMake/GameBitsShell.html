@@ -23,6 +23,9 @@
     the last lines it wrote to stderr are shown over the canvas.
   - The canvas takes the keyboard's focus when the program starts and when it
     is clicked, and right-clicking it opens no menu.
+  - When the browser ends pointer lock (on Escape), each mouse button still
+    held on the canvas is released, so a program in relative mouse mode while
+    a button is held leaves it cleanly, and the canvas keeps the focus.
 
   What a tool can use:
   - Each "arg" in the page's address is one of main()'s arguments, in order:
@@ -119,6 +122,34 @@
 
   gbCanvas.addEventListener('mousedown', () => gbCanvas.focus());
   gbCanvas.addEventListener('contextmenu', (event) => event.preventDefault());
+
+  // The mouse buttons pressed on the canvas and not yet released, each with
+  // where it was pressed.
+  const gbHeldButtons = new Map();
+  gbCanvas.addEventListener('mousedown', (event) => {
+    gbHeldButtons.set(event.button, {clientX: event.clientX,
+                                     clientY: event.clientY});
+  });
+  addEventListener('mouseup', (event) => gbHeldButtons.delete(event.button));
+
+  // The browser ends pointer lock itself on Escape, which a page can't stop,
+  // while SDL stays in relative mode and takes the next move as a jump back to
+  // where the cursor was. So each button still held is released, as a program
+  // (such as one that looks around while a button is held) leaves relative
+  // mode when its button is released. SDL ignores the real release that
+  // follows. The cursor is still where the lock began, which is where each
+  // button was pressed.
+  document.addEventListener('pointerlockchange', () => {
+    if (document.pointerLockElement !== null) {
+      return;
+    }
+    for (const [button, where] of [...gbHeldButtons]) {
+      gbCanvas.dispatchEvent(new MouseEvent('mouseup', {
+        bubbles: true, button: button, ...where,
+      }));
+    }
+    gbCanvas.focus();
+  });
 
   var Module = {
     canvas: gbCanvas,
