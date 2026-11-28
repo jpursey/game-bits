@@ -104,25 +104,19 @@ WebGpuBindingDataFactory::WebGpuBindingDataFactory(
       layout_(std::move(layout)) {}
 
 WebGpuBindingDataFactory::~WebGpuBindingDataFactory() {
+  // A draw in the frame may still read a buffer.
+  const int64_t buffer_size = slot_size_ * slots_per_buffer_;
   for (wgpu::Buffer& buffer : buffers_) {
-    buffer.Destroy();
+    backend_->DestroyAfterFrame(std::move(buffer), buffer_size);
   }
-  backend_->AddAllocatedBytes(-slot_size_ * slots_per_buffer_ *
-                              static_cast<int64_t>(buffers_.size()));
 }
 
 std::unique_ptr<WebGpuBindingData> WebGpuBindingDataFactory::NewBindingData(
     RenderPipeline* pipeline) {
   std::optional<Slot> slot;
-  wgpu::Buffer buffer;
   if (slot_size_ > 0) {
     slot = AllocateSlot();
-    if (!slot.has_value()) {
-      return nullptr;
-    }
-    buffer = GetBuffer(*slot);
   }
-  const int64_t slot_offset = slot.has_value() ? GetSlotOffset(*slot) : 0;
   std::vector<wgpu::BindGroupEntry> entries;
   const int binding_count = static_cast<int>(bindings_.size());
   for (int index = 0; index < binding_count; ++index) {
@@ -133,8 +127,8 @@ std::unique_ptr<WebGpuBindingData> WebGpuBindingDataFactory::NewBindingData(
     wgpu::BindGroupEntry& entry = entries.emplace_back();
     entry.binding = static_cast<uint32_t>(
         GetWgslBinding(index, WgslBindingKind::kResource));
-    entry.buffer = buffer;
-    entry.offset = static_cast<uint64_t>(slot_offset + binding.offset);
+    entry.buffer = slot->buffer;
+    entry.offset = static_cast<uint64_t>(slot->offset + binding.offset);
     entry.size = static_cast<uint64_t>(binding.size);
   }
 
@@ -142,22 +136,12 @@ std::unique_ptr<WebGpuBindingData> WebGpuBindingDataFactory::NewBindingData(
   descriptor.layout = layout_;
   descriptor.entryCount = entries.size();
   descriptor.entries = entries.data();
-  wgpu::BindGroup bind_group =
-      backend_->GetDevice().CreateBindGroup(&descriptor);
-  if (bind_group == nullptr) {
-    LOG(ERROR) << "Failed to create a WebGPU bind group";
-    if (slot.has_value()) {
-      FreeSlot(*slot);
-    }
-    return nullptr;
-  }
-  return absl::WrapUnique(
-      new WebGpuBindingData(backend_, pipeline, shared_from_this(), slot,
-                            std::move(buffer), std::move(bind_group)));
+  return absl::WrapUnique(new WebGpuBindingData(
+      backend_, pipeline, shared_from_this(), std::move(slot),
+      backend_->GetDevice().CreateBindGroup(&descriptor)));
 }
 
-std::optional<WebGpuBindingDataFactory::Slot>
-WebGpuBindingDataFactory::AllocateSlot() {
+WebGpuBindingDataFactory::Slot WebGpuBindingDataFactory::AllocateSlot() {
   absl::MutexLock lock(&mutex_);
   if (free_slots_.empty()) {
     const int64_t buffer_size = slot_size_ * slots_per_buffer_;
@@ -165,32 +149,22 @@ WebGpuBindingDataFactory::AllocateSlot() {
     descriptor.usage = wgpu::BufferUsage::Uniform | wgpu::BufferUsage::CopyDst;
     descriptor.size = static_cast<uint64_t>(buffer_size);
     wgpu::Buffer buffer = backend_->GetDevice().CreateBuffer(&descriptor);
-    if (buffer == nullptr) {
-      LOG(ERROR) << "Failed to create a WebGPU uniform buffer";
-      return std::nullopt;
-    }
-    const int buffer_index = static_cast<int>(buffers_.size());
-    buffers_.push_back(std::move(buffer));
     backend_->AddAllocatedBytes(buffer_size);
 
     // Slots are taken from the back, so the first is used first.
     for (int i = slots_per_buffer_ - 1; i >= 0; --i) {
-      free_slots_.push_back({buffer_index, i});
+      free_slots_.push_back({buffer, i * slot_size_});
     }
+    buffers_.push_back(std::move(buffer));
   }
-  const Slot slot = free_slots_.back();
+  Slot slot = std::move(free_slots_.back());
   free_slots_.pop_back();
   return slot;
 }
 
-void WebGpuBindingDataFactory::FreeSlot(const Slot& slot) {
+void WebGpuBindingDataFactory::FreeSlot(Slot slot) {
   absl::MutexLock lock(&mutex_);
-  free_slots_.push_back(slot);
-}
-
-wgpu::Buffer WebGpuBindingDataFactory::GetBuffer(const Slot& slot) const {
-  absl::MutexLock lock(&mutex_);
-  return buffers_[slot.buffer_index];
+  free_slots_.push_back(std::move(slot));
 }
 
 //==============================================================================
@@ -200,34 +174,49 @@ wgpu::Buffer WebGpuBindingDataFactory::GetBuffer(const Slot& slot) const {
 WebGpuBindingData::WebGpuBindingData(
     WebGpuBackend* backend, RenderPipeline* pipeline,
     std::shared_ptr<WebGpuBindingDataFactory> factory,
-    std::optional<WebGpuBindingDataFactory::Slot> slot, wgpu::Buffer buffer,
+    std::optional<WebGpuBindingDataFactory::Slot> slot,
     wgpu::BindGroup bind_group)
     : BindingData(pipeline, factory->GetSet()),
       WebGpuPendingWrite(backend),
       factory_(std::move(factory)),
-      slot_(slot),
-      buffer_(std::move(buffer)),
-      slot_offset_(slot.has_value() ? factory_->GetSlotOffset(*slot) : 0),
+      slot_(std::move(slot)),
       bind_group_(std::move(bind_group)),
       data_(factory_->GetSlotSize()) {}
 
 WebGpuBindingData::~WebGpuBindingData() {
-  if (slot_.has_value()) {
-    factory_->FreeSlot(*slot_);
+  if (!slot_.has_value()) {
+    return;
   }
+
+  // A draw in the frame may read the slot, so it gets its last changes, and
+  // isn't reused until the frame is submitted.
+  WritePending(GetBackend()->GetQueue(), {});
+  GetBackend()->ReleaseAfterFrame(
+      [factory = factory_, slot = *slot_]() mutable {
+        factory->FreeSlot(std::move(slot));
+      });
+}
+
+const WebGpuBindingDataFactory::Binding* WebGpuBindingData::FindBinding(
+    int index) const {
+  const absl::Span<const WebGpuBindingDataFactory::Binding> bindings =
+      factory_->GetBindings();
+  if (index < 0 || index >= static_cast<int>(bindings.size())) {
+    return nullptr;
+  }
+  return &bindings[index];
 }
 
 bool WebGpuBindingData::Validate(int index, TypeKey* type) const {
-  if (index < 0 || index >= static_cast<int>(factory_->GetBindings().size())) {
+  const WebGpuBindingDataFactory::Binding* binding = FindBinding(index);
+  if (binding == nullptr) {
     return false;
   }
-  const WebGpuBindingDataFactory::Binding& slot =
-      factory_->GetBindings()[index];
-  switch (slot.binding_type) {
+  switch (binding->binding_type) {
     case BindingType::kNone:
       return false;
     case BindingType::kConstants:
-      return slot.data_type->GetType() == type;
+      return binding->data_type->GetType() == type;
     case BindingType::kTexture:
       return type == TypeKey::Get<Texture*>();
     case BindingType::kTextureArray:
@@ -242,58 +231,43 @@ bool WebGpuBindingData::Validate(int index, TypeKey* type) const {
 
 bool WebGpuBindingData::ValidateDataType(int index,
                                          const RenderDataType* type) const {
-  if (index < 0 || index >= static_cast<int>(factory_->GetBindings().size())) {
-    return false;
-  }
-  const WebGpuBindingDataFactory::Binding& slot =
-      factory_->GetBindings()[index];
-  return slot.binding_type == BindingType::kStorageBuffer &&
-         slot.data_type->GetType() == type->GetType();
+  const WebGpuBindingDataFactory::Binding* binding = FindBinding(index);
+  return binding != nullptr &&
+         binding->binding_type == BindingType::kStorageBuffer &&
+         binding->data_type->GetType() == type->GetType();
 }
 
 void WebGpuBindingData::DoSet(int index, const void* value) {
   // Only constants bindings can be made so far.
-  const WebGpuBindingDataFactory::Binding& slot =
+  const WebGpuBindingDataFactory::Binding& binding =
       factory_->GetBindings()[index];
-  if (slot.binding_type != BindingType::kConstants) {
+  if (binding.binding_type != BindingType::kConstants) {
     return;
   }
-  const int64_t size = slot.data_type->GetSize();
-  std::memcpy(data_.data() + slot.offset, value, size);
-  const Range range = {slot.offset, slot.offset + size};
-  if (!pending_.has_value()) {
-    pending_ = range;
+  const int64_t size = binding.data_type->GetSize();
+  std::memcpy(data_.data() + binding.offset, value, size);
+  if (pending_.Add(binding.offset, binding.offset + size)) {
     MarkPendingWrite();
-    return;
   }
-  pending_->begin = std::min(pending_->begin, range.begin);
-  pending_->end = std::max(pending_->end, range.end);
 }
 
 void WebGpuBindingData::DoGet(int index, void* value) const {
-  const WebGpuBindingDataFactory::Binding& slot =
+  const WebGpuBindingDataFactory::Binding& binding =
       factory_->GetBindings()[index];
-  if (slot.binding_type != BindingType::kConstants) {
+  if (binding.binding_type != BindingType::kConstants) {
     return;
   }
-  std::memcpy(value, data_.data() + slot.offset, slot.data_type->GetSize());
+  std::memcpy(value, data_.data() + binding.offset,
+              binding.data_type->GetSize());
 }
 
 void WebGpuBindingData::DoGetDependencies(ResourceDependencyList*) const {}
 
 void WebGpuBindingData::WritePending(const wgpu::Queue& queue,
                                      const wgpu::CommandEncoder&) {
-  if (!pending_.has_value()) {
-    return;
-  }
-
-  // Each binding is sized to 16 bytes, so whole words are always within the
-  // slot.
-  const int64_t begin = pending_->begin / 4 * 4;
-  const int64_t end = AlignUp(pending_->end, 4);
-  queue.WriteBuffer(buffer_, static_cast<uint64_t>(slot_offset_ + begin),
-                    data_.data() + begin, static_cast<size_t>(end - begin));
-  pending_.reset();
+  // Each binding is sized to whole 16-byte rows, so whole words are always
+  // within the slot.
+  pending_.Write(queue, slot_->buffer, slot_->offset, data_.data());
 }
 
 }  // namespace gb

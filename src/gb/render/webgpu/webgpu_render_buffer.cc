@@ -14,19 +14,12 @@
 
 namespace gb {
 
-namespace {
-
-// WebGPU writes buffers in whole words of this many bytes.
-constexpr int64_t kWriteAlignment = 4;
-
-}  // namespace
-
 std::unique_ptr<WebGpuRenderBuffer> WebGpuRenderBuffer::Create(
     WebGpuBackend* backend, wgpu::BufferUsage usage, DataVolatility volatility,
     int value_size, int capacity) {
   const int64_t gpu_bytes =
-      std::max(AlignUp(int64_t{value_size} * capacity, kWriteAlignment),
-               kWriteAlignment);
+      std::max(AlignUp(int64_t{value_size} * capacity, kWebGpuWriteAlignment),
+               kWebGpuWriteAlignment);
   // WebGPU makes an invalid buffer, rather than none, for a size beyond its
   // limits, so the size is checked here.
   const wgpu::Limits& limits = backend->GetLimits();
@@ -66,10 +59,11 @@ WebGpuRenderBuffer::WebGpuRenderBuffer(WebGpuBackend* backend,
   GetBackend()->AddAllocatedBytes(gpu_bytes_);
 }
 
-// The buffer is released rather than destroyed, as a draw in the frame may
-// still hold it.
 WebGpuRenderBuffer::~WebGpuRenderBuffer() {
-  GetBackend()->AddAllocatedBytes(-gpu_bytes_);
+  // A draw in the frame may read the buffer, so it gets its last changes, and
+  // lasts until the frame is submitted.
+  WritePending(GetBackend()->GetQueue(), {});
+  GetBackend()->DestroyAfterFrame(std::move(buffer_), gpu_bytes_);
 }
 
 bool WebGpuRenderBuffer::DoClear(int offset, int size) {
@@ -106,35 +100,17 @@ void WebGpuRenderBuffer::MarkPending(int64_t begin, int64_t end) {
   if (begin >= end) {
     return;
   }
+  const bool first = pending_.Add(begin, end);
   if (GetVolatility() == DataVolatility::kStaticWrite) {
-    WriteRange(GetBackend()->GetQueue(), begin, end);
-    return;
-  }
-  if (!pending_.has_value()) {
-    pending_ = Range{begin, end};
+    pending_.Write(GetBackend()->GetQueue(), buffer_, 0, data_.data());
+  } else if (first) {
     MarkPendingWrite();
-    return;
   }
-  pending_->begin = std::min(pending_->begin, begin);
-  pending_->end = std::max(pending_->end, end);
 }
 
 void WebGpuRenderBuffer::WritePending(const wgpu::Queue& queue,
                                       const wgpu::CommandEncoder&) {
-  if (!pending_.has_value()) {
-    return;
-  }
-  WriteRange(queue, pending_->begin, pending_->end);
-  pending_.reset();
-}
-
-void WebGpuRenderBuffer::WriteRange(const wgpu::Queue& queue, int64_t begin,
-                                    int64_t end) {
-  const int64_t aligned_begin = begin / kWriteAlignment * kWriteAlignment;
-  const int64_t aligned_end = AlignUp(end, kWriteAlignment);
-  queue.WriteBuffer(buffer_, static_cast<uint64_t>(aligned_begin),
-                    data_.data() + aligned_begin,
-                    static_cast<size_t>(aligned_end - aligned_begin));
+  pending_.Write(queue, buffer_, 0, data_.data());
 }
 
 }  // namespace gb

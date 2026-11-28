@@ -83,6 +83,7 @@ WebGpuBackend::WebGpuBackend(ValidatedContext context)
       canvas_selector_(context_.GetValue<std::string>(kKeyCanvasSelector)) {}
 
 WebGpuBackend::~WebGpuBackend() {
+  DoAfterFrame();
   DestroyFrameTextures();
   if (surface_ != nullptr) {
     surface_.Unconfigure();
@@ -296,6 +297,40 @@ WebGpuPendingWrite::~WebGpuPendingWrite() {
 
 void WebGpuPendingWrite::MarkPendingWrite() {
   backend_->pending_writes_.insert(this);
+}
+
+void WebGpuBackend::DestroyAfterFrame(wgpu::Buffer buffer, int64_t size) {
+  after_frame_buffers_.push_back(std::move(buffer));
+  after_frame_bytes_ += size;
+}
+
+void WebGpuBackend::DestroyAfterFrame(wgpu::Texture texture, int64_t size) {
+  after_frame_textures_.push_back(std::move(texture));
+  after_frame_bytes_ += size;
+}
+
+void WebGpuBackend::ReleaseAfterFrame(absl::AnyInvocable<void() &&> release) {
+  after_frame_releases_.push_back(std::move(release));
+}
+
+void WebGpuBackend::DoAfterFrame() {
+  // Releases go first, as one may destroy more (a binding data factory's last
+  // slot releases the factory, which destroys its buffers).
+  std::vector<absl::AnyInvocable<void() &&>> releases =
+      std::exchange(after_frame_releases_, {});
+  for (absl::AnyInvocable<void() &&>& release : releases) {
+    std::move(release)();
+  }
+  for (wgpu::Buffer& buffer : after_frame_buffers_) {
+    buffer.Destroy();
+  }
+  for (wgpu::Texture& texture : after_frame_textures_) {
+    texture.Destroy();
+  }
+  after_frame_buffers_.clear();
+  after_frame_textures_.clear();
+  AddAllocatedBytes(-after_frame_bytes_);
+  after_frame_bytes_ = 0;
 }
 
 void WebGpuBackend::WritePending(const wgpu::CommandEncoder& encoder) {
@@ -586,15 +621,31 @@ void WebGpuBackend::Draw(RenderInternal, RenderView*,
 }
 
 void WebGpuBackend::EncodeDraws(const wgpu::RenderPassEncoder& pass) {
+  const FrameDraw none;
+  const FrameDraw* last = &none;
   for (const auto& [order, draws] : frame_draws_) {
     for (const FrameDraw& draw : draws) {
-      pass.SetPipeline(draw.pipeline);
-      pass.SetBindGroup(0, draw.view_group);
-      pass.SetBindGroup(1, draw.material_group);
-      pass.SetBindGroup(2, draw.instance_group);
-      pass.SetVertexBuffer(0, draw.vertices);
-      pass.SetIndexBuffer(draw.indices, wgpu::IndexFormat::Uint16);
+      // Each call reaches JavaScript, so state is only set as it changes.
+      if (draw.pipeline.Get() != last->pipeline.Get()) {
+        pass.SetPipeline(draw.pipeline);
+      }
+      if (draw.view_group.Get() != last->view_group.Get()) {
+        pass.SetBindGroup(0, draw.view_group);
+      }
+      if (draw.material_group.Get() != last->material_group.Get()) {
+        pass.SetBindGroup(1, draw.material_group);
+      }
+      if (draw.instance_group.Get() != last->instance_group.Get()) {
+        pass.SetBindGroup(2, draw.instance_group);
+      }
+      if (draw.vertices.Get() != last->vertices.Get()) {
+        pass.SetVertexBuffer(0, draw.vertices);
+      }
+      if (draw.indices.Get() != last->indices.Get()) {
+        pass.SetIndexBuffer(draw.indices, wgpu::IndexFormat::Uint16);
+      }
       pass.DrawIndexed(draw.index_count);
+      last = &draw;
     }
   }
   frame_draws_.clear();
@@ -702,6 +753,7 @@ void WebGpuBackend::DoEndFrame(const wgpu::Buffer& read_buffer,
   }
   wgpu::CommandBuffer commands = encoder.Finish();
   queue_.Submit(1, &commands);
+  DoAfterFrame();
 }
 
 }  // namespace gb

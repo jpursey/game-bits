@@ -77,8 +77,10 @@ WebGpuTexels::WebGpuTexels(WebGpuBackend* backend, DataVolatility volatility,
 }
 
 WebGpuTexels::~WebGpuTexels() {
-  texture_.Destroy();
-  GetBackend()->AddAllocatedBytes(-gpu_bytes_);
+  // A draw in the frame may read the texture, so it gets its last changes, and
+  // lasts until the frame is submitted.
+  WritePending(GetBackend()->GetQueue(), {});
+  GetBackend()->DestroyAfterFrame(std::move(texture_), gpu_bytes_);
 }
 
 bool WebGpuTexels::Clear(const Region& region, const void* texel) {

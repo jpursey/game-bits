@@ -203,24 +203,18 @@ wgpu::RenderPipeline WebGpuRenderPipeline::CreatePipeline(
   // writing.
   wgpu::DepthStencilState depth;
   if (kind.depth_format != wgpu::TextureFormat::Undefined) {
-    DepthMode mode = config_.depth_mode;
-    if (kind.depth_read_only) {
-      if (mode == DepthMode::kWrite) {
-        mode = DepthMode::kNone;
-      } else if (mode == DepthMode::kTestAndWrite) {
-        mode = DepthMode::kTest;
-      }
-    }
+    const DepthMode mode = config_.depth_mode;
+    const bool test =
+        mode == DepthMode::kTest || mode == DepthMode::kTestAndWrite;
+    const bool write =
+        !kind.depth_read_only &&
+        (mode == DepthMode::kWrite || mode == DepthMode::kTestAndWrite);
     depth.format = kind.depth_format;
     depth.depthWriteEnabled =
-        (mode == DepthMode::kWrite || mode == DepthMode::kTestAndWrite)
-            ? wgpu::OptionalBool::True
-            : wgpu::OptionalBool::False;
-    depth.depthCompare =
-        (mode == DepthMode::kTest || mode == DepthMode::kTestAndWrite)
-            ? GetCompareFunction(config_.depth_test)
-            : wgpu::CompareFunction::Always;
-    if (mode != DepthMode::kNone) {
+        write ? wgpu::OptionalBool::True : wgpu::OptionalBool::False;
+    depth.depthCompare = test ? GetCompareFunction(config_.depth_test)
+                              : wgpu::CompareFunction::Always;
+    if (test || write) {
       depth.depthBias =
           static_cast<int32_t>(std::lround(config_.depth_bias_constant));
       depth.depthBiasSlopeScale = config_.depth_bias_slope;

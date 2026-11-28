@@ -5,6 +5,8 @@
 
 #include "gb/render/webgpu/webgpu_format.h"
 
+#include <algorithm>
+
 namespace gb {
 
 wgpu::TextureFormat GetWebGpuFormat(TextureFormat format) {
@@ -128,6 +130,30 @@ void ExpandRgba4(absl::Span<const uint16_t> texels, uint8_t* out) {
     *out++ = static_cast<uint8_t>(((texel >> 4) & 0xF) * 17);
     *out++ = static_cast<uint8_t>((texel & 0xF) * 17);
   }
+}
+
+bool WebGpuPendingBytes::Add(int64_t begin, int64_t end) {
+  if (!pending_.has_value()) {
+    pending_ = Range{begin, end};
+    return true;
+  }
+  pending_->begin = std::min(pending_->begin, begin);
+  pending_->end = std::max(pending_->end, end);
+  return false;
+}
+
+void WebGpuPendingBytes::Write(const wgpu::Queue& queue,
+                               const wgpu::Buffer& buffer,
+                               int64_t buffer_offset, const uint8_t* data) {
+  if (!pending_.has_value()) {
+    return;
+  }
+  const int64_t begin =
+      pending_->begin / kWebGpuWriteAlignment * kWebGpuWriteAlignment;
+  const int64_t end = AlignUp(pending_->end, kWebGpuWriteAlignment);
+  queue.WriteBuffer(buffer, static_cast<uint64_t>(buffer_offset + begin),
+                    data + begin, static_cast<size_t>(end - begin));
+  pending_.reset();
 }
 
 }  // namespace gb

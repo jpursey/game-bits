@@ -18,6 +18,7 @@
 #include "gb/render/binding_data.h"
 #include "gb/render/render_types.h"
 #include "gb/render/webgpu/webgpu_backend.h"
+#include "gb/render/webgpu/webgpu_format.h"
 #include "webgpu/webgpu_cpp.h"
 
 namespace gb {
@@ -71,37 +72,27 @@ class WebGpuBindingDataFactory final
   // The size of a binding data's slot, or 0 if the set has no constants.
   int64_t GetSlotSize() const { return slot_size_; }
 
-  // Creates binding data for `pipeline` (null for a view's). Returns null,
-  // having logged why, if its buffer or bind group can't be created.
+  // Creates binding data for `pipeline` (null for a view's).
   std::unique_ptr<WebGpuBindingData> NewBindingData(RenderPipeline* pipeline);
 
  private:
   friend class WebGpuBindingData;
 
-  // A slot in one of the uniform buffers.
+  // A slot in one of the uniform buffers, which never moves.
   struct Slot {
-    int buffer_index = 0;
-    int slot_index = 0;
+    wgpu::Buffer buffer;
+    int64_t offset = 0;
   };
 
   WebGpuBindingDataFactory(WebGpuBackend* backend, BindingSet set,
                            std::vector<Binding> bindings, int64_t slot_size,
                            wgpu::BindGroupLayout layout);
 
-  // Returns a free slot, adding a buffer if there is none, or null if the
-  // buffer can't be created.
-  std::optional<Slot> AllocateSlot() ABSL_LOCKS_EXCLUDED(mutex_);
+  // Returns a free slot, adding a buffer if there is none.
+  Slot AllocateSlot() ABSL_LOCKS_EXCLUDED(mutex_);
 
-  // Returns the slot to be reused. Its binding data must no longer be drawn.
-  void FreeSlot(const Slot& slot) ABSL_LOCKS_EXCLUDED(mutex_);
-
-  // Returns the buffer a slot is in.
-  wgpu::Buffer GetBuffer(const Slot& slot) const ABSL_LOCKS_EXCLUDED(mutex_);
-
-  // Returns the slot's offset in its buffer.
-  int64_t GetSlotOffset(const Slot& slot) const {
-    return slot.slot_index * slot_size_;
-  }
+  // Returns the slot to be reused. Nothing may draw with it any more.
+  void FreeSlot(Slot slot) ABSL_LOCKS_EXCLUDED(mutex_);
 
   WebGpuBackend* const backend_;
   const BindingSet set_;
@@ -110,7 +101,7 @@ class WebGpuBindingDataFactory final
   const int slots_per_buffer_;
   const wgpu::BindGroupLayout layout_;
 
-  mutable absl::Mutex mutex_;
+  absl::Mutex mutex_;
   std::vector<wgpu::Buffer> buffers_ ABSL_GUARDED_BY(mutex_);
   std::vector<Slot> free_slots_ ABSL_GUARDED_BY(mutex_);
 };
@@ -145,27 +136,24 @@ class WebGpuBindingData final : public BindingData, public WebGpuPendingWrite {
  private:
   friend class WebGpuBindingDataFactory;
 
-  // A range of bytes in the slot.
-  struct Range {
-    int64_t begin = 0;
-    int64_t end = 0;
-  };
-
   WebGpuBindingData(WebGpuBackend* backend, RenderPipeline* pipeline,
                     std::shared_ptr<WebGpuBindingDataFactory> factory,
                     std::optional<WebGpuBindingDataFactory::Slot> slot,
-                    wgpu::Buffer buffer, wgpu::BindGroup bind_group);
+                    wgpu::BindGroup bind_group);
+
+  // Returns the binding at `index`, or null if there is none.
+  const WebGpuBindingDataFactory::Binding* FindBinding(int index) const;
 
   const std::shared_ptr<WebGpuBindingDataFactory> factory_;
+
+  // The slot, if the set has constants.
   const std::optional<WebGpuBindingDataFactory::Slot> slot_;
-  const wgpu::Buffer buffer_;
-  const int64_t slot_offset_;
   const wgpu::BindGroup bind_group_;
 
   // The slot's CPU copy, and the bytes of it changed since the GPU was last
   // written.
   std::vector<uint8_t> data_;
-  std::optional<Range> pending_;
+  WebGpuPendingBytes pending_;
 };
 
 }  // namespace gb

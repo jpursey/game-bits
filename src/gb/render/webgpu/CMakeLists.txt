@@ -23,6 +23,7 @@ set(gb_render_webgpu_TEST_SOURCE
 )
 
 set(gb_render_webgpu_DEPS
+  absl::any_invocable
   absl::flat_hash_map
   absl::flat_hash_set
   absl::function_ref
