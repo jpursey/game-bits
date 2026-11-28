@@ -455,10 +455,11 @@ Checked in this plan's experiments, on Linux in a cloud session:
 
 Not checked:
 - GitHub Pages serving the demos. (CL6b)
-- Block-world's artifact, opened on a real GPU. (The owner)
 - A `resize` step with the canvas sized by CSS (CL4 keeps tools on
   `canvas=fixed`, so none needs it).
-- Mouse look and pointer lock by hand. (The owner)
+- Mouse look and pointer lock by hand, on their own. (The owner reported
+  block-world's artifact as working with no issues, without listing each
+  control.)
 
 Found with one private test artifact of `templates/sdl` (Release, without
 threads, with its packed `welcome.txt`), published with the owner's go-ahead
@@ -511,6 +512,8 @@ only through the orchestrator):
   package's folder first.
 - The packaged copy's static `<title>`, "Game Bits", was made "Block World"
   by hand, as the page's own `<title>` names the artifact.
+- Checked by the owner, who opened it on a real GPU: it runs at 60 frames a
+  second, with no issues, on a low-end machine.
 
 Checked on the published site, https://jpursey.github.io/game-bits/, after
 CL6a's first deploy (Pages run
