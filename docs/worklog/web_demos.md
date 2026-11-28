@@ -407,11 +407,11 @@ folders, which are mostly font weights block-world doesn't use.
     distance runs it by hand, until the backlog's *A lighter chunk pool
     script* makes it fast enough to come back to CI.
   - `build-block-world-web`: block-world for the web (Release), and `walk.txt`
-    in headless Chromium, its frames uploaded. Only `walk.txt` runs there, as
-    natively: `chunk_pool.txt` would take far longer on SwiftShader than on
-    lavapipe. So CI checks both builds with `walk.txt` alone, and neither
-    draws the mesh pool, which only a session's run of `chunk_pool.txt`
-    checks.
+    in headless Chromium, as built and as packaged for an artifact, its frames
+    uploaded. Only `walk.txt` runs there, as natively: `chunk_pool.txt` would
+    take far longer on SwiftShader than on lavapipe. So CI checks both builds
+    with `walk.txt` alone, and neither draws the mesh pool, which only a
+    session's run of `chunk_pool.txt` checks.
   - The Pages workflow builds both demos on each push to `main`, so one that
     no longer builds for the web is found there too.
 - **Left for the owner, by hand** (sessions and CI have neither a GPU nor
@@ -452,6 +452,15 @@ Checked in this plan's experiments, on Linux in a cloud session:
   passes `walk.txt` too, with the same frames. With
   `CullMode::kFront` in place of the default, the two draw the same back
   faces. (CL3b)
+- On GitHub runners (CL7's two CI runs), block-world builds for the web in
+  3.7 and 6.2 minutes, and `walk.txt` passes as a page in 67 and 112 s as
+  built, and in 66 and 106 s packaged with `tools/package-artifact.sh` (126 s
+  each in a cloud session). The job took 6.7 and 10.7 minutes. Each page run may take 240 s (`--timeout-secs`),
+  and the job 30 minutes. The same commands in a cloud session save frames
+  that draw the world and GUI as CL3b's do, with the title and start frames
+  the same byte for byte as built and packaged (the walked frame differs in
+  its timing text). The CI run's frames weren't compared: a cloud session
+  can't download a run's artifacts. (CL7)
 
 Not checked:
 - GitHub Pages serving the demos. (CL6b)
@@ -772,7 +781,7 @@ Depends on: CL3b, CL6a, *WebGPU render backend* CL8b and CL9
   published `index.html` and both demos with Playwright in headless Chromium,
   and each draws its first frames with no errors.
 
-### CL7 [ ] CI: block-world in a headless browser
+### CL7 [x] CI: block-world in a headless browser
 
 Depends on: CL3b, *WebGPU render backend* CL9.
 
@@ -780,6 +789,8 @@ Depends on: CL3b, *WebGPU render backend* CL9.
   `block-world-web-frames`. It runs `walk.txt` only, as CL2's native job
   does; CL2 found `chunk_pool.txt` too slow for a runner even on lavapipe,
   so it stays out of this job too.
+  It runs `walk.txt` as built, then packaged with `tools/package-artifact.sh`
+  from the package's folder, as an artifact or a web site takes it.
 - CLAUDE.md's Cloud sessions lists the job.
 
 **Verify**
