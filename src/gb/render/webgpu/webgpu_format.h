@@ -7,6 +7,7 @@
 #define GB_RENDER_WEBGPU_WEBGPU_FORMAT_H_
 
 #include <cstdint>
+#include <optional>
 
 #include "absl/types/span.h"
 #include "gb/render/render_types.h"
@@ -44,6 +45,47 @@ void ExpandRgba4(absl::Span<const uint16_t> texels, uint8_t* out);
 inline constexpr int64_t AlignUp(int64_t value, int64_t alignment) {
   return (value + alignment - 1) / alignment * alignment;
 }
+
+// WebGPU writes buffers in whole words of this many bytes.
+inline constexpr int64_t kWebGpuWriteAlignment = 4;
+
+// The bytes of a buffer's CPU copy changed since the GPU was last written:
+// changes are kept as the one range that holds them all.
+class WebGpuPendingBytes {
+ public:
+  // Adds bytes [begin, end). Returns true if none were pending before.
+  bool Add(int64_t begin, int64_t end);
+
+  // Writes the pending bytes of `data` (the CPU copy) into `buffer`, whose
+  // byte 0 is at `buffer_offset`, widened to whole words, and clears them.
+  // `data` must hold the whole words around the pending bytes.
+  void Write(const wgpu::Queue& queue, const wgpu::Buffer& buffer,
+             int64_t buffer_offset, const uint8_t* data);
+
+ private:
+  struct Range {
+    int64_t begin = 0;
+    int64_t end = 0;
+  };
+
+  std::optional<Range> pending_;
+};
+
+//==============================================================================
+// Vertices
+//==============================================================================
+
+// A vertex attribute's WebGPU format, and its size in bytes. Attributes are
+// packed one after another, as the Vulkan backend packs them.
+struct WebGpuVertexFormat {
+  wgpu::VertexFormat format = wgpu::VertexFormat(0);
+  int size = 0;
+};
+
+// Returns the WebGPU format of a vertex attribute. The format is undefined
+// (zero) for a 3-channel 8 or 16-bit value, as WebGPU has no 3-channel vertex
+// formats narrower than 32 bits, but the size is still the value's.
+WebGpuVertexFormat GetWebGpuVertexFormat(ShaderValue value);
 
 //==============================================================================
 // Bindings

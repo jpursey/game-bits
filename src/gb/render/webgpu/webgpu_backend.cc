@@ -13,10 +13,14 @@
 
 #include "absl/log/log.h"
 #include "absl/memory/memory.h"
+#include "gb/render/webgpu/webgpu_binding_layout.h"
 #include "gb/render/webgpu/webgpu_format.h"
 #include "gb/render/webgpu/webgpu_render_buffer.h"
+#include "gb/render/webgpu/webgpu_render_pipeline.h"
+#include "gb/render/webgpu/webgpu_shader_code.h"
 #include "gb/render/webgpu/webgpu_texture.h"
 #include "gb/render/webgpu/webgpu_texture_array.h"
+#include "gb/render/webgpu/webgpu_view.h"
 #include "gb/render/webgpu/webgpu_volume_texture.h"
 
 namespace gb {
@@ -29,6 +33,13 @@ constexpr wgpu::TextureFormat kCanvasFormat = wgpu::TextureFormat::RGBA8Unorm;
 constexpr wgpu::TextureFormat kFrameFormat =
     wgpu::TextureFormat::RGBA8UnormSrgb;
 constexpr wgpu::TextureFormat kDepthFormat = wgpu::TextureFormat::Depth32Float;
+
+// What the frame's pipelines draw into.
+constexpr WebGpuPassKind kFrameKind = {
+    .color_format = kFrameFormat,
+    .depth_format = kDepthFormat,
+    .sample_count = WebGpuBackend::kSampleCount,
+};
 
 // Rows of a texture copied to a buffer are this many bytes apart, at least.
 constexpr int kCopyRowAlignment = 256;
@@ -72,6 +83,7 @@ WebGpuBackend::WebGpuBackend(ValidatedContext context)
       canvas_selector_(context_.GetValue<std::string>(kKeyCanvasSelector)) {}
 
 WebGpuBackend::~WebGpuBackend() {
+  DoAfterFrame();
   DestroyFrameTextures();
   if (surface_ != nullptr) {
     surface_.Unconfigure();
@@ -221,6 +233,37 @@ bool WebGpuBackend::Wait(const wgpu::Future& future,
   return false;
 }
 
+bool WebGpuBackend::CreateInErrorScope(std::string_view what,
+                                       absl::FunctionRef<void()> create) const {
+  device_.PushErrorScope(wgpu::ErrorFilter::Validation);
+  create();
+  std::string error;
+  bool failed = false;
+  wgpu::Future future = device_.PopErrorScope(
+      wgpu::CallbackMode::WaitAnyOnly,
+      [&error, &failed](wgpu::PopErrorScopeStatus status, wgpu::ErrorType type,
+                        wgpu::StringView message) {
+        // A scope cancelled after its wait timed out runs once the instance is
+        // released, when nothing it captured is left.
+        if (status == wgpu::PopErrorScopeStatus::CallbackCancelled) {
+          return;
+        }
+        if (status != wgpu::PopErrorScopeStatus::Success ||
+            type != wgpu::ErrorType::NoError) {
+          failed = true;
+          error = std::string_view(message);
+        }
+      });
+  if (!Wait(future, what)) {
+    return false;
+  }
+  if (failed) {
+    LOG(ERROR) << "Failed to create " << what << ": " << error;
+    return false;
+  }
+  return true;
+}
+
 bool WebGpuBackend::ValidateSamplerOptions(
     const SamplerOptions& options) const {
   if (options.address_mode == SamplerAddressMode::kClampBorder) {
@@ -254,6 +297,49 @@ WebGpuPendingWrite::~WebGpuPendingWrite() {
 
 void WebGpuPendingWrite::MarkPendingWrite() {
   backend_->pending_writes_.insert(this);
+}
+
+void WebGpuBackend::DestroyAfterFrame(wgpu::Buffer buffer, int64_t size) {
+  after_frame_buffers_.push_back(std::move(buffer));
+  after_frame_bytes_ += size;
+  if (!in_frame_) {
+    DoAfterFrame();
+  }
+}
+
+void WebGpuBackend::DestroyAfterFrame(wgpu::Texture texture, int64_t size) {
+  after_frame_textures_.push_back(std::move(texture));
+  after_frame_bytes_ += size;
+  if (!in_frame_) {
+    DoAfterFrame();
+  }
+}
+
+void WebGpuBackend::ReleaseAfterFrame(absl::AnyInvocable<void() &&> release) {
+  after_frame_releases_.push_back(std::move(release));
+  if (!in_frame_) {
+    DoAfterFrame();
+  }
+}
+
+void WebGpuBackend::DoAfterFrame() {
+  // Releases go first, as one may destroy more (a binding data factory's last
+  // slot releases the factory, which destroys its buffers).
+  std::vector<absl::AnyInvocable<void() &&>> releases =
+      std::exchange(after_frame_releases_, {});
+  for (absl::AnyInvocable<void() &&>& release : releases) {
+    std::move(release)();
+  }
+  for (wgpu::Buffer& buffer : after_frame_buffers_) {
+    buffer.Destroy();
+  }
+  for (wgpu::Texture& texture : after_frame_textures_) {
+    texture.Destroy();
+  }
+  after_frame_buffers_.clear();
+  after_frame_textures_.clear();
+  AddAllocatedBytes(-after_frame_bytes_);
+  after_frame_bytes_ = 0;
 }
 
 void WebGpuBackend::WritePending(const wgpu::CommandEncoder& encoder) {
@@ -339,16 +425,20 @@ RenderTarget* WebGpuBackend::CreateRenderTarget(RenderInternal, ResourceEntry,
 }
 
 std::unique_ptr<ShaderCode> WebGpuBackend::CreateShaderCode(RenderInternal,
-                                                            const void*,
-                                                            int64_t) {
-  LogUnsupported("shader code");
-  return nullptr;
+                                                            const void* code,
+                                                            int64_t code_size) {
+  if (!ValidateThread("Creating shader code")) {
+    return nullptr;
+  }
+  return WebGpuShaderCode::Create(this, code, code_size);
 }
 
 std::unique_ptr<BindingLayout> WebGpuBackend::CreateBindingLayout(
-    RenderInternal, absl::Span<const Binding>) {
-  LogUnsupported("binding layouts");
-  return nullptr;
+    RenderInternal, absl::Span<const Binding> bindings) {
+  if (!ValidateThread("Creating a binding layout")) {
+    return nullptr;
+  }
+  return WebGpuBindingLayout::Create(this, bindings);
 }
 
 std::unique_ptr<RenderPass> WebGpuBackend::CreatePass(RenderInternal,
@@ -358,19 +448,28 @@ std::unique_ptr<RenderPass> WebGpuBackend::CreatePass(RenderInternal,
   return nullptr;
 }
 
-std::unique_ptr<RenderView> WebGpuBackend::CreateView(RenderInternal,
-                                                      RenderPass*,
-                                                      BindingLayout*, int) {
-  LogUnsupported("views");
-  return nullptr;
+std::unique_ptr<RenderView> WebGpuBackend::CreateView(
+    RenderInternal, RenderPass* pass, BindingLayout* binding_layout,
+    int view_order) {
+  if (!ValidateThread("Creating a view")) {
+    return nullptr;
+  }
+  return WebGpuView::Create(
+      pass, static_cast<WebGpuBindingLayout*>(binding_layout), view_order);
 }
 
 std::unique_ptr<RenderPipeline> WebGpuBackend::CreatePipeline(
-    RenderInternal, BindingLayout*, const VertexType*,
-    absl::Span<const Binding>, ShaderCode*, ShaderCode*,
-    const MaterialConfig&) {
-  LogUnsupported("pipelines");
-  return nullptr;
+    RenderInternal, BindingLayout* binding_layout,
+    const VertexType* vertex_type, absl::Span<const Binding> bindings,
+    ShaderCode* vertex_shader, ShaderCode* fragment_shader,
+    const MaterialConfig& config) {
+  if (!ValidateThread("Creating a pipeline")) {
+    return nullptr;
+  }
+  return WebGpuRenderPipeline::Create(
+      this, static_cast<WebGpuBindingLayout*>(binding_layout), vertex_type,
+      bindings, static_cast<WebGpuShaderCode*>(vertex_shader),
+      static_cast<WebGpuShaderCode*>(fragment_shader), config, kFrameKind);
 }
 
 std::unique_ptr<RenderBuffer> WebGpuBackend::CreateVertexBuffer(
@@ -426,7 +525,8 @@ void WebGpuBackend::SetDefaultBindings(RenderInternal, const DefaultBindings&) {
 }
 
 bool WebGpuBackend::BeginFrame(RenderInternal, absl::Span<RenderPass* const>) {
-  return UpdateFrameSize();
+  in_frame_ = UpdateFrameSize();
+  return in_frame_;
 }
 
 bool WebGpuBackend::UpdateFrameSize() {
@@ -497,15 +597,68 @@ void WebGpuBackend::DestroyFrameTextures() {
   frame_texture_.Destroy();
 }
 
-void WebGpuBackend::Draw(RenderInternal, RenderView*, RenderPipeline*,
-                         BindingData*, BindingData*, RenderBuffer*,
-                         RenderBuffer*) {
-  // Nothing can be drawn yet, as no view or pipeline can be created.
+void WebGpuBackend::Draw(RenderInternal, RenderView* view,
+                         RenderPipeline* pipeline, BindingData* material_data,
+                         BindingData* instance_data, RenderBuffer* vertices,
+                         RenderBuffer* indices) {
+  // A pipeline that can't be made for the frame (which was logged) draws
+  // nothing.
+  wgpu::RenderPipeline frame_pipeline =
+      static_cast<WebGpuRenderPipeline*>(pipeline)->Get(kFrameKind);
+  if (frame_pipeline == nullptr) {
+    return;
+  }
+  frame_draws_[view->GetOrder()].push_back({
+      .pipeline = std::move(frame_pipeline),
+      .view_group = static_cast<WebGpuView*>(view)
+                        ->GetWebGpuViewBindingData()
+                        ->GetBindGroup(),
+      .material_group =
+          static_cast<WebGpuBindingData*>(material_data)->GetBindGroup(),
+      .instance_group =
+          static_cast<WebGpuBindingData*>(instance_data)->GetBindGroup(),
+      .vertices = static_cast<WebGpuRenderBuffer*>(vertices)->GetBuffer(),
+      .indices = static_cast<WebGpuRenderBuffer*>(indices)->GetBuffer(),
+      .index_count = static_cast<uint32_t>(indices->GetSize()),
+  });
 }
 
 void WebGpuBackend::Draw(RenderInternal, RenderView*,
                          absl::Span<const DrawCommand>) {
-  // Nothing can be drawn yet, as no view can be created.
+  LOG_FIRST_N(ERROR, 1)
+      << "The WebGPU backend doesn't support draw lists yet, so they draw "
+         "nothing";
+}
+
+void WebGpuBackend::EncodeDraws(const wgpu::RenderPassEncoder& pass) {
+  const FrameDraw none;
+  const FrameDraw* last = &none;
+  for (const auto& [order, draws] : frame_draws_) {
+    for (const FrameDraw& draw : draws) {
+      // Each call reaches JavaScript, so state is only set as it changes.
+      if (draw.pipeline.Get() != last->pipeline.Get()) {
+        pass.SetPipeline(draw.pipeline);
+      }
+      if (draw.view_group.Get() != last->view_group.Get()) {
+        pass.SetBindGroup(0, draw.view_group);
+      }
+      if (draw.material_group.Get() != last->material_group.Get()) {
+        pass.SetBindGroup(1, draw.material_group);
+      }
+      if (draw.instance_group.Get() != last->instance_group.Get()) {
+        pass.SetBindGroup(2, draw.instance_group);
+      }
+      if (draw.vertices.Get() != last->vertices.Get()) {
+        pass.SetVertexBuffer(0, draw.vertices);
+      }
+      if (draw.indices.Get() != last->indices.Get()) {
+        pass.SetIndexBuffer(draw.indices, wgpu::IndexFormat::Uint16);
+      }
+      pass.DrawIndexed(draw.index_count);
+      last = &draw;
+    }
+  }
+  frame_draws_.clear();
 }
 
 void WebGpuBackend::EndFrame(RenderInternal) { DoEndFrame(nullptr, 0); }
@@ -578,6 +731,7 @@ void WebGpuBackend::DoEndFrame(const wgpu::Buffer& read_buffer,
   pass_descriptor.colorAttachments = &color;
   pass_descriptor.depthStencilAttachment = &depth;
   wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&pass_descriptor);
+  EncodeDraws(pass);
   pass.End();
 
   // The canvas has a new texture after every return to the browser, so it is
@@ -609,6 +763,8 @@ void WebGpuBackend::DoEndFrame(const wgpu::Buffer& read_buffer,
   }
   wgpu::CommandBuffer commands = encoder.Finish();
   queue_.Submit(1, &commands);
+  in_frame_ = false;
+  DoAfterFrame();
 }
 
 }  // namespace gb

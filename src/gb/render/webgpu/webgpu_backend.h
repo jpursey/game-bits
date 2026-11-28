@@ -8,12 +8,16 @@
 
 #include <atomic>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "absl/base/thread_annotations.h"
 #include "absl/container/flat_hash_set.h"
+#include "absl/functional/any_invocable.h"
+#include "absl/functional/function_ref.h"
 #include "absl/synchronization/mutex.h"
 #include "absl/types/span.h"
 #include "gb/base/validated_context.h"
@@ -73,12 +77,15 @@ class WebGpuPendingWrite {
 // Every WebGPU error the browser reports is logged as an error.
 //
 // Writes to a resource are ordered with the frames around them: a change made
-// after a frame ends is seen by the next frame, not the one ended. A resource
-// releases its GPU memory when it is destroyed, which is safe because every
-// command is recorded and submitted within EndFrame().
+// after a frame ends is seen by the next frame, not the one ended. What is
+// drawn may be destroyed before the frame ends, as the frame holds what it
+// draws with until it is submitted.
 //
-// A WGSL shader written by hand for CreateShaderCode() numbers its bindings as
-// GetWgslBinding() (gb/render/webgpu/webgpu_format.h) says.
+// A WGSL shader written by hand for CreateShaderCode() puts each binding in the
+// group of its BindingSet (0 for kView, 1 for kMaterial, 2 for kInstance), at
+// the binding number GetWgslBinding() (gb/render/webgpu/webgpu_format.h) gives.
+// Its vertex shader flips y, as naga does when it converts a shader written for
+// Vulkan's clip space, so faces wind as gb_render's do.
 //
 // This class meets the thread-safety standards required by all RenderBackend
 // derived classes. WebGPU objects belong to the browser's main thread, so in a
@@ -143,6 +150,29 @@ class WebGpuBackend final : public RenderBackend {
 
   // Adds `bytes` (which may be negative) to GetAllocatedBytes().
   void AddAllocatedBytes(int64_t bytes) { allocated_bytes_ += bytes; }
+
+  // Destroys `buffer` or `texture` once the frame being drawn is submitted, as
+  // a draw in it may hold it, or at once outside a frame, and then takes
+  // `size` bytes from GetAllocatedBytes().
+  void DestroyAfterFrame(wgpu::Buffer buffer, int64_t size);
+  void DestroyAfterFrame(wgpu::Texture texture, int64_t size);
+
+  // Calls `release` once the frame being drawn is submitted, to release what a
+  // draw in it may still use, or at once outside a frame.
+  void ReleaseAfterFrame(absl::AnyInvocable<void() &&> release);
+
+  // Returns true if WebGPU can be used on this thread, logging why `what`
+  // fails if not.
+  bool ValidateThread(std::string_view what) const;
+
+  // Calls `create`, which creates WebGPU objects, within a validation error
+  // scope, and waits for the scope. Returns false, having logged the browser's
+  // message, if `create` made an error. `what` names what was created.
+  //
+  // This returns to the browser while it waits, so it is for creation, not for
+  // each frame.
+  bool CreateInErrorScope(std::string_view what,
+                          absl::FunctionRef<void()> create) const;
 
   //----------------------------------------------------------------------------
   // RenderBackend
@@ -223,10 +253,6 @@ class WebGpuBackend final : public RenderBackend {
   // takes longer than kWaitTimeoutSecs. `what` names what is waited for.
   bool Wait(const wgpu::Future& future, std::string_view what) const;
 
-  // Returns true if WebGPU can be used on this thread, logging why `what`
-  // fails if not.
-  bool ValidateThread(std::string_view what) const;
-
   FrameDimensions DoGetFrameDimensions() const;
 
   // Returns true if WebGPU can sample with `options`, logging why not if it
@@ -251,6 +277,13 @@ class WebGpuBackend final : public RenderBackend {
   // into the canvas. If `read_buffer` is not null, the frame is also copied
   // into it, with rows `read_row_bytes` apart.
   void DoEndFrame(const wgpu::Buffer& read_buffer, int read_row_bytes);
+
+  // Encodes the frame's draws, in view order, into the frame's pass.
+  void EncodeDraws(const wgpu::RenderPassEncoder& pass);
+
+  // Destroys and releases what DestroyAfterFrame() and ReleaseAfterFrame()
+  // were given.
+  void DoAfterFrame();
 
   // Writes every pending change to the GPU, with `encoder` for commands.
   void WritePending(const wgpu::CommandEncoder& encoder);
@@ -285,6 +318,31 @@ class WebGpuBackend final : public RenderBackend {
 
   // Used only on the main thread, as the resources are.
   absl::flat_hash_set<WebGpuPendingWrite*> pending_writes_;
+
+  // What is destroyed or released once the frame being drawn is submitted, and
+  // the bytes that frees.
+  std::vector<wgpu::Buffer> after_frame_buffers_;
+  std::vector<wgpu::Texture> after_frame_textures_;
+  std::vector<absl::AnyInvocable<void() &&>> after_frame_releases_;
+  int64_t after_frame_bytes_ = 0;
+
+  // A mesh drawn in the frame. It holds what it draws with, so what it was
+  // drawn from may be destroyed before the frame ends.
+  struct FrameDraw {
+    wgpu::RenderPipeline pipeline;
+    wgpu::BindGroup view_group;
+    wgpu::BindGroup material_group;
+    wgpu::BindGroup instance_group;
+    wgpu::Buffer vertices;
+    wgpu::Buffer indices;
+    uint32_t index_count = 0;
+  };
+
+  // The frame's draws, by view order, from BeginFrame() until the frame ends.
+  std::map<int, std::vector<FrameDraw>> frame_draws_;
+
+  // True from a BeginFrame() that succeeds until the frame ends.
+  bool in_frame_ = false;
 };
 
 }  // namespace gb

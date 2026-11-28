@@ -47,8 +47,9 @@ through a small interface of its own. Nothing else changes there.
 - Limits that are lower than `gb_render`'s, each failing creation with an
   error: a texture array has at most the device's `maxTextureArrayLayers`
   (256 on SwiftShader; `gb_render` allows 2048), a binding index is at most
-  499 (`kMaxBindingIndex` is 1023), and a pipeline has at most 8 constants
-  bindings across its three sets.
+  499 (`kMaxBindingIndex` is 1023), and a pipeline has at most the device's
+  `maxUniformBuffersPerShaderStage` constants bindings in each stage, across
+  its three sets (12 by default).
 - `CreateShaderCode()` takes WGSL text, which `gb_embed_shader` makes in a web
   build. A shader with an error fails to create, with the browser's message.
 - Every WebGPU error the browser reports is logged as an error, so a pilot run
@@ -258,17 +259,19 @@ change what frame N reads. So the Vulkan backend's per-frame copies of
   where every filter is linear (a filtered, mipmapped texture), and otherwise
   1, as WebGPU allows nothing else. `kClampBorder` fails (see
   [The gaps](#the-gaps)).
-- **Release:** a resource's destructor calls `Destroy()` on its texture or
-  buffer, which frees the GPU memory once work already submitted is done, so
-  memory doesn't wait for JavaScript's garbage collector. Nothing is recorded
-  outside `EndFrame()`, so no unsubmitted work can still use it.
+- **Release:** a resource's destructor writes its pending changes, and gives
+  its texture or buffer to the backend, which calls `Destroy()` on it once the
+  frame being drawn is submitted, as a draw gathered in the frame may use it.
+  `Destroy()` frees the GPU memory once work already submitted is done, so
+  memory doesn't wait for JavaScript's garbage collector.
 - `GetAllocatedBytes()` adds and subtracts each buffer's and texture's size
   as it is created and destroyed, which render-check shows where Vulkan shows
   VMA's total.
 
-**Brittleness:** `Destroy()` is safe only because every command is recorded
-and submitted inside `EndFrame()`. A later change that records work elsewhere
-(such as uploads on another thread) must keep a destroyed resource out of it.
+**Brittleness:** `Destroy()` is safe only because it waits for the frame's
+submit, after which nothing recorded can use the resource. A later change that
+records work outside a frame (such as uploads on another thread) must keep a
+destroyed resource out of it.
 The class comment says so.
 
 ### Bindings
@@ -280,7 +283,7 @@ the stages of the binding's `shader_types`:
 
 | Binding | WGSL bindings | Layout entry |
 |---|---|---|
-| `kConstants` at `n` | `2n` | uniform buffer, dynamic offset |
+| `kConstants` at `n` | `2n` | uniform buffer |
 | `kStorageBuffer` at `n` | `2n` | read-only storage buffer |
 | `kTexture` at `n` | `2n`, `2n + 1` | `float` 2D texture, `filtering` sampler |
 | `kTextureArray` at `n` | `2n`, `2n + 1` | `float` 2D array texture, `filtering` sampler |
@@ -293,9 +296,11 @@ the stages of the binding's `shader_types`:
 - Constants work as in Vulkan's `VulkanBindingDataFactory`: binding data
   takes a slot in a group's uniform buffers, aligned to
   `minUniformBufferOffsetAlignment` (256), with as many slots as fit
-  `maxUniformBufferBindingSize` (64 KiB), and is bound with a dynamic offset.
-  Constants are written into their slot, so changing them never changes the
-  bind group.
+  `maxUniformBufferBindingSize` (64 KiB). Its bind group's entries are at its
+  slot's offset, so it needs no dynamic offset. Constants are written into
+  their slot, so changing them never changes the bind group. A slot never
+  moves, and buffers never grow: a factory with no free slot adds a buffer,
+  so no bind group is ever made again for its constants.
 - `WebGpuBindingData` holds one bind group, made again at `EndFrame()` when a
   texture or storage buffer binding changed, or when the object behind one was
   replaced (a render target resized), which each resource marks with a
@@ -303,8 +308,9 @@ the stages of the binding's `shader_types`:
   storage buffer is bound to its `DefaultBindings` resource.
 - Limits, each failing the layout or pipeline with an error: a binding index
   above 499 (WebGPU numbers bindings below `maxBindingsPerBindGroup`, 1000),
-  and more than 8 constants bindings in a pipeline
-  (`maxDynamicUniformBuffersPerPipelineLayout`).
+  and more constants bindings in a stage, across a pipeline's three sets,
+  than the device allows (`maxUniformBuffersPerShaderStage`, 12 by default),
+  which `WebGpuRenderPipeline` counts before WebGPU sees the layout.
 
 **Brittleness:** the numbering is computed in two places, the CMake script
 and `WebGpuBindingLayout`, which must agree. A unit test of the backend's
@@ -688,6 +694,59 @@ with `tools/run-program.sh`:
   before a write (a copy into a grown buffer, then a write into it) orders
   them itself.
 
+Settled by CL4, with a scratch page drawing render-check's quads section
+(`quad.vert`, `quad.frag`, its constants, and 10 quads whose instance constants
+change each frame) run with `tools/run-program.sh`:
+- The quads are where render-check's Linux `instances.txt` frames have them,
+  none culled. With the frame term of their color held at 0, as render-check's
+  is until its grid is recreated, the area of the 10 quads is the same, pixel
+  for pixel, as render-check's `start.png`. With it advancing, each quad's
+  color changes from frame to frame.
+- A material type with `RasterMode::kLine`, and WGSL with an error, each fail
+  at creation with an error (the browser's message, for the shader), and the
+  run logs no uncaptured WebGPU error.
+- Each binding data's bind group points at its own slot in its factory's
+  uniform buffer, so constants need no dynamic offset, which the plan had.
+  The limit on constants bindings is then WebGPU's per-stage uniform buffer
+  limit (12 by default), not the 8 dynamic uniform buffers a pipeline layout
+  allows. A pipeline over it fails to create with the backend's own error
+  naming the limit. A slot never moves and a factory's buffers never grow
+  (it adds another), so a bind group is never made again for its constants;
+  CL5's texture and storage buffer bindings are what will make them again.
+- Draws are gathered as they are made and encoded as the frame ends, so what
+  a draw uses may be destroyed before then, as render-check's recreated
+  instances are. A draw holds the handles it draws with (pipeline, bind
+  groups, buffers), and a destroyed resource writes its last changes at once
+  and hands its buffer or texture to the backend (`DestroyAfterFrame()`),
+  which destroys it once the frame is submitted and only then takes its bytes
+  from `GetAllocatedBytes()`. A destroyed binding data's slot is returned to
+  its factory then too (`ReleaseAfterFrame()`), so it isn't written by new
+  binding data while the frame may still read it. Outside a frame (before the
+  first, or while the canvas has no size), they are destroyed and released at
+  once. This is the backend's one place for it, which CL5 to CL7's resources
+  use as they are added.
+- A view's bindings are visible in both stages, as its bind group layout is
+  made once for the binding layout, and a material's shaders may read a view
+  binding in a stage the binding layout didn't name (`RenderSystem` combines
+  the shaders' bindings with the layout's). They count against the per-stage
+  limit in both.
+- Constants larger than the device's `maxUniformBufferBindingSize` (64 KiB)
+  fail the layout with an error, rather than an invalid bind group that would
+  blank every frame it is drawn in.
+- Binding data is made on the main thread only, as the backend's other
+  objects are; elsewhere it fails with an error.
+- A vertex type's every attribute needs a WebGPU format, even one the vertex
+  shader doesn't read: the pipeline doesn't know which the shader reads.
+- Each draw sets only the pipeline, bind groups, and buffers that differ from
+  the draw before it, as each call reaches JavaScript.
+- Draws are kept by view order only. CL6 and CL7 key them by pass, then view
+  order, as the plan's Frames section has it.
+- Vertex attributes are packed as Vulkan's are. WebGPU needs each attribute's
+  offset to be a multiple of 4 (or of its size, if smaller), and the vertex's
+  size a multiple of 4, so a vertex type that packs otherwise fails to create
+  its pipeline, with WebGPU's message. gb_imgui's and render-check's vertex
+  types pack to whole 4-byte values.
+
 Not checked:
 - A real GPU: Chrome on Windows (whose canvas prefers `bgra8unorm`) with the
   canvas configured as `rgba8unorm`, and whether its sRGB resolve differs
@@ -795,7 +854,7 @@ Depends on: *Programs in the browser* CL1 and CL4, *Web platform* CL6.
   isn't visible to the page; CL8's `instances.txt` run is the check that it
   doesn't grow.
 
-### CL4 [ ] render: shaders, bindings, and pipelines draw quads
+### CL4 [x] render: shaders, bindings, and pipelines draw quads
 
 Depends on: CL1, CL3.
 

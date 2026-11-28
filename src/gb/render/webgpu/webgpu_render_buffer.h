@@ -8,11 +8,11 @@
 
 #include <cstdint>
 #include <memory>
-#include <optional>
 #include <vector>
 
 #include "gb/render/render_buffer.h"
 #include "gb/render/webgpu/webgpu_backend.h"
+#include "gb/render/webgpu/webgpu_format.h"
 #include "webgpu/webgpu_cpp.h"
 
 namespace gb {
@@ -41,6 +41,8 @@ class WebGpuRenderBuffer final : public RenderBuffer,
 
   ~WebGpuRenderBuffer() override;
 
+  const wgpu::Buffer& GetBuffer() const { return buffer_; }
+
   void WritePending(const wgpu::Queue& queue,
                     const wgpu::CommandEncoder& encoder) override;
 
@@ -60,22 +62,13 @@ class WebGpuRenderBuffer final : public RenderBuffer,
   // for kStaticWrite.
   void MarkPending(int64_t begin, int64_t end);
 
-  // Writes the changed bytes, widened to whole 4-byte words, to the GPU.
-  void WriteRange(const wgpu::Queue& queue, int64_t begin, int64_t end);
-
-  // A range of bytes in the buffer.
-  struct Range {
-    int64_t begin = 0;
-    int64_t end = 0;
-  };
-
   wgpu::Buffer buffer_;
   const int64_t gpu_bytes_;
 
   // The CPU copy, as large as the GPU buffer, and the bytes of it changed
   // since the GPU was last written.
   std::vector<uint8_t> data_;
-  std::optional<Range> pending_;
+  WebGpuPendingBytes pending_;
 };
 
 }  // namespace gb
