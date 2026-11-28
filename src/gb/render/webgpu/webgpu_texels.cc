@@ -113,9 +113,6 @@ bool WebGpuTexels::ValidateStaticWrite(const Region& region) const {
        region.height == height_)) {
     return true;
   }
-  LOG(ERROR)
-      << "A kStaticWrite texture with mipmaps can only be written in whole "
-         "layers";
   return false;
 }
 
