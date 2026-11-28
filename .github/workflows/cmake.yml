@@ -28,10 +28,11 @@ concurrency:
   cancel-in-progress: true
 
 # Every job runs at once: build-windows-release, build-windows-debug,
-# build-block-world (Windows, Release), build-render-check-windows and
-# build-render-check-linux (Release), build-templates-windows and
-# build-templates-linux (Release), build-web-template, build-linux-debug,
-# build-linux-release, build-web, and build-web-threads.
+# build-block-world (Windows, Release), build-block-world-linux (Release),
+# build-render-check-windows and build-render-check-linux (Release),
+# build-templates-windows and build-templates-linux (Release),
+# build-web-template, build-linux-debug, build-linux-release, build-web, and
+# build-web-threads.
 jobs:
   build-windows:
     name: build-windows-${{ matrix.config }}
@@ -70,8 +71,8 @@ jobs:
         ctest --test-dir out/build/ci --output-on-failure || exit /b 1
 
   # Block World builds its own copy of the Game Bits libraries it uses, so it
-  # runs as its own job, alongside the ones above rather than after them. It
-  # builds only on Windows in Release.
+  # runs as its own job, alongside the ones above rather than after them, in
+  # Release.
   build-block-world:
     name: build-block-world
     runs-on: windows-latest
@@ -92,6 +93,44 @@ jobs:
         call "%VSPATH%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
         cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -S examples/block-world -B examples/block-world/out/build/ci || exit /b 1
         cmake --build examples/block-world/out/build/ci --target block_world || exit /b 1
+
+  # On Linux, Block World also runs walk.txt on lavapipe, and uploads the frames
+  # it saves. walk.txt takes about a minute on a runner, so it may run for 4.
+  # chunk_pool.txt isn't run here: drawing its large world on the CPU takes a
+  # runner over 15 minutes, so sessions run it by hand instead.
+  build-block-world-linux:
+    name: build-block-world-linux
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        submodules: "recursive"
+
+    - name: Install packages
+      run: sudo tools/install-linux-packages.sh
+
+    - name: Install the Vulkan SDK
+      uses: ./.github/actions/vulkan-sdk
+
+    - name: Build Block World example
+      working-directory: ${{github.workspace}}
+      run: |
+        cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -S examples/block-world -B examples/block-world/out/build/ci
+        cmake --build examples/block-world/out/build/ci --target block_world
+
+    - name: Run Block World's walk script
+      working-directory: ${{github.workspace}}
+      run: |
+        tools/run-program.sh --exe bin/block_world --script examples/block-world/scripts/walk.txt --timeout-secs 240 --out-dir out/run/block_world/walk
+
+    - name: Upload Block World's frames
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: block-world-frames
+        path: out/run/
+        if-no-files-found: ignore
 
   # RenderCheck also builds its own copy of the Game Bits libraries it uses, so
   # it runs as its own job on each platform, in Release. On Linux, it also runs
