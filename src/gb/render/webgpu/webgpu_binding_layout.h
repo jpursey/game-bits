@@ -31,7 +31,7 @@ class WebGpuBindingLayout final : public BindingLayout {
     return view_factory_.get();
   }
 
-  // Creates the binding data of a view, or returns null having logged why.
+  // Creates the binding data of a view.
   std::unique_ptr<WebGpuBindingData> CreateViewBindingData();
 
  private:

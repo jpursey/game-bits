@@ -125,5 +125,12 @@ TEST(WebGpuFormatTest, WgslBindings) {
             999);
 }
 
+TEST(WebGpuFormatTest, PendingBytesAddReportsTheFirstChange) {
+  WebGpuPendingBytes pending;
+  EXPECT_TRUE(pending.Add(8, 12));
+  EXPECT_FALSE(pending.Add(0, 4));
+  EXPECT_FALSE(pending.Add(20, 24));
+}
+
 }  // namespace
 }  // namespace gb

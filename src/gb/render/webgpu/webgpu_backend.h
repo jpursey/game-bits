@@ -84,6 +84,8 @@ class WebGpuPendingWrite {
 // A WGSL shader written by hand for CreateShaderCode() puts each binding in the
 // group of its BindingSet (0 for kView, 1 for kMaterial, 2 for kInstance), at
 // the binding number GetWgslBinding() (gb/render/webgpu/webgpu_format.h) gives.
+// Its vertex shader flips y, as naga does when it converts a shader written for
+// Vulkan's clip space, so faces wind as gb_render's do.
 //
 // This class meets the thread-safety standards required by all RenderBackend
 // derived classes. WebGPU objects belong to the browser's main thread, so in a
@@ -150,14 +152,18 @@ class WebGpuBackend final : public RenderBackend {
   void AddAllocatedBytes(int64_t bytes) { allocated_bytes_ += bytes; }
 
   // Destroys `buffer` or `texture` once the frame being drawn is submitted, as
-  // a draw in it may hold it, and then takes `size` bytes from
-  // GetAllocatedBytes().
+  // a draw in it may hold it, or at once outside a frame, and then takes
+  // `size` bytes from GetAllocatedBytes().
   void DestroyAfterFrame(wgpu::Buffer buffer, int64_t size);
   void DestroyAfterFrame(wgpu::Texture texture, int64_t size);
 
   // Calls `release` once the frame being drawn is submitted, to release what a
-  // draw in it may still use.
+  // draw in it may still use, or at once outside a frame.
   void ReleaseAfterFrame(absl::AnyInvocable<void() &&> release);
+
+  // Returns true if WebGPU can be used on this thread, logging why `what`
+  // fails if not.
+  bool ValidateThread(std::string_view what) const;
 
   // Calls `create`, which creates WebGPU objects, within a validation error
   // scope, and waits for the scope. Returns false, having logged the browser's
@@ -247,10 +253,6 @@ class WebGpuBackend final : public RenderBackend {
   // takes longer than kWaitTimeoutSecs. `what` names what is waited for.
   bool Wait(const wgpu::Future& future, std::string_view what) const;
 
-  // Returns true if WebGPU can be used on this thread, logging why `what`
-  // fails if not.
-  bool ValidateThread(std::string_view what) const;
-
   FrameDimensions DoGetFrameDimensions() const;
 
   // Returns true if WebGPU can sample with `options`, logging why not if it
@@ -338,6 +340,9 @@ class WebGpuBackend final : public RenderBackend {
 
   // The frame's draws, by view order, from BeginFrame() until the frame ends.
   std::map<int, std::vector<FrameDraw>> frame_draws_;
+
+  // True from a BeginFrame() that succeeds until the frame ends.
+  bool in_frame_ = false;
 };
 
 }  // namespace gb

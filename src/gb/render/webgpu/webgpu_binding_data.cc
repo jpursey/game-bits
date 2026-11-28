@@ -58,6 +58,14 @@ std::shared_ptr<WebGpuBindingDataFactory> WebGpuBindingDataFactory::Create(
                  << kMaxWebGpuBindingIndex;
       return nullptr;
     }
+    const int64_t max_size =
+        static_cast<int64_t>(backend->GetLimits().maxUniformBufferBindingSize);
+    if (binding.data_type->GetSize() > max_size) {
+      LOG(ERROR) << "Constants of " << binding.data_type->GetSize()
+                 << " bytes are beyond the WebGPU device's limit of "
+                 << max_size;
+      return nullptr;
+    }
     if (binding.index >= static_cast<int>(set_bindings.size())) {
       set_bindings.resize(binding.index + 1);
     }
@@ -73,7 +81,13 @@ std::shared_ptr<WebGpuBindingDataFactory> WebGpuBindingDataFactory::Create(
     wgpu::BindGroupLayoutEntry& entry = entries.emplace_back();
     entry.binding = static_cast<uint32_t>(
         GetWgslBinding(binding.index, WgslBindingKind::kResource));
-    entry.visibility = GetShaderStages(binding.shader_types);
+
+    // A view's bindings are made once for every pipeline that uses the
+    // binding layout, whose shaders may read them in either stage.
+    entry.visibility =
+        set == BindingSet::kView
+            ? wgpu::ShaderStage::Vertex | wgpu::ShaderStage::Fragment
+            : GetShaderStages(binding.shader_types);
     entry.buffer.type = wgpu::BufferBindingType::Uniform;
     entry.buffer.minBindingSize = static_cast<uint64_t>(set_binding.size);
   }

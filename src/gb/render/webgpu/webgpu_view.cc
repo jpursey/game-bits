@@ -13,12 +13,9 @@ namespace gb {
 
 std::unique_ptr<WebGpuView> WebGpuView::Create(
     RenderPass* pass, WebGpuBindingLayout* binding_layout, int view_order) {
-  auto view_data = binding_layout->CreateViewBindingData();
-  if (view_data == nullptr) {
-    return nullptr;
-  }
   return absl::WrapUnique(
-      new WebGpuView(pass, binding_layout, view_order, std::move(view_data)));
+      new WebGpuView(pass, binding_layout, view_order,
+                     binding_layout->CreateViewBindingData()));
 }
 
 }  // namespace gb

@@ -302,15 +302,24 @@ void WebGpuPendingWrite::MarkPendingWrite() {
 void WebGpuBackend::DestroyAfterFrame(wgpu::Buffer buffer, int64_t size) {
   after_frame_buffers_.push_back(std::move(buffer));
   after_frame_bytes_ += size;
+  if (!in_frame_) {
+    DoAfterFrame();
+  }
 }
 
 void WebGpuBackend::DestroyAfterFrame(wgpu::Texture texture, int64_t size) {
   after_frame_textures_.push_back(std::move(texture));
   after_frame_bytes_ += size;
+  if (!in_frame_) {
+    DoAfterFrame();
+  }
 }
 
 void WebGpuBackend::ReleaseAfterFrame(absl::AnyInvocable<void() &&> release) {
   after_frame_releases_.push_back(std::move(release));
+  if (!in_frame_) {
+    DoAfterFrame();
+  }
 }
 
 void WebGpuBackend::DoAfterFrame() {
@@ -516,7 +525,8 @@ void WebGpuBackend::SetDefaultBindings(RenderInternal, const DefaultBindings&) {
 }
 
 bool WebGpuBackend::BeginFrame(RenderInternal, absl::Span<RenderPass* const>) {
-  return UpdateFrameSize();
+  in_frame_ = UpdateFrameSize();
+  return in_frame_;
 }
 
 bool WebGpuBackend::UpdateFrameSize() {
@@ -753,6 +763,7 @@ void WebGpuBackend::DoEndFrame(const wgpu::Buffer& read_buffer,
   }
   wgpu::CommandBuffer commands = encoder.Finish();
   queue_.Submit(1, &commands);
+  in_frame_ = false;
   DoAfterFrame();
 }
 

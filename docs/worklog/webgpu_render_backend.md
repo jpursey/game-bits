@@ -717,8 +717,22 @@ change each frame) run with `tools/run-program.sh`:
   which destroys it once the frame is submitted and only then takes its bytes
   from `GetAllocatedBytes()`. A destroyed binding data's slot is returned to
   its factory then too (`ReleaseAfterFrame()`), so it isn't written by new
-  binding data while the frame may still read it. This is the backend's one
-  place for it, which CL5 to CL7's resources use as they are added.
+  binding data while the frame may still read it. Outside a frame (before the
+  first, or while the canvas has no size), they are destroyed and released at
+  once. This is the backend's one place for it, which CL5 to CL7's resources
+  use as they are added.
+- A view's bindings are visible in both stages, as its bind group layout is
+  made once for the binding layout, and a material's shaders may read a view
+  binding in a stage the binding layout didn't name (`RenderSystem` combines
+  the shaders' bindings with the layout's). They count against the per-stage
+  limit in both.
+- Constants larger than the device's `maxUniformBufferBindingSize` (64 KiB)
+  fail the layout with an error, rather than an invalid bind group that would
+  blank every frame it is drawn in.
+- Binding data is made on the main thread only, as the backend's other
+  objects are; elsewhere it fails with an error.
+- A vertex type's every attribute needs a WebGPU format, even one the vertex
+  shader doesn't read: the pipeline doesn't know which the shader reads.
 - Each draw sets only the pipeline, bind groups, and buffers that differ from
   the draw before it, as each call reaches JavaScript.
 - Draws are kept by view order only. CL6 and CL7 key them by pass, then view
@@ -836,7 +850,7 @@ Depends on: *Programs in the browser* CL1 and CL4, *Web platform* CL6.
   isn't visible to the page; CL8's `instances.txt` run is the check that it
   doesn't grow.
 
-### CL4 [~] render: shaders, bindings, and pipelines draw quads
+### CL4 [x] render: shaders, bindings, and pipelines draw quads
 
 Depends on: CL1, CL3.
 

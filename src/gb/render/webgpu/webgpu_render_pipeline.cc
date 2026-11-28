@@ -118,7 +118,8 @@ bool WebGpuRenderPipeline::Init(WebGpuBindingLayout* binding_layout,
   }
 
   // WebGPU would refuse the layout too, but with a message that doesn't say
-  // which limit it is.
+  // which limit it is. A view's bindings are visible in both stages (see
+  // WebGpuBindingDataFactory).
   const int max_uniform_buffers =
       static_cast<int>(backend_->GetLimits().maxUniformBuffersPerShaderStage);
   for (const ShaderType shader_type :
@@ -127,7 +128,8 @@ bool WebGpuRenderPipeline::Init(WebGpuBindingLayout* binding_layout,
         bindings.begin(), bindings.end(),
         [shader_type](const Binding& binding) {
           return binding.binding_type == BindingType::kConstants &&
-                 binding.shader_types.IsSet(shader_type);
+                 (binding.set == BindingSet::kView ||
+                  binding.shader_types.IsSet(shader_type));
         }));
     if (count > max_uniform_buffers) {
       LOG(ERROR) << "A pipeline has " << count
@@ -250,10 +252,16 @@ wgpu::RenderPipeline WebGpuRenderPipeline::CreatePipeline(
 }
 
 std::unique_ptr<BindingData> WebGpuRenderPipeline::CreateMaterialBindingData() {
+  if (!backend_->ValidateThread("Creating material binding data")) {
+    return nullptr;
+  }
   return material_factory_->NewBindingData(this);
 }
 
 std::unique_ptr<BindingData> WebGpuRenderPipeline::CreateInstanceBindingData() {
+  if (!backend_->ValidateThread("Creating instance binding data")) {
+    return nullptr;
+  }
   return instance_factory_->NewBindingData(this);
 }
 

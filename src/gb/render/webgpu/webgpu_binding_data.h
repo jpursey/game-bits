@@ -52,7 +52,11 @@ class WebGpuBindingDataFactory final
 
   // Creates the factory for the bindings in `bindings` that are in `set`.
   // Returns null, having logged why, if a binding can't be bound yet (only
-  // constants can), or its index is beyond kMaxWebGpuBindingIndex.
+  // constants can), its index is beyond kMaxWebGpuBindingIndex, or its
+  // constants are beyond the device's maxUniformBufferBindingSize.
+  //
+  // A view's bindings are visible in both stages, as every pipeline using its
+  // binding layout shares them.
   //
   // `backend` must outlive this.
   static std::shared_ptr<WebGpuBindingDataFactory> Create(
