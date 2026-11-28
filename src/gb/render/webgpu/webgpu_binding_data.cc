@@ -62,6 +62,9 @@ std::shared_ptr<WebGpuBindingDataFactory> WebGpuBindingDataFactory::Create(
                  << kMaxWebGpuBindingIndex;
       return nullptr;
     }
+    if (binding.binding_type == BindingType::kNone) {
+      continue;
+    }
     if (binding.index >= static_cast<int>(set_bindings.size())) {
       set_bindings.resize(binding.index + 1);
     }
@@ -260,32 +263,19 @@ void WebGpuBindingData::MakeBindGroup() {
         entry.buffer =
             static_cast<const WebGpuRenderBuffer*>(buffer)->GetBuffer();
       } break;
-      case BindingType::kTexture: {
-        const Texture* texture = resource != nullptr
-                                     ? static_cast<Texture*>(resource)
-                                     : defaults.texture;
-        AddTextureEntries(
-            index, static_cast<const WebGpuTexture*>(texture)->GetTexels(),
-            &entries);
-      } break;
-      case BindingType::kTextureArray: {
-        const TextureArray* texture_array =
-            resource != nullptr ? static_cast<TextureArray*>(resource)
-                                : defaults.texture_array;
-        AddTextureEntries(
-            index,
-            static_cast<const WebGpuTextureArray*>(texture_array)->GetTexels(),
-            &entries);
-      } break;
+      case BindingType::kTexture:
+      case BindingType::kTextureArray:
       case BindingType::kVolumeTexture: {
-        const VolumeTexture* volume_texture =
-            resource != nullptr ? static_cast<VolumeTexture*>(resource)
-                                : defaults.volume_texture;
-        AddTextureEntries(
-            index,
-            static_cast<const WebGpuVolumeTexture*>(volume_texture)
-                ->GetTexels(),
-            &entries);
+        const WebGpuTexels* texels =
+            GetTexels(binding.binding_type, resource, defaults);
+        wgpu::BindGroupEntry& texture = entries.emplace_back();
+        texture.binding = static_cast<uint32_t>(
+            GetWgslBinding(index, WgslBindingKind::kResource));
+        texture.textureView = texels->GetView();
+        wgpu::BindGroupEntry& sampler = entries.emplace_back();
+        sampler.binding = static_cast<uint32_t>(
+            GetWgslBinding(index, WgslBindingKind::kSampler));
+        sampler.sampler = texels->GetSampler();
       } break;
     }
   }
@@ -297,17 +287,28 @@ void WebGpuBindingData::MakeBindGroup() {
   bind_group_ = GetBackend()->GetDevice().CreateBindGroup(&descriptor);
 }
 
-void WebGpuBindingData::AddTextureEntries(
-    int index, const WebGpuTexels* texels,
-    std::vector<wgpu::BindGroupEntry>* entries) const {
-  wgpu::BindGroupEntry& texture = entries->emplace_back();
-  texture.binding =
-      static_cast<uint32_t>(GetWgslBinding(index, WgslBindingKind::kResource));
-  texture.textureView = texels->GetView();
-  wgpu::BindGroupEntry& sampler = entries->emplace_back();
-  sampler.binding =
-      static_cast<uint32_t>(GetWgslBinding(index, WgslBindingKind::kSampler));
-  sampler.sampler = texels->GetSampler();
+const WebGpuTexels* WebGpuBindingData::GetTexels(
+    BindingType binding_type, Resource* resource,
+    const DefaultBindings& defaults) {
+  switch (binding_type) {
+    case BindingType::kTexture:
+      return static_cast<const WebGpuTexture*>(
+                 resource != nullptr ? static_cast<Texture*>(resource)
+                                     : defaults.texture)
+          ->GetTexels();
+    case BindingType::kTextureArray:
+      return static_cast<const WebGpuTextureArray*>(
+                 resource != nullptr ? static_cast<TextureArray*>(resource)
+                                     : defaults.texture_array)
+          ->GetTexels();
+    case BindingType::kVolumeTexture:
+      return static_cast<const WebGpuVolumeTexture*>(
+                 resource != nullptr ? static_cast<VolumeTexture*>(resource)
+                                     : defaults.volume_texture)
+          ->GetTexels();
+    default:
+      return nullptr;
+  }
 }
 
 const WebGpuBindingDataFactory::Binding* WebGpuBindingData::FindBinding(

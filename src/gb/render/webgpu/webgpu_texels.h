@@ -28,10 +28,11 @@ namespace gb {
 // Regions are in three dimensions. In a 2D texture, z is zero and depth one; in
 // a texture array, z is the layer.
 //
-// A 2D texture with mipmaps has its mip levels generated on the CPU from the
-// whole texture each time it is written, so a kStaticWrite one is only ever
-// written whole. kRgba4 texels are expanded to the GPU's RGBA8Unorm as they
-// are written; the CPU copy keeps them as they are.
+// A texture or texture array with mipmaps has each layer's mip levels
+// generated on the CPU from the whole layer each time it is written, so a
+// kStaticWrite one is only ever written in whole layers. kRgba4 texels are
+// expanded to the GPU's RGBA8Unorm as they are written; the CPU copy keeps them
+// as they are.
 //
 // This class is thread-compatible.
 class WebGpuTexels final : public WebGpuPendingWrite {
@@ -56,7 +57,7 @@ class WebGpuTexels final : public WebGpuPendingWrite {
     // The depth of a volume, the layers of an array, or 1.
     int depth = 1;
 
-    // How it is sampled. Only a 2D texture has mipmaps.
+    // How it is sampled. A volume texture has no mipmaps.
     SamplerOptions options;
   };
 
@@ -75,12 +76,12 @@ class WebGpuTexels final : public WebGpuPendingWrite {
   const wgpu::Sampler& GetSampler() const { return sampler_; }
 
   // Sets every texel in a region to the texel. Fails, having logged why, for
-  // part of a kStaticWrite texture with mipmaps.
+  // part of a layer of a kStaticWrite texture with mipmaps.
   bool Clear(const Region& region, const void* texel);
 
   // Writes a region from texels, whose rows are `stride` texels apart, and
   // whose slices are `slice_height` rows apart. Fails, having logged why, for
-  // part of a kStaticWrite texture with mipmaps.
+  // part of a layer of a kStaticWrite texture with mipmaps.
   bool Set(const Region& region, const void* texels, int stride,
            int slice_height);
 
@@ -118,19 +119,18 @@ class WebGpuTexels final : public WebGpuPendingWrite {
 
   // Writes a region to the GPU from texels, whose rows are `stride` texels
   // apart and slices `slice_height` rows apart, and then the mip levels, if
-  // there are any, from the whole texture, whose rows are `whole_stride`
-  // texels apart from `whole`.
+  // there are any, from the whole texture.
   void WriteRegion(const wgpu::Queue& queue, const Region& region,
-                   const void* texels, int stride, int slice_height,
-                   const uint8_t* whole, int whole_stride);
+                   const void* texels, int stride, int slice_height);
 
   // Writes a region of one mip level, as WriteRegion() writes level 0.
   void WriteLevel(const wgpu::Queue& queue, int mip_level, const Region& region,
                   const void* texels, int stride, int slice_height);
 
-  // Writes mip levels 1 onward, generated from level 0 in `whole`, whose rows
-  // are `stride` texels apart.
-  void WriteMipmaps(const wgpu::Queue& queue, const uint8_t* whole, int stride);
+  // Writes mip levels 1 onward of layer `z`, generated from its level 0 in
+  // `layer`, whose rows are `stride` texels apart.
+  void WriteMipmaps(const wgpu::Queue& queue, int z, const uint8_t* layer,
+                    int stride);
 
   const TextureFormat format_;
   const int width_;

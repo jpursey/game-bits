@@ -302,11 +302,13 @@ the stages of the binding's `shader_types`:
   their slot, so changing them never changes the bind group. A slot never
   moves, and buffers never grow: a factory with no free slot adds a buffer,
   so no bind group is ever made again for its constants.
-- `WebGpuBindingData` holds one bind group, made again at `EndFrame()` when a
-  texture or storage buffer binding changed, or when the object behind one was
-  replaced (a render target resized), which each resource marks with a
-  version number, as Vulkan's descriptor sets track theirs. A null texture or
-  storage buffer is bound to its `DefaultBindings` resource.
+- `WebGpuBindingData` holds one bind group, made when it is first drawn, and
+  again when a texture or storage buffer binding is set to another resource.
+  A null texture or storage buffer is bound to its `DefaultBindings`
+  resource. Textures and storage buffers never replace their GPU objects, so
+  nothing else changes a bind group until a render target replaces its
+  texture as it is resized (CL7), which a version number on the target will
+  mark, as Vulkan's descriptor sets track theirs.
 - Limits, each failing the layout or pipeline with an error: a binding index
   above 499 (WebGPU numbers bindings below `maxBindingsPerBindGroup`, 1000),
   and more constants bindings in a stage, across a pipeline's three sets,
@@ -773,8 +775,9 @@ own, at the GUI's sizes:
   one already drawn succeeds, where Vulkan's fails while the texture is in
   use: render-check's "Update part of the drawn texture" check, which expects
   it to fail, logs an error on the web. CL8 makes that expectation the
-  backend's. Part of a mipmapped `kStaticWrite` texture fails, as on Vulkan,
-  as its mip levels are made from the whole texture.
+  backend's. Part of a layer of a mipmapped `kStaticWrite` texture fails, as
+  on Vulkan, as its mip levels are made from the whole layer. A texture
+  array's layers have mip levels, as Vulkan's do; a volume texture has none.
 - A texture array of 257 layers fails with an error naming the limit (256),
   and no WebGPU error.
 - Vulkan's `maxLod` (from the tile size, or the texture's size without

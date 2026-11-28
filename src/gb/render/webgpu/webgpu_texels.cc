@@ -54,10 +54,9 @@ std::unique_ptr<WebGpuTexels> WebGpuTexels::Create(
   }
 
   const int mip_levels =
-      properties.view_dimension == wgpu::TextureViewDimension::e2D
-          ? GetMipLevelCount(properties.width, properties.height,
-                             properties.options)
-          : 1;
+      is_3d ? 1
+            : GetMipLevelCount(properties.width, properties.height,
+                               properties.options);
   int64_t gpu_bytes = 0;
   for (int mip = 0; mip < mip_levels; ++mip) {
     gpu_bytes +=
@@ -114,7 +113,9 @@ bool WebGpuTexels::ValidateStaticWrite(const Region& region) const {
        region.height == height_)) {
     return true;
   }
-  LOG(ERROR) << "A kStaticWrite texture with mipmaps can only be written whole";
+  LOG(ERROR)
+      << "A kStaticWrite texture with mipmaps can only be written in whole "
+         "layers";
   return false;
 }
 
@@ -128,7 +129,7 @@ bool WebGpuTexels::Clear(const Region& region, const void* texel) {
     FillTexels(format_, texel, region.width * region.height * region.depth,
                texels.data());
     WriteRegion(GetBackend()->GetQueue(), region, texels.data(), region.width,
-                region.height, texels.data(), region.width);
+                region.height);
     return true;
   }
   for (int z = region.z; z < region.z + region.depth; ++z) {
@@ -148,8 +149,7 @@ bool WebGpuTexels::Set(const Region& region, const void* texels, int stride,
     if (!ValidateStaticWrite(region)) {
       return false;
     }
-    WriteRegion(GetBackend()->GetQueue(), region, texels, stride, slice_height,
-                static_cast<const uint8_t*>(texels), stride);
+    WriteRegion(GetBackend()->GetQueue(), region, texels, stride, slice_height);
     return true;
   }
   const uint8_t* src = static_cast<const uint8_t*>(texels);
@@ -223,16 +223,31 @@ void WebGpuTexels::WritePending(const wgpu::Queue& queue,
   const Region& region = *pending_;
   const uint8_t* first = texels_.data() + region.z * GetLayerSize() +
                          (int64_t{region.y} * width_ + region.x) * texel_size_;
-  WriteRegion(queue, region, first, width_, height_, texels_.data(), width_);
+  WriteRegion(queue, region, first, width_, height_);
   pending_.reset();
 }
 
 void WebGpuTexels::WriteRegion(const wgpu::Queue& queue, const Region& region,
-                               const void* texels, int stride, int slice_height,
-                               const uint8_t* whole, int whole_stride) {
+                               const void* texels, int stride,
+                               int slice_height) {
   WriteLevel(queue, 0, region, texels, stride, slice_height);
-  if (mip_levels_ > 1) {
-    WriteMipmaps(queue, whole, whole_stride);
+  if (mip_levels_ == 1) {
+    return;
+  }
+
+  // Each layer's mip levels are made from the whole layer: the CPU copy's, or
+  // for kStaticWrite, the texels written, which are whole layers (see
+  // ValidateStaticWrite()).
+  for (int z = region.z; z < region.z + region.depth; ++z) {
+    if (!texels_.empty()) {
+      WriteMipmaps(queue, z, texels_.data() + z * GetLayerSize(), width_);
+    } else {
+      WriteMipmaps(
+          queue, z,
+          static_cast<const uint8_t*>(texels) +
+              int64_t{z - region.z} * slice_height * stride * texel_size_,
+          stride);
+    }
   }
 }
 
@@ -284,21 +299,21 @@ void WebGpuTexels::WriteLevel(const wgpu::Queue& queue, int mip_level,
                      &layout, &size);
 }
 
-void WebGpuTexels::WriteMipmaps(const wgpu::Queue& queue, const uint8_t* whole,
-                                int stride) {
+void WebGpuTexels::WriteMipmaps(const wgpu::Queue& queue, int z,
+                                const uint8_t* layer, int stride) {
   std::vector<uint8_t> chain(
       GetMipChainSizeInBytes(format_, width_, height_, mip_levels_));
   const int64_t row_size = int64_t{width_} * texel_size_;
   for (int y = 0; y < height_; ++y) {
     std::memcpy(chain.data() + y * row_size,
-                whole + int64_t{y} * stride * texel_size_, row_size);
+                layer + int64_t{y} * stride * texel_size_, row_size);
   }
   GenerateMipmaps(format_, width_, height_, mip_levels_, tile_size_,
                   chain.data());
   for (int mip = 1; mip < mip_levels_; ++mip) {
     const int width = width_ >> mip;
     const int height = height_ >> mip;
-    WriteLevel(queue, mip, {0, 0, 0, width, height, 1},
+    WriteLevel(queue, mip, {0, 0, z, width, height, 1},
                chain.data() + GetMipLevelOffset(format_, width_, height_, mip),
                width, height);
   }

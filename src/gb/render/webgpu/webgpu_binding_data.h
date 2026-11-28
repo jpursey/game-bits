@@ -98,8 +98,6 @@ class WebGpuBindingDataFactory final
                            std::vector<Binding> bindings, int64_t slot_size,
                            wgpu::BindGroupLayout layout);
 
-  WebGpuBackend* GetBackend() const { return backend_; }
-
   // Returns a free slot, adding a buffer if there is none.
   Slot AllocateSlot() ABSL_LOCKS_EXCLUDED(mutex_);
 
@@ -165,10 +163,11 @@ class WebGpuBindingData final : public BindingData, public WebGpuPendingWrite {
   // Makes the bind group from the slot and what is bound.
   void MakeBindGroup();
 
-  // Adds the bind group entries of a texture binding at `index`, whose
-  // texels are bound, or the default's if they are null.
-  void AddTextureEntries(int index, const WebGpuTexels* texels,
-                         std::vector<wgpu::BindGroupEntry>* entries) const;
+  // Returns the texels a texture binding of `binding_type` binds: those of
+  // `resource`, or of its default if it is null.
+  static const WebGpuTexels* GetTexels(BindingType binding_type,
+                                       Resource* resource,
+                                       const DefaultBindings& defaults);
 
   const std::shared_ptr<WebGpuBindingDataFactory> factory_;
 
