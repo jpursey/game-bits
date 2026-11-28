@@ -36,7 +36,8 @@ class RenderCheckBackend {
   // once. This must outlive the render backend.
   virtual std::unique_ptr<gb::RenderBackend> TakeRenderBackend() = 0;
 
-  // Initializes ImGui's SDL support, for drawing with this backend.
+  // Initializes ImGui's SDL support, for drawing with this backend. The caller
+  // shuts it down with ImGui_ImplSDL2_Shutdown(), as for any backend.
   virtual void InitImGui() = 0;
 
   // Gives the backend an SDL event the game read (such as a resize).
@@ -51,8 +52,7 @@ class RenderCheckBackend {
   virtual void SetMultiDrawEnabled(bool enabled) = 0;
 
   // Returns whether part of a kStaticWrite texture or texture array can be
-  // updated once it has been drawn. A backend that writes such an update at
-  // once succeeds, and one that can't while the texture may be in use fails.
+  // updated once it has been drawn.
   virtual bool CanUpdateDrawnStaticTextures() const = 0;
 
  protected:

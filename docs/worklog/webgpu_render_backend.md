@@ -558,9 +558,8 @@ class RenderCheckBackend {
   (EMSCRIPTEN)`, as Game Bits' modules pick platform files, and embeds the
   same shaders (as WGSL in a web build).
 - The help text and comments that named Vulkan say "the render backend"
-  (CL8a); the panel itself never named it. The GPU memory line reads "GPU
-  memory (backend's count)" on the web, which CL8b adds to the interface. The
-  shared code has no `#ifdef`.
+  (CL8a). The GPU memory line reads "GPU memory (backend's count)" on the
+  web, which CL8b adds to the interface. The shared code has no `#ifdef`.
 - The scripts are unchanged. A frame's text that names a platform (the
   multi-draw line: "Indirect, a call per range") differs, as it does on a
   Vulkan device without multi-draw.
@@ -1010,8 +1009,6 @@ Depends on: nothing.
   `render_check.h`, and `main.cc` lose their Vulkan names.
 - render-check's `CMakeLists.txt` picks the backend's file and libraries with
   `if (EMSCRIPTEN)`, failing to configure for the web until CL8b adds its file.
-- A cross-platform change: render-check draws as before, through the
-  interface.
 
 **Verify**
 - Standard checks. Linux: render-check's seven scripts pass, and their frames

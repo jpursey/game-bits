@@ -37,8 +37,8 @@ elseif (CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
   add_compile_options(/WX)
 endif()
 
-# The render backend, and what render-check uses of it (render_check_backend.h),
-# are the platform's.
+# Picks the platform's implementation of render_check_backend.h, and its backend
+# libraries.
 if (EMSCRIPTEN)
   message(FATAL_ERROR "render-check doesn't build for the web yet.")
 else()

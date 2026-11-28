@@ -20,9 +20,7 @@
 
 namespace {
 
-// Draws with gb::VulkanBackend, with validation enabled in every build, so a
-// release build (which needs no debug runtime) can be run directly and still
-// reports validation errors.
+// Draws with gb::VulkanBackend.
 class VulkanRenderCheckBackend final : public RenderCheckBackend {
  public:
   // `window` must outlive this.
@@ -79,6 +77,8 @@ bool VulkanRenderCheckBackend::Init() {
     LOG(ERROR) << "Could not create Vulkan window";
     return false;
   }
+  // Validation is enabled in every build, so a release build (which needs no
+  // debug runtime) can be run directly and still reports validation errors.
   owned_backend_ = gb::VulkanBackend::Create(
       gb::ContextBuilder()
           .SetValue<std::string>(gb::VulkanBackend::kKeyAppName, "Render Check")
