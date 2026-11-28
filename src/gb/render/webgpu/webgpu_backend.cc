@@ -16,10 +16,13 @@
 #include "absl/log/log.h"
 #include "absl/memory/memory.h"
 #include "gb/render/webgpu/webgpu_binding_layout.h"
+#include "gb/render/webgpu/webgpu_depth_copy.h"
 #include "gb/render/webgpu/webgpu_format.h"
 #include "gb/render/webgpu/webgpu_mesh_pool_buffers.h"
+#include "gb/render/webgpu/webgpu_pass.h"
 #include "gb/render/webgpu/webgpu_render_buffer.h"
 #include "gb/render/webgpu/webgpu_render_pipeline.h"
+#include "gb/render/webgpu/webgpu_render_target.h"
 #include "gb/render/webgpu/webgpu_shader_code.h"
 #include "gb/render/webgpu/webgpu_texture.h"
 #include "gb/render/webgpu/webgpu_texture_array.h"
@@ -35,12 +38,11 @@ namespace {
 constexpr wgpu::TextureFormat kCanvasFormat = wgpu::TextureFormat::RGBA8Unorm;
 constexpr wgpu::TextureFormat kFrameFormat =
     wgpu::TextureFormat::RGBA8UnormSrgb;
-constexpr wgpu::TextureFormat kDepthFormat = wgpu::TextureFormat::Depth32Float;
 
 // What the frame's pipelines draw into.
 constexpr WebGpuPassKind kFrameKind = {
     .color_format = kFrameFormat,
-    .depth_format = kDepthFormat,
+    .depth_format = kWebGpuDepthFormat,
     .sample_count = WebGpuBackend::kSampleCount,
 };
 
@@ -50,23 +52,17 @@ constexpr int kCopyRowAlignment = 256;
 constexpr uint64_t kWaitTimeoutNs =
     uint64_t{WebGpuBackend::kWaitTimeoutSecs} * 1'000'000'000;
 
-wgpu::Texture CreateFrameTexture(const wgpu::Device& device,
-                                 wgpu::TextureFormat format, int width,
-                                 int height, int sample_count,
-                                 wgpu::TextureUsage usage) {
-  wgpu::TextureDescriptor descriptor;
-  descriptor.usage = usage;
-  descriptor.size = {static_cast<uint32_t>(width),
-                     static_cast<uint32_t>(height), 1};
-  descriptor.format = format;
-  descriptor.sampleCount = static_cast<uint32_t>(sample_count);
-  return device.CreateTexture(&descriptor);
+// Returns what pipelines draw into in `view`'s pass.
+const WebGpuPassKind& GetPassKind(const RenderView* view) {
+  const auto* pass = static_cast<const WebGpuPass*>(view->GetPass());
+  return pass != nullptr ? pass->GetKind() : kFrameKind;
 }
 
-// Returns `pipeline`'s WebGPU pipeline for the frame, or null if it can't be
-// made (which was logged).
-wgpu::RenderPipeline GetFramePipeline(RenderPipeline* pipeline) {
-  return static_cast<WebGpuRenderPipeline*>(pipeline)->Get(kFrameKind);
+// Returns `pipeline`'s WebGPU pipeline for a kind of pass, or null if it can't
+// be made (which was logged).
+wgpu::RenderPipeline GetPassPipeline(RenderPipeline* pipeline,
+                                     const WebGpuPassKind& kind) {
+  return static_cast<WebGpuRenderPipeline*>(pipeline)->Get(kind);
 }
 
 // Returns true if `indirect`'s draws are within its buffer, logging an error if
@@ -119,6 +115,12 @@ WebGpuBackend::WebGpuBackend(ValidatedContext context)
       canvas_selector_(context_.GetValue<std::string>(kKeyCanvasSelector)) {}
 
 WebGpuBackend::~WebGpuBackend() {
+  // Once one wait fails (as when the device is lost), the rest would too.
+  while (!frames_in_flight_.empty()) {
+    if (!WaitForOldestFrame()) {
+      frames_in_flight_.clear();
+    }
+  }
   DoAfterFrame();
   DestroyFrameTextures();
   if (surface_ != nullptr) {
@@ -130,6 +132,10 @@ WebGpuBackend::~WebGpuBackend() {
 
 bool WebGpuBackend::Init() {
   if (!InitDevice() || !InitSurface()) {
+    return false;
+  }
+  depth_copy_ = WebGpuDepthCopy::Create(this);
+  if (depth_copy_ == nullptr) {
     return false;
   }
   UpdateFrameSize();
@@ -481,8 +487,10 @@ bool WebGpuBackend::CanFilter(RenderInternal, TextureFormat format) const {
     // Held as RGBA8Unorm (see GetWebGpuFormat()).
     case TextureFormat::kRgba4:
       return true;
+
+    // Sampled through its copy (see WebGpuRenderTarget), which is filterable.
     case TextureFormat::kDepth:
-      return false;
+      return true;
   }
   return false;
 }
@@ -527,12 +535,18 @@ VolumeTexture* WebGpuBackend::CreateVolumeTexture(
                                      height, depth, options, format);
 }
 
-RenderTarget* WebGpuBackend::CreateRenderTarget(RenderInternal, ResourceEntry,
-                                                TextureFormat,
-                                                const RenderTargetSize&, int,
-                                                int, const SamplerOptions&) {
-  LogUnsupported("render targets");
-  return nullptr;
+RenderTarget* WebGpuBackend::CreateRenderTarget(RenderInternal,
+                                                ResourceEntry entry,
+                                                TextureFormat format,
+                                                const RenderTargetSize& size,
+                                                int width, int height,
+                                                const SamplerOptions& options) {
+  if (!ValidateThread("Creating a render target") ||
+      !ValidateSamplerOptions(options, width, height)) {
+    return nullptr;
+  }
+  return WebGpuRenderTarget::Create(std::move(entry), this, format, size, width,
+                                    height, options);
 }
 
 std::unique_ptr<ShaderCode> WebGpuBackend::CreateShaderCode(RenderInternal,
@@ -552,11 +566,12 @@ std::unique_ptr<BindingLayout> WebGpuBackend::CreateBindingLayout(
   return WebGpuBindingLayout::Create(this, bindings);
 }
 
-std::unique_ptr<RenderPass> WebGpuBackend::CreatePass(RenderInternal,
-                                                      const RenderPassConfig&,
-                                                      int) {
-  LogUnsupported("passes");
-  return nullptr;
+std::unique_ptr<RenderPass> WebGpuBackend::CreatePass(
+    RenderInternal, const RenderPassConfig& config, int pass_order) {
+  if (!ValidateThread("Creating a pass")) {
+    return nullptr;
+  }
+  return WebGpuPass::Create(this, config, pass_order);
 }
 
 std::unique_ptr<RenderView> WebGpuBackend::CreateView(
@@ -632,8 +647,7 @@ std::unique_ptr<MeshPoolBuffers> WebGpuBackend::CreateMeshPoolBuffers(
 void WebGpuBackend::SetClearColor(RenderInternal, Pixel color) {
   // The frame is sRGB, so the clear color, as Vulkan takes it, is encoded as
   // the frame is written.
-  clear_color_ = {color.r / 255.0, color.g / 255.0, color.b / 255.0,
-                  color.a / 255.0};
+  clear_color_ = GetWebGpuClearColor(color);
 }
 
 void WebGpuBackend::SetDefaultBindings(RenderInternal,
@@ -641,8 +655,15 @@ void WebGpuBackend::SetDefaultBindings(RenderInternal,
   default_bindings_ = defaults;
 }
 
-bool WebGpuBackend::BeginFrame(RenderInternal, absl::Span<RenderPass* const>) {
+bool WebGpuBackend::BeginFrame(RenderInternal,
+                               absl::Span<RenderPass* const> passes) {
   in_frame_ = UpdateFrameSize();
+  if (in_frame_) {
+    frame_passes_.clear();
+    for (RenderPass* pass : passes) {
+      frame_passes_.push_back(static_cast<WebGpuPass*>(pass));
+    }
+  }
   return in_frame_;
 }
 
@@ -689,14 +710,13 @@ void WebGpuBackend::ResizeFrame(int width, int height) {
 
   DestroyFrameTextures();
   frame_color_ =
-      CreateFrameTexture(device_, kFrameFormat, width, height, kSampleCount,
-                         wgpu::TextureUsage::RenderAttachment);
+      CreateWebGpuDrawTexture(device_, kFrameFormat, width, height,
+                              kSampleCount, wgpu::TextureUsage::None);
   frame_depth_ =
-      CreateFrameTexture(device_, kDepthFormat, width, height, kSampleCount,
-                         wgpu::TextureUsage::RenderAttachment);
-  frame_texture_ = CreateFrameTexture(
-      device_, kFrameFormat, width, height, 1,
-      wgpu::TextureUsage::RenderAttachment | wgpu::TextureUsage::CopySrc);
+      CreateWebGpuDrawTexture(device_, kWebGpuDepthFormat, width, height,
+                              kSampleCount, wgpu::TextureUsage::None);
+  frame_texture_ = CreateWebGpuDrawTexture(device_, kFrameFormat, width, height,
+                                           1, wgpu::TextureUsage::CopySrc);
   frame_color_view_ = frame_color_.CreateView();
   frame_depth_view_ = frame_depth_.CreateView();
   frame_texture_view_ = frame_texture_.CreateView();
@@ -719,7 +739,7 @@ void WebGpuBackend::Draw(RenderInternal, RenderView* view,
                          BindingData* instance_data, RenderBuffer* vertices,
                          RenderBuffer* indices) {
   FrameDraw draw = {
-      .pipeline = GetFramePipeline(pipeline),
+      .pipeline = GetPassPipeline(pipeline, GetPassKind(view)),
       .view_group = GetViewGroup(view),
       .material_group = GetBindGroup(material_data),
       .instance_group = GetBindGroup(instance_data),
@@ -728,7 +748,7 @@ void WebGpuBackend::Draw(RenderInternal, RenderView* view,
       .draw = {.index_count = static_cast<uint32_t>(indices->GetSize())},
   };
   if (draw.CanDraw()) {
-    frame_draws_[view->GetOrder()].push_back(std::move(draw));
+    frame_draws_[view->GetPass()][view->GetOrder()].push_back(std::move(draw));
   }
 }
 
@@ -744,17 +764,19 @@ void WebGpuBackend::Draw(RenderInternal, RenderView* view,
   }
 
   // Each command changes `state`, which each draw is a copy of. A pipeline
-  // that can't be made for the frame (which was logged) draws nothing until
-  // the next.
+  // that can't be made for the view's pass (which was logged) draws nothing
+  // until the next.
+  const WebGpuPassKind& kind = GetPassKind(view);
   FrameDraw state = {
-      .pipeline = GetFramePipeline(first_pipeline->pipeline),
+      .pipeline = GetPassPipeline(first_pipeline->pipeline, kind),
       .view_group = GetViewGroup(view),
   };
-  std::vector<FrameDraw>& draws = frame_draws_[view->GetOrder()];
+  std::vector<FrameDraw>& draws =
+      frame_draws_[view->GetPass()][view->GetOrder()];
   for (const DrawCommand& command : commands) {
     switch (command.type) {
       case DrawCommand::Type::kPipeline:
-        state.pipeline = GetFramePipeline(command.pipeline);
+        state.pipeline = GetPassPipeline(command.pipeline, kind);
         break;
       case DrawCommand::Type::kVertices:
         state.vertices = GetBuffer(command.buffer);
@@ -809,20 +831,25 @@ void WebGpuBackend::Draw(RenderInternal, RenderView* view,
 }
 
 void WebGpuBackend::EncodeDraws(const wgpu::RenderPassEncoder& pass,
-                                FrameDimensions frame) {
+                                const RenderPass* frame_pass,
+                                FrameDimensions size) {
+  auto it = frame_draws_.find(frame_pass);
+  if (it == frame_draws_.end()) {
+    return;
+  }
   const FrameDraw none;
   const FrameDraw* last = &none;
-  WebGpuScissor scissor = GetWebGpuScissor(std::nullopt, frame);
+  WebGpuScissor scissor = GetWebGpuScissor(std::nullopt, size);
   const wgpu::Buffer* last_vertices = &none.vertices;
   const wgpu::Buffer* last_indices = &none.indices;
-  for (const auto& [order, draws] : frame_draws_) {
+  for (const auto& [order, draws] : it->second) {
     for (const FrameDraw& draw : draws) {
       // Each call reaches JavaScript, so state is only set as it changes. A
       // mesh pool's buffers are read now, after any growth was applied.
       if (draw.pipeline.Get() != last->pipeline.Get()) {
         pass.SetPipeline(draw.pipeline);
       }
-      if (const WebGpuScissor next = GetWebGpuScissor(draw.scissor, frame);
+      if (const WebGpuScissor next = GetWebGpuScissor(draw.scissor, size);
           next != scissor) {
         pass.SetScissorRect(next.x, next.y, next.width, next.height);
         scissor = next;
@@ -867,12 +894,20 @@ void WebGpuBackend::EncodeDraws(const wgpu::RenderPassEncoder& pass,
       last_indices = indices;
     }
   }
-  // A view order drawn this frame keeps its vector's capacity for the next.
-  std::erase_if(frame_draws_,
-                [](const auto& entry) { return entry.second.empty(); });
-  for (auto& [order, draws] : frame_draws_) {
-    draws.clear();
+}
+
+void WebGpuBackend::ClearFrameDraws() {
+  // A pass and view order drawn this frame keep their vector's capacity for
+  // the next. One not drawn in this frame (as a destroyed pass) is removed.
+  for (auto& [pass, view_draws] : frame_draws_) {
+    std::erase_if(view_draws,
+                  [](const auto& entry) { return entry.second.empty(); });
+    for (auto& [order, draws] : view_draws) {
+      draws.clear();
+    }
   }
+  absl::erase_if(frame_draws_,
+                 [](const auto& entry) { return entry.second.empty(); });
 }
 
 void WebGpuBackend::EndFrame(RenderInternal) { DoEndFrame(nullptr, 0); }
@@ -927,8 +962,17 @@ void WebGpuBackend::DoEndFrame(const wgpu::Buffer& read_buffer,
   const wgpu::Extent3D frame_size = {static_cast<uint32_t>(frame.width),
                                      static_cast<uint32_t>(frame.height), 1};
 
+  // New and resized render targets are cleared as their changes are written,
+  // before the passes, which are encoded in order, before the frame.
   wgpu::CommandEncoder encoder = device_.CreateCommandEncoder();
   WritePending(encoder);
+  for (WebGpuPass* pass : frame_passes_) {
+    pass->Encode(encoder, *depth_copy_,
+                 [this, pass](const wgpu::RenderPassEncoder& render_pass,
+                              FrameDimensions size) {
+                   EncodeDraws(render_pass, pass, size);
+                 });
+  }
   wgpu::RenderPassColorAttachment color;
   color.view = frame_color_view_;
   color.resolveTarget = frame_texture_view_;
@@ -945,8 +989,10 @@ void WebGpuBackend::DoEndFrame(const wgpu::Buffer& read_buffer,
   pass_descriptor.colorAttachments = &color;
   pass_descriptor.depthStencilAttachment = &depth;
   wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&pass_descriptor);
-  EncodeDraws(pass, frame);
+  EncodeDraws(pass, nullptr, frame);
   pass.End();
+  ClearFrameDraws();
+  frame_passes_.clear();
 
   // The canvas has a new texture after every return to the browser, so it is
   // only taken here, as the frame is copied into it.
@@ -980,6 +1026,24 @@ void WebGpuBackend::DoEndFrame(const wgpu::Buffer& read_buffer,
   in_frame_ = false;
   ++frames_ended_;
   DoAfterFrame();
+  LimitFramesInFlight();
+}
+
+void WebGpuBackend::LimitFramesInFlight() {
+  frames_in_flight_.push_back(queue_.OnSubmittedWorkDone(
+      wgpu::CallbackMode::WaitAnyOnly,
+      [](wgpu::QueueWorkDoneStatus, wgpu::StringView) {}));
+  while (static_cast<int>(frames_in_flight_.size()) > kMaxFramesInFlight) {
+    WaitForOldestFrame();
+  }
+}
+
+bool WebGpuBackend::WaitForOldestFrame() {
+  // A frame that isn't drawn in time (which is logged) is no longer waited
+  // for: its future is dropped, as the next frame's wait covers it too.
+  const bool drawn = Wait(frames_in_flight_.front(), "a frame to be drawn");
+  frames_in_flight_.pop_front();
+  return drawn;
 }
 
 }  // namespace gb

@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "absl/base/thread_annotations.h"
@@ -19,6 +20,7 @@
 #include "gb/render/render_types.h"
 #include "gb/render/webgpu/webgpu_backend.h"
 #include "gb/render/webgpu/webgpu_format.h"
+#include "gb/render/webgpu/webgpu_render_target.h"
 #include "gb/render/webgpu/webgpu_texels.h"
 #include "gb/resource/resource.h"
 #include "webgpu/webgpu_cpp.h"
@@ -137,7 +139,8 @@ class WebGpuBindingData final : public BindingData, public WebGpuPendingWrite {
 
   const WebGpuBindingDataFactory* GetFactory() const { return factory_.get(); }
   // Returns the bind group, made again if a texture or storage buffer binding
-  // changed since it was last made. Returns null, having logged why, if it
+  // changed since it was last made, or a render target bound in it was
+  // resized. Returns null, having logged why, if it
   // can't be made, as a binding with nothing set has no default (before the
   // render system sets them, or after it clears them).
   const wgpu::BindGroup& GetBindGroup();
@@ -169,12 +172,24 @@ class WebGpuBindingData final : public BindingData, public WebGpuPendingWrite {
   // Logs, once, that a binding had no default to bind.
   static void LogMissingDefault();
 
-  // Returns the texels a texture binding of `binding_type` binds: those of
-  // `resource`, or of its default if it is null, or null if there is no
-  // default.
-  static const WebGpuTexels* GetTexels(BindingType binding_type,
-                                       Resource* resource,
-                                       const DefaultBindings& defaults);
+  // What a texture binding binds.
+  struct SampledTexture {
+    wgpu::TextureView view;
+    wgpu::Sampler sampler;
+
+    // Set for a render target, whose view changes as it is resized.
+    const WebGpuRenderTarget* target = nullptr;
+  };
+
+  // Returns what a texture binding of `binding_type` binds: `resource`, or its
+  // default if it is null, or nothing if there is no default.
+  static std::optional<SampledTexture> GetSampledTexture(
+      BindingType binding_type, Resource* resource,
+      const DefaultBindings& defaults);
+
+  // Returns true if a render target bound in the bind group has replaced its
+  // textures since the bind group was made.
+  bool HasTargetChanged() const;
 
   const std::shared_ptr<WebGpuBindingDataFactory> factory_;
 
@@ -187,6 +202,9 @@ class WebGpuBindingData final : public BindingData, public WebGpuPendingWrite {
 
   // Null until it is first made, and when a resource binding changed.
   wgpu::BindGroup bind_group_;
+
+  // The render targets bound in the bind group, with their versions then.
+  std::vector<std::pair<const WebGpuRenderTarget*, int>> bound_targets_;
 
   // The slot's CPU copy, and the bytes of it changed since the GPU was last
   // written.

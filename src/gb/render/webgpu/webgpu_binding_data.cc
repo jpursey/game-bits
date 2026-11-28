@@ -226,13 +226,24 @@ WebGpuBindingData::~WebGpuBindingData() {
 }
 
 const wgpu::BindGroup& WebGpuBindingData::GetBindGroup() {
-  if (bind_group_ == nullptr) {
+  if (bind_group_ == nullptr || HasTargetChanged()) {
     MakeBindGroup();
   }
   return bind_group_;
 }
 
+bool WebGpuBindingData::HasTargetChanged() const {
+  for (const auto& [target, version] : bound_targets_) {
+    if (target->GetVersion() != version) {
+      return true;
+    }
+  }
+  return false;
+}
+
 void WebGpuBindingData::MakeBindGroup() {
+  bind_group_ = nullptr;
+  bound_targets_.clear();
   const DefaultBindings& defaults = GetBackend()->GetDefaultBindings();
   std::vector<wgpu::BindGroupEntry> entries;
   const absl::Span<const WebGpuBindingDataFactory::Binding> bindings =
@@ -270,20 +281,24 @@ void WebGpuBindingData::MakeBindGroup() {
       case BindingType::kTexture:
       case BindingType::kTextureArray:
       case BindingType::kVolumeTexture: {
-        const WebGpuTexels* texels =
-            GetTexels(binding.binding_type, resource, defaults);
-        if (texels == nullptr) {
+        const std::optional<SampledTexture> sampled =
+            GetSampledTexture(binding.binding_type, resource, defaults);
+        if (!sampled.has_value()) {
           LogMissingDefault();
           return;
+        }
+        if (sampled->target != nullptr) {
+          bound_targets_.emplace_back(sampled->target,
+                                      sampled->target->GetVersion());
         }
         wgpu::BindGroupEntry& texture = entries.emplace_back();
         texture.binding = static_cast<uint32_t>(
             GetWgslBinding(index, WgslBindingKind::kResource));
-        texture.textureView = texels->GetView();
+        texture.textureView = sampled->view;
         wgpu::BindGroupEntry& sampler = entries.emplace_back();
         sampler.binding = static_cast<uint32_t>(
             GetWgslBinding(index, WgslBindingKind::kSampler));
-        sampler.sampler = texels->GetSampler();
+        sampler.sampler = sampled->sampler;
       } break;
     }
   }
@@ -295,39 +310,50 @@ void WebGpuBindingData::MakeBindGroup() {
   bind_group_ = GetBackend()->GetDevice().CreateBindGroup(&descriptor);
 }
 
-const WebGpuTexels* WebGpuBindingData::GetTexels(
-    BindingType binding_type, Resource* resource,
-    const DefaultBindings& defaults) {
+std::optional<WebGpuBindingData::SampledTexture>
+WebGpuBindingData::GetSampledTexture(BindingType binding_type,
+                                     Resource* resource,
+                                     const DefaultBindings& defaults) {
+  const WebGpuTexels* texels = nullptr;
   switch (binding_type) {
     case BindingType::kTexture: {
       const Texture* texture = resource != nullptr
                                    ? static_cast<Texture*>(resource)
                                    : defaults.texture;
-      return texture != nullptr
-                 ? static_cast<const WebGpuTexture*>(texture)->GetTexels()
-                 : nullptr;
-    }
+      if (texture != nullptr && texture->IsRenderTarget()) {
+        const auto* target = static_cast<const WebGpuRenderTarget*>(texture);
+        return SampledTexture{target->GetSampledView(), target->GetSampler(),
+                              target};
+      }
+      if (texture != nullptr) {
+        texels = static_cast<const WebGpuTexture*>(texture)->GetTexels();
+      }
+    } break;
     case BindingType::kTextureArray: {
       const TextureArray* texture_array =
           resource != nullptr ? static_cast<TextureArray*>(resource)
                               : defaults.texture_array;
-      return texture_array != nullptr
-                 ? static_cast<const WebGpuTextureArray*>(texture_array)
-                       ->GetTexels()
-                 : nullptr;
-    }
+      if (texture_array != nullptr) {
+        texels =
+            static_cast<const WebGpuTextureArray*>(texture_array)->GetTexels();
+      }
+    } break;
     case BindingType::kVolumeTexture: {
       const VolumeTexture* volume_texture =
           resource != nullptr ? static_cast<VolumeTexture*>(resource)
                               : defaults.volume_texture;
-      return volume_texture != nullptr
-                 ? static_cast<const WebGpuVolumeTexture*>(volume_texture)
-                       ->GetTexels()
-                 : nullptr;
-    }
+      if (volume_texture != nullptr) {
+        texels = static_cast<const WebGpuVolumeTexture*>(volume_texture)
+                     ->GetTexels();
+      }
+    } break;
     default:
-      return nullptr;
+      break;
   }
+  if (texels == nullptr) {
+    return std::nullopt;
+  }
+  return SampledTexture{texels->GetView(), texels->GetSampler()};
 }
 
 void WebGpuBindingData::LogMissingDefault() {
