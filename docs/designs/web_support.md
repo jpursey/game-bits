@@ -28,7 +28,7 @@ The project is done when:
 | Web platform | Every CL merged | [worklog](../worklog/web_platform.md) |
 | Programs in the browser | Every CL merged | [worklog](../worklog/programs_in_the_browser.md) |
 | WebGPU render backend | In progress | [worklog](../worklog/webgpu_render_backend.md) |
-| Files on the web | In progress | [worklog](../worklog/files_on_the_web.md) |
+| Files on the web | Every CL merged | [worklog](../worklog/files_on_the_web.md) |
 | Web demos | In progress | [worklog](../worklog/web_demos.md) |
 
 Each depends on the one above it, apart from *Files on the web*, which only
@@ -233,9 +233,9 @@ Changes outside the web's own files, as they are planned and then merged.
 | `tools/install-vulkan-sdk.sh` also installs `spirv-opt`, and `gb_wgsl_bindings_test` runs on every platform | WebGPU render backend | [79](https://github.com/jpursey/game-bits/pull/79) |
 | render-check chooses its backend through an interface of its own (`RenderCheckBackend`) | WebGPU render backend | |
 | `gb_pack_assets()` checks that each named asset is there | Files on the web | [86](https://github.com/jpursey/game-bits/pull/86) |
-| `templates/sdl` reads a file from its `assets` folder as it starts | Files on the web | |
+| `templates/sdl` reads a file from its `assets` folder as it starts | Files on the web | [96](https://github.com/jpursey/game-bits/pull/96) |
 | Block-world's shaders are compiled by the build, with `gb_embed_shader()` | Web demos | [89](https://github.com/jpursey/game-bits/pull/89) |
-| CI builds block-world on Linux and runs its walking script (`build-block-world-linux`) | Web demos | |
+| CI builds block-world on Linux and runs its walking script (`build-block-world-linux`) | Web demos | [91](https://github.com/jpursey/game-bits/pull/91) |
 | Block-world chooses its backend through an interface of its own (`BlockWorldBackend`) | Web demos | |
 | gb_imgui's font atlas is clamped to its edge, not to a transparent border, which draws the same pixels | WebGPU render backend | [83](https://github.com/jpursey/game-bits/pull/83) |
 | `Game`'s loops call the frame wait each frame, which does nothing outside a page | Programs in the browser | [80](https://github.com/jpursey/game-bits/pull/80) |
@@ -249,6 +249,19 @@ Changes outside the web's own files, as they are planned and then merged.
   storage all work. `SharedArrayBuffer` doesn't, and the page isn't
   cross-origin isolated. An artifact's page is at most 16 MB, and each file
   beside it 15 MB.
+- **A page as a Claude artifact** was checked by publishing `templates/sdl`
+  as one, private. The page is served as `index.html`, wrapped in the
+  artifact's own document (a white `body`, and its own `<head>`), with the
+  page's files beside it under their own names, so the page names its
+  program by its script, not by its own file name. The page's `<title>`
+  names the artifact. Files are served by extension, and an asset package
+  (`<name>.data`) has none it knows, so it is published as
+  `application/wasm`, which the page fetches as bytes all the same.
+- **SwiftShader's speed:** a frame of 1280 by 800 with four samples takes
+  about 0.18 seconds in headless Chromium in a cloud session. Frames that
+  are submitted faster than they are drawn pile up, until reading one back
+  times out, which is why the WebGPU plan has the backend wait once two
+  frames are in flight.
 - **Headless Chromium in a cloud session** (158, from Playwright, under
   `xvfb-run`) makes a WebGPU device on SwiftShader with
   `--enable-unsafe-webgpu --use-angle=swiftshader --enable-unsafe-swiftshader
