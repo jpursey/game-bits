@@ -455,8 +455,7 @@ Checked in this plan's experiments, on Linux in a cloud session:
 
 Not checked:
 - GitHub Pages serving the demos. (CL6b)
-- Block-world as an artifact: CL3b's session packaged it, but its permission
-  check refused the publish. (The owner)
+- Block-world's artifact, opened on a real GPU. (The owner)
 - A `resize` step with the canvas sized by CSS (CL4 keeps tools on
   `canvas=fixed`, so none needs it).
 - Mouse look and pointer lock by hand. (The owner)
@@ -498,6 +497,20 @@ as [this artifact](https://claude.ai/artifact/5Jh8d7k6NVKaXAeseDpWE2) from
   click (the keyboard reaches the canvas once it has been clicked). Every log
   line shows as an error in the console, as stderr goes to `console.error`,
   which the backlog's *A page's log lines by severity* covers.
+
+Block-world (CL3b) is published as one private
+[artifact](https://claude.ai/artifact/KMD6bwiyJpMNFEEgF3RTYK), not shared or
+pinned, with the owner's go-ahead, from the orchestrator's session (the CL3b
+session's permission check refused the publish, as the go-ahead reached it
+only through the orchestrator):
+- Built from CL3b's branch (062bdce), Release, without threads, and packaged
+  by `tools/package-artifact.sh`: `block_world.html` 3,088 bytes
+  (`text/html`), `.js` 211,952 (`text/javascript`), `.wasm` 2,173,253 and
+  `.data` 340,892 (both `application/wasm`). The tool took all four on the
+  first call, with no warnings. The packaged page passed `walk.txt` from the
+  package's folder first.
+- The packaged copy's static `<title>`, "Game Bits", was made "Block World"
+  by hand, as the page's own `<title>` names the artifact.
 
 Checked on the published site, https://jpursey.github.io/game-bits/, after
 CL6a's first deploy (Pages run
