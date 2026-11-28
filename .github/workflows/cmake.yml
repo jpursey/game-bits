@@ -14,14 +14,16 @@ on:
 # The Vulkan SDK every job but the web ones builds with (see
 # .github/actions/vulkan-sdk), which the devcontainer
 # (.devcontainer/devcontainer.json) also installs, the Emscripten SDK the web
-# jobs build with (see .github/actions/emsdk), and the Playwright that runs
-# pages in headless Chromium (see .github/actions/playwright), which is the
-# version cloud sessions have. The Pages workflow (pages.yml) builds the web
-# site with the same EMSDK_VERSION, so both change together.
+# jobs build with (see .github/actions/emsdk), the Playwright that runs pages in
+# headless Chromium (see .github/actions/playwright), which is the version cloud
+# sessions have, and the naga a web build converts shaders to WGSL with (see
+# .github/actions/naga). The Pages workflow (pages.yml) builds the web site with
+# the same EMSDK_VERSION, so both change together.
 env:
   VULKAN_SDK_VERSION: 1.4.363.1
   EMSDK_VERSION: 7.0.1
   PLAYWRIGHT_VERSION: 1.63.0
+  NAGA_VERSION: 30.0.2
 
 # A newer run for the same branch cancels one still in progress.
 concurrency:
@@ -31,9 +33,9 @@ concurrency:
 # Every job runs at once: build-windows-release, build-windows-debug,
 # build-block-world (Windows, Release), build-block-world-linux (Release),
 # build-render-check-windows and build-render-check-linux (Release),
-# build-templates-windows and build-templates-linux (Release),
-# build-web-template, build-linux-debug, build-linux-release, build-web, and
-# build-web-threads.
+# build-render-check-web (Release), build-templates-windows and
+# build-templates-linux (Release), build-web-template, build-linux-debug,
+# build-linux-release, build-web, and build-web-threads.
 jobs:
   build-windows:
     name: build-windows-${{ matrix.config }}
@@ -208,6 +210,77 @@ jobs:
       with:
         name: render-check-frames
         path: out/run/
+        if-no-files-found: ignore
+
+  # RenderCheck for the web, drawing with WebGpuBackend, with each of its scripts
+  # run as a page in headless Chromium, on SwiftShader. Its shaders are built
+  # with glslc and spirv-opt from the Vulkan SDK, and converted to WGSL with
+  # naga. On SwiftShader, mesh_pools.txt runs past run-program.sh's 60 s default,
+  # so each script may run for 240 s, and the job for long enough to run them
+  # all.
+  build-render-check-web:
+    name: build-render-check-web
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        submodules: "recursive"
+
+    # run-program.sh runs a page under xvfb-run too.
+    - name: Install packages
+      run: sudo tools/install-linux-packages.sh
+
+    - name: Install the Vulkan SDK
+      uses: ./.github/actions/vulkan-sdk
+
+    - name: Install naga
+      uses: ./.github/actions/naga
+
+    - name: Install the Emscripten SDK
+      uses: ./.github/actions/emsdk
+
+    - name: Install Playwright
+      uses: ./.github/actions/playwright
+
+    - name: Build RenderCheck for the web
+      working-directory: ${{github.workspace}}
+      run: |
+        emcmake cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -S examples/render-check -B examples/render-check/out/build/web
+        cmake --build examples/render-check/out/build/web --target render_check
+
+    # Every script runs, even after one fails, so all their frames are uploaded.
+    - name: Run RenderCheck's scripts as a page
+      working-directory: ${{github.workspace}}
+      run: |
+        failed=0
+        for script in examples/render-check/scripts/*.txt; do
+          echo "::group::$script"
+          start=$(date +%s)
+          tools/run-program.sh --exe bin/render_check.html --script "$script" --timeout-secs 240 --out-dir "out/run/render_check/$(basename "$script" .txt)" || failed=1
+          echo "$script took $(( $(date +%s) - start )) seconds"
+          echo "::endgroup::"
+        done
+        exit $failed
+
+    - name: Show the pages' logs
+      if: failure()
+      working-directory: ${{github.workspace}}
+      run: |
+        shopt -s nullglob
+        for log in out/run/render_check/*/stderr.txt; do
+          echo "::group::$log"
+          cat "$log"
+          echo "::endgroup::"
+        done
+
+    - name: Upload RenderCheck's frames
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: render-check-web-frames
+        path: out/run/render_check/
         if-no-files-found: ignore
 
   # Each template is its own project, as a new project copied from it is, so it

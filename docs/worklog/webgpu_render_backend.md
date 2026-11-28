@@ -926,6 +926,14 @@ pool), multisampling toggled with a pilot command where `passes.txt` clicks:
   `mesh_pools.txt` fit `run-program.sh`'s 60 s timeout; it passes with
   `--timeout-secs 300`. The same scripts take 3 to 10 s each on Linux, on
   lavapipe. (CL8b)
+- On a CI runner, in CL9's `build-render-check-web` job (its first run), the
+  same scripts took `gui.txt` 39 s, `instances.txt` 23 s, `mesh_pools.txt`
+  73 s, `passes.txt` 35 s, `scene.txt` 25 s, `texture_arrays.txt` 24 s, and
+  `textures.txt` 26 s: 245 s in all, about 0.25 s a frame, a little faster
+  than in a cloud session. Building render-check for the web took 4.1
+  minutes, and the job 9.5 minutes, beside the Windows jobs' 15. So each page
+  run may take 240 s (`--timeout-secs`, about three times `mesh_pools.txt`'s),
+  and the job 45 minutes, enough for all seven to reach theirs. (CL9)
 - `instances.txt`'s GPU bytes stay level as it recreates every instance each
   frame (47.75 MB before, during, and after), as Linux's do. (CL8b)
 - `textures.txt` failed on the page at first: the WebGPU backend logged an
@@ -960,7 +968,6 @@ Not checked:
   from SwiftShader's. The copy is right either way. (The owner, by hand, after
   CL8b.)
 - Texture arrays beyond 256 layers where an adapter allows them.
-- Installing `naga` in CI, and its cache. (CL9)
 - A web build with threads, which nothing checks.
 
 ## CLs
@@ -1169,7 +1176,7 @@ Depends on: CL2, CL6, CL7, CL8a, *Programs in the browser* CL5.
   other difference and why.
 - Web: `instances.txt`'s GPU bytes stay level as it recreates resources.
 
-### CL9 [ ] CI: render-check in a headless browser
+### CL9 [x] CI: render-check in a headless browser
 
 Depends on: CL8b, *Programs in the browser* CL6.
 

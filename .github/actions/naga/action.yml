@@ -1,0 +1,33 @@
+# Installs naga, which a web build converts each embedded shader to WGSL with,
+# at the workflow's NAGA_VERSION, cached between runs, and puts it on the PATH
+# for the job's later steps. It runs on Linux, and needs the repository checked
+# out first.
+name: naga
+description: Installs naga and puts it on the PATH.
+
+runs:
+  using: composite
+  steps:
+  - name: Restore naga
+    id: cache
+    uses: actions/cache/restore@v6
+    with:
+      path: ~/naga
+      key: naga-${{ runner.os }}-${{ env.NAGA_VERSION }}-${{ hashFiles('tools/install-naga.sh') }}
+
+  - name: Install naga
+    if: steps.cache.outputs.cache-hit != 'true'
+    shell: bash
+    run: tools/install-naga.sh ~/naga "$NAGA_VERSION"
+
+  # Saved right after it is installed, so a job that fails later still keeps it.
+  - name: Cache naga
+    if: steps.cache.outputs.cache-hit != 'true'
+    uses: actions/cache/save@v6
+    with:
+      path: ~/naga
+      key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  - name: Use naga
+    shell: bash
+    run: echo "$HOME/naga/bin" >> $GITHUB_PATH
