@@ -10,6 +10,7 @@
 #include <optional>
 
 #include "absl/types/span.h"
+#include "gb/render/draw_list.h"
 #include "gb/render/render_types.h"
 #include "webgpu/webgpu_cpp.h"
 
@@ -108,6 +109,26 @@ enum class WgslBindingKind {
 inline constexpr int GetWgslBinding(int index, WgslBindingKind kind) {
   return 2 * index + (kind == WgslBindingKind::kSampler ? 1 : 0);
 }
+
+//==============================================================================
+// Scissors
+//==============================================================================
+
+// A scissor rectangle as WebGPU takes it, in pixels.
+struct WebGpuScissor {
+  bool operator==(const WebGpuScissor&) const = default;
+
+  uint32_t x = 0;
+  uint32_t y = 0;
+  uint32_t width = 0;
+  uint32_t height = 0;
+};
+
+// Returns `rect` clipped to a frame of `frame` size, or the whole frame if
+// `rect` is unset. WebGPU fails a scissor outside the frame, where Vulkan clips
+// it.
+WebGpuScissor GetWebGpuScissor(const std::optional<DrawCommand::Rect>& rect,
+                               FrameDimensions frame);
 
 }  // namespace gb
 

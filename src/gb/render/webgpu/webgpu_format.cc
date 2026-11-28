@@ -156,4 +156,19 @@ void WebGpuPendingBytes::Write(const wgpu::Queue& queue,
   pending_.reset();
 }
 
+WebGpuScissor GetWebGpuScissor(const std::optional<DrawCommand::Rect>& rect,
+                               FrameDimensions frame) {
+  const uint32_t width = static_cast<uint32_t>(std::max(frame.width, 0));
+  const uint32_t height = static_cast<uint32_t>(std::max(frame.height, 0));
+  if (!rect.has_value()) {
+    return {.width = width, .height = height};
+  }
+  const uint32_t x = std::min<uint32_t>(rect->x, width);
+  const uint32_t y = std::min<uint32_t>(rect->y, height);
+  return {.x = x,
+          .y = y,
+          .width = std::min<uint32_t>(rect->width, width - x),
+          .height = std::min<uint32_t>(rect->height, height - y)};
+}
+
 }  // namespace gb

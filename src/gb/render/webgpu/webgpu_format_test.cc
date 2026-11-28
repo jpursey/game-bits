@@ -6,6 +6,7 @@
 #include "gb/render/webgpu/webgpu_format.h"
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include "gmock/gmock.h"
@@ -130,6 +131,24 @@ TEST(WebGpuFormatTest, PendingBytesAddReportsTheFirstChange) {
   EXPECT_TRUE(pending.Add(8, 12));
   EXPECT_FALSE(pending.Add(0, 4));
   EXPECT_FALSE(pending.Add(20, 24));
+}
+
+TEST(WebGpuFormatTest, Scissor) {
+  const FrameDimensions frame = {640, 360};
+  EXPECT_EQ(GetWebGpuScissor(std::nullopt, frame),
+            (WebGpuScissor{0, 0, 640, 360}));
+  EXPECT_EQ(GetWebGpuScissor(DrawCommand::Rect{10, 20, 30, 40}, frame),
+            (WebGpuScissor{10, 20, 30, 40}));
+
+  // Past the frame's right and bottom edges, it is clipped to them.
+  EXPECT_EQ(GetWebGpuScissor(DrawCommand::Rect{600, 300, 100, 100}, frame),
+            (WebGpuScissor{600, 300, 40, 60}));
+  EXPECT_EQ(GetWebGpuScissor(DrawCommand::Rect{0, 0, 5000, 5000}, frame),
+            (WebGpuScissor{0, 0, 640, 360}));
+
+  // Wholly outside the frame, it is empty.
+  EXPECT_EQ(GetWebGpuScissor(DrawCommand::Rect{700, 400, 10, 10}, frame),
+            (WebGpuScissor{640, 360, 0, 0}));
 }
 
 }  // namespace

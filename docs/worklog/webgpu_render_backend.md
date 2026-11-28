@@ -754,8 +754,8 @@ change each frame) run with `tools/run-program.sh`:
   shader doesn't read: the pipeline doesn't know which the shader reads.
 - Each draw sets only the pipeline, bind groups, and buffers that differ from
   the draw before it, as each call reaches JavaScript.
-- Draws are kept by view order only. CL6 and CL7 key them by pass, then view
-  order, as the plan's Frames section has it.
+- Draws are kept by view order only. CL7 keys them by pass, then view order,
+  as the plan's Frames section has it (CL6 has no passes to key them by).
 - Vertex attributes are packed as Vulkan's are. WebGPU needs each attribute's
   offset to be a multiple of 4 (or of its size, if smaller), and the vertex's
   size a multiple of 4, so a vertex type that packs otherwise fails to create
@@ -817,7 +817,62 @@ own, at the GUI's sizes:
   missing. Textures are never replaced, so no version numbers are needed
   until render targets (CL7).
 
+Settled by CL6, with a scratch page drawing render-check's mesh pools section
+(its shapes, `pool.vert`, and the same draws, from a 32-bit pool that starts
+at 16 vertices and triangles), with a fragment shader that colors each draw
+by its first instance in place of `storage.frag`, whose storage buffer binding
+is CL5's. Below the two rows, three more draw lists draw the row again: one
+with a scissor around half of it, one with none, and one with a scissor past
+the frame's edges. It was run with a shape replaced each frame for 126 frames,
+saving a frame every 30:
+- The direct row and the indirect row match pixel for pixel in every frame,
+  as the shapes turn and the pool grows to 128 vertices and triangles. A
+  16-bit pool draws the same frames, byte for byte, so 16-bit index writes
+  that start or end within a 4-byte word are right.
+- A draw list's scissor clips only its own draws: the next draw list draws
+  whole. WebGPU fails a scissor outside the frame, where Vulkan clips it, so
+  the backend clips it to the frame (`GetWebGpuScissor()`, unit tested). No
+  WebGPU error is logged.
+- A draw list's commands become draws when `Draw()` is called, each holding
+  what it draws with, as a mesh's draw does, so what a draw list names may be
+  destroyed before the frame ends. A mesh pool's buffers are the exception: a
+  draw holds the pool's `Buffers`, read as the frame is encoded, so a draw
+  made before the pool grows in the same frame reads the grown buffers, which
+  hold what was written after the growth. A pool destroyed in a frame writes
+  its pending growth and writes as it is destroyed, as a buffer does. As on
+  Vulkan, a draw list that sets a pool and then vertices of its own keeps the
+  pool's indices.
+- Growth makes the larger buffers as the frame ends, and copies the old
+  contents in with a command buffer of its own, submitted before the pool's
+  writes: the queue orders its writes and submissions as they are made, and a
+  copy in the frame's own commands would land after the writes, overwriting
+  them. This is the ordering CL3's notes said a CL adding commands must do.
+- `DrawCommand::kIndirect` is one `DrawIndexedIndirect()` for each `MeshDraw`
+  (WebGPU has no multi-draw), at the storage buffer's value size apart (20
+  bytes). Draws past the end of the storage buffer are skipped with an error,
+  as WebGPU would fail the whole frame for them.
+- A mesh pool takes writes and growth on any thread, under its own mutex, and
+  uses WebGPU only on the main thread, as the frame ends. Its vertices must
+  be a whole number of 4-byte words, which every pipeline's vertices already
+  are; a pool whose aren't fails to create with an error. Its indices are
+  also kept on the CPU, for the bytes around a 16-bit write. A pool is
+  destroyed on the main thread, as the backend's other resources are.
+- A reuse ticket is the number of frames ended, so while no frame ends (a
+  canvas with no size), freed space isn't reused and the pool grows instead.
+- Once CL5 bound textures, the same page drew two ImGui windows through
+  `ImGuiInstance`'s draw list: the font atlas's text, solid colors, a
+  checkbox, and in a small window, text clipped by scissors at its right and
+  bottom edges. The pool's rows were the same, pixel for pixel, as without
+  the GUI. As with a mesh's draw, a draw list's draw whose bind group can't
+  be made (which is logged) draws nothing.
+
 Not checked:
+- A piloted page submits its frames as fast as it makes them, faster than
+  SwiftShader draws them, so they back up: the scratch page timed out reading
+  back a frame (10 seconds) after 300 frames without one, drawing only nine
+  small shapes. A frame read back waits for every frame before it, so saving
+  frames often keeps it short. render-check's scripts, which run hundreds of
+  frames between saves, need frames paced to the GPU. (CL8)
 - A real GPU: Chrome on Windows (whose canvas prefers `bgra8unorm`) with the
   canvas configured as `rgba8unorm`, and whether its sRGB resolve differs
   from SwiftShader's. The copy is right either way. (The owner, by hand, after
@@ -965,7 +1020,7 @@ Depends on: CL4.
   in render-check's Linux frames (`textures.txt`, `texture_arrays.txt`).
 - A texture array of 257 layers fails with an error naming the limit.
 
-### CL6 [ ] render: draw lists, mesh pools, and indirect draws
+### CL6 [x] render: draw lists, mesh pools, and indirect draws
 
 Depends on: CL4.
 
