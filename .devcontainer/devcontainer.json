@@ -48,24 +48,13 @@
   // with its submodules. SDL's history is shallow (.gitmodules), and the
   // others' files are fetched only for the commit checked out.
   "updateContentCommand": "git submodule update --init --jobs 8 --filter=blob:none",
-  // VS Code's settings in the container only, so they never change a local
-  // checkout's IDE setup.
+  // VS Code's extensions in the container. Its settings are in
+  // .vscode/settings.json, shared with local checkouts.
   "customizations": {
     "vscode": {
       // CMake Tools builds, runs, and tests from the CMake panel and the status
       // bar. C/C++ debugs with gdb.
-      "extensions": ["ms-vscode.cmake-tools", "ms-vscode.cpptools"],
-      "settings": {
-        // Game Bits itself, with its unit tests, and render-check, which is a
-        // CMake project of its own.
-        "cmake.sourceDirectory": [
-          "${workspaceFolder}",
-          "${workspaceFolder}/examples/render-check"
-        ],
-        // Source Control shows only Game Bits' own changes, not the
-        // submodules', and doesn't warn that there are too many to open.
-        "git.detectSubmodules": false
-      }
+      "extensions": ["ms-vscode.cmake-tools", "ms-vscode.cpptools"]
     }
   }
 }

@@ -336,6 +336,16 @@ that clangd reads, in its build directory. The examples and templates have the
 same presets. When making your own project from a template, change the copy as
 desired for your project.
 
+CMake Tools builds, runs, debugs, and tests from its CMake panel and the status
+bar. [.vscode/settings.json](.vscode/settings.json) gives it three projects:
+Game Bits itself, with its unit tests, RenderCheck, and BlockWorld. Choose which
+one is active with the edit icon on Project Status's Folder entry, and configure
+it with the icon on its Configure entry, choosing a preset the first time. The
+Project Outline lists each project once it is configured. The unit tests run
+from the Test entry, or from the Testing view once they are built (until then,
+it fails to find their programs). A Debug build's programs need the debug CRT
+on the PATH to start, which VS Code doesn't add (see [CLAUDE.md](CLAUDE.md)).
+
 ### Building in a devcontainer
 
 [.devcontainer](.devcontainer) defines an Ubuntu 24.04 container with
@@ -360,18 +370,12 @@ sudo, which clears it). It renders on the CPU, with Mesa's lavapipe driver,
 which suits programs of ImGui's weight such as RenderCheck, but is far too slow
 for BlockWorld.
 
-In VS Code, the CMake Tools extension builds, runs, debugs, and tests from its
-CMake panel and the status bar. It has two projects: Game Bits itself, with its
-unit tests, and RenderCheck. Choose which one is active with the edit icon on
-Project Status's Folder entry, and configure it with the icon on its Configure
-entry. On its first configure, choose the `linux-clang-Debug` or
-`linux-clang-RelWithDebInfo` preset (see [Using VS Code](#using-vs-code)). The
-Project Outline lists each project once it is configured. Each builds in the
-same directories as the commands in [CLAUDE.md](CLAUDE.md). The unit tests run
-from the Test entry, or from the Testing view once they are built (until then,
-it fails to find their programs). A program run or debugged from VS Code appears on the desktop, as
-from the terminal. These settings are in `devcontainer.json`, so they apply
-only in the container.
+In VS Code, CMake Tools works as described in [Using VS Code](#using-vs-code),
+with the `linux-clang-Debug` and `linux-clang-RelWithDebInfo` presets, which
+build in the same directories as the commands in [CLAUDE.md](CLAUDE.md). Its
+extensions install in the background after the window first opens, so the CMake
+panel appears a minute or so later. A program run or debugged from VS Code
+appears on the desktop, as from the terminal.
 
 ### Building from the command line
 
@@ -529,7 +533,7 @@ Drawing in a page, with WebGPU, is still being added: see
 The BlockWorld example is a voxel-style example that uses most of the Game Bits
 libraries and is a full example of how the different pieces can fit together.
 It is a separate CMake project, which pulls in Game Bits itself, so it is built
-either by opening `examples/block-world` as a folder in VS Code, or from the
+either as a project in VS Code (see [Using VS Code](#using-vs-code)), or from the
 command line:
 
 ```
