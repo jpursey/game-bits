@@ -264,11 +264,30 @@ bool WebGpuBackend::CreateInErrorScope(std::string_view what,
   return true;
 }
 
-bool WebGpuBackend::ValidateSamplerOptions(
-    const SamplerOptions& options) const {
+bool WebGpuBackend::ValidateSamplerOptions(const SamplerOptions& options,
+                                           int width, int height) const {
   if (options.address_mode == SamplerAddressMode::kClampBorder) {
     LOG(ERROR) << "WebGPU has no clamp to border: use kClampEdge";
     return false;
+  }
+  if (options.tile_size != 0 &&
+      (width % options.tile_size != 0 || height % options.tile_size != 0)) {
+    LOG(ERROR) << "Texture tile size " << options.tile_size
+               << " is not evenly divisible into dimensions " << width << ","
+               << height;
+    return false;
+  }
+  if (options.mipmap) {
+    if ((width & (width - 1)) != 0 || (height & (height - 1)) != 0) {
+      LOG(ERROR) << "Texture dimensions " << width << "," << height
+                 << " must be a power of two for mipmapping";
+      return false;
+    }
+    if ((options.tile_size & (options.tile_size - 1)) != 0) {
+      LOG(ERROR) << "Texture tile size " << options.tile_size
+                 << " must be a power of two for mipmapping";
+      return false;
+    }
   }
   return true;
 }
@@ -427,7 +446,7 @@ Texture* WebGpuBackend::CreateTexture(RenderInternal, ResourceEntry entry,
                                       int height, const SamplerOptions& options,
                                       TextureFormat format) {
   if (!ValidateThread("Creating a texture") ||
-      !ValidateSamplerOptions(options)) {
+      !ValidateSamplerOptions(options, width, height)) {
     return nullptr;
   }
   return WebGpuTexture::Create(std::move(entry), this, volatility, width,
@@ -439,7 +458,7 @@ TextureArray* WebGpuBackend::CreateTextureArray(
     int width, int height, const SamplerOptions& options,
     TextureFormat format) {
   if (!ValidateThread("Creating a texture array") ||
-      !ValidateSamplerOptions(options)) {
+      !ValidateSamplerOptions(options, width, height)) {
     return nullptr;
   }
   return WebGpuTextureArray::Create(std::move(entry), this, volatility, count,
@@ -451,7 +470,7 @@ VolumeTexture* WebGpuBackend::CreateVolumeTexture(
     int height, int depth, const SamplerOptions& options,
     TextureFormat format) {
   if (!ValidateThread("Creating a volume texture") ||
-      !ValidateSamplerOptions(options)) {
+      !ValidateSamplerOptions(options, width, height)) {
     return nullptr;
   }
   return WebGpuVolumeTexture::Create(std::move(entry), this, volatility, width,
@@ -652,15 +671,24 @@ void WebGpuBackend::Draw(RenderInternal, RenderView* view,
   if (frame_pipeline == nullptr) {
     return;
   }
+
+  // Neither does one whose bind groups can't be made (which was logged).
+  wgpu::BindGroup view_group = static_cast<WebGpuView*>(view)
+                                   ->GetWebGpuViewBindingData()
+                                   ->GetBindGroup();
+  wgpu::BindGroup material_group =
+      static_cast<WebGpuBindingData*>(material_data)->GetBindGroup();
+  wgpu::BindGroup instance_group =
+      static_cast<WebGpuBindingData*>(instance_data)->GetBindGroup();
+  if (view_group == nullptr || material_group == nullptr ||
+      instance_group == nullptr) {
+    return;
+  }
   frame_draws_[view->GetOrder()].push_back({
       .pipeline = std::move(frame_pipeline),
-      .view_group = static_cast<WebGpuView*>(view)
-                        ->GetWebGpuViewBindingData()
-                        ->GetBindGroup(),
-      .material_group =
-          static_cast<WebGpuBindingData*>(material_data)->GetBindGroup(),
-      .instance_group =
-          static_cast<WebGpuBindingData*>(instance_data)->GetBindGroup(),
+      .view_group = std::move(view_group),
+      .material_group = std::move(material_group),
+      .instance_group = std::move(instance_group),
       .vertices = static_cast<WebGpuRenderBuffer*>(vertices)->GetBuffer(),
       .indices = static_cast<WebGpuRenderBuffer*>(indices)->GetBuffer(),
       .index_count = static_cast<uint32_t>(indices->GetSize()),

@@ -311,8 +311,11 @@ the stages of the binding's `shader_types`:
   mark, as Vulkan's descriptor sets track theirs.
 - Limits, each failing the layout or pipeline with an error: a binding index
   above 499 (WebGPU numbers bindings below `maxBindingsPerBindGroup`, 1000),
-  and more constants bindings in a stage, across a pipeline's three sets,
-  than the device allows (`maxUniformBuffersPerShaderStage`, 12 by default),
+  and more constants, storage buffer, or texture bindings in a stage, across
+  a pipeline's three sets, than the device allows
+  (`maxUniformBuffersPerShaderStage`, 12 by default,
+  `maxStorageBuffersPerShaderStage`, 8, and the smaller of
+  `maxSampledTexturesPerShaderStage` and `maxSamplersPerShaderStage`, 16),
   which `WebGpuRenderPipeline` counts before WebGPU sees the layout.
 
 **Brittleness:** the numbering is computed in two places, the CMake script
@@ -779,8 +782,20 @@ own, at the GUI's sizes:
   use: render-check's "Update part of the drawn texture" check, which expects
   it to fail, logs an error on the web. CL8 makes that expectation the
   backend's. Part of a layer of a mipmapped `kStaticWrite` texture fails, as
-  on Vulkan, as its mip levels are made from the whole layer. A texture
-  array's layers have mip levels, as Vulkan's do; a volume texture has none.
+  on Vulkan, as its mip levels are made from the whole layer; it fails even
+  after the whole layer was written in the same frame, which Vulkan allows,
+  as it keeps the layer until the frame ends. A texture array's layers have
+  mip levels, as Vulkan's do; a volume texture has none. Each write makes
+  the whole mip chain of each layer it touches again, from a new buffer, as
+  Vulkan does from its host buffer, so painting a texture each frame costs a
+  resize of every layer painted.
+- A texture's size and tile size are checked as Vulkan checks them (a tile
+  size dividing the size, and powers of two for mipmaps), so a texture that
+  fails there fails here too, rather than reading past its layer's edge as
+  its mip levels are made.
+- A binding with nothing set, drawn when the render system has no defaults
+  (before it sets them, or after it clears them), draws nothing, with an
+  error, rather than an invalid bind group.
 - A texture array of 257 layers fails with an error naming the limit (256),
   and no WebGPU error.
 - Vulkan's `maxLod` (from the tile size, or the texture's size without
@@ -923,7 +938,7 @@ Depends on: CL1, CL3.
 - A material with `RasterMode::kLine`, and a shader with an error, each fail
   to create with an error and no uncaptured WebGPU error.
 
-### CL5 [~] render: textures, samplers, and storage buffers
+### CL5 [x] render: textures, samplers, and storage buffers
 
 Depends on: CL4.
 

@@ -267,9 +267,11 @@ class WebGpuBackend final : public RenderBackend {
 
   FrameDimensions DoGetFrameDimensions() const;
 
-  // Returns true if WebGPU can sample with `options`, logging why not if it
-  // can't.
-  bool ValidateSamplerOptions(const SamplerOptions& options) const;
+  // Returns true if WebGPU can sample a texture of this size with `options`,
+  // logging why not if it can't. The size and tile size are checked as the
+  // Vulkan backend checks them.
+  bool ValidateSamplerOptions(const SamplerOptions& options, int width,
+                              int height) const;
 
   // Logs that `what` isn't supported by the backend yet.
   void LogUnsupported(std::string_view what) const;

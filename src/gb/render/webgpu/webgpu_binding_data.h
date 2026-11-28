@@ -137,7 +137,9 @@ class WebGpuBindingData final : public BindingData, public WebGpuPendingWrite {
 
   const WebGpuBindingDataFactory* GetFactory() const { return factory_.get(); }
   // Returns the bind group, made again if a texture or storage buffer binding
-  // changed since it was last made.
+  // changed since it was last made. Returns null, having logged why, if it
+  // can't be made, as a binding with nothing set has no default (before the
+  // render system sets them, or after it clears them).
   const wgpu::BindGroup& GetBindGroup();
 
   void WritePending(const wgpu::Queue& queue,
@@ -160,11 +162,16 @@ class WebGpuBindingData final : public BindingData, public WebGpuPendingWrite {
   // Returns the binding at `index`, or null if there is none.
   const WebGpuBindingDataFactory::Binding* FindBinding(int index) const;
 
-  // Makes the bind group from the slot and what is bound.
+  // Makes the bind group from the slot and what is bound. Leaves it null,
+  // having logged why, if a binding with nothing set has no default.
   void MakeBindGroup();
 
+  // Logs, once, that a binding had no default to bind.
+  static void LogMissingDefault();
+
   // Returns the texels a texture binding of `binding_type` binds: those of
-  // `resource`, or of its default if it is null.
+  // `resource`, or of its default if it is null, or null if there is no
+  // default.
   static const WebGpuTexels* GetTexels(BindingType binding_type,
                                        Resource* resource,
                                        const DefaultBindings& defaults);

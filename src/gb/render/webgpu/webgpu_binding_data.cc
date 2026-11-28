@@ -257,6 +257,10 @@ void WebGpuBindingData::MakeBindGroup() {
             resource != nullptr
                 ? GetRenderBuffer(static_cast<StorageBuffer*>(resource))
                 : defaults.storage_buffer;
+        if (buffer == nullptr) {
+          LogMissingDefault();
+          return;
+        }
         wgpu::BindGroupEntry& entry = entries.emplace_back();
         entry.binding = static_cast<uint32_t>(
             GetWgslBinding(index, WgslBindingKind::kResource));
@@ -268,6 +272,10 @@ void WebGpuBindingData::MakeBindGroup() {
       case BindingType::kVolumeTexture: {
         const WebGpuTexels* texels =
             GetTexels(binding.binding_type, resource, defaults);
+        if (texels == nullptr) {
+          LogMissingDefault();
+          return;
+        }
         wgpu::BindGroupEntry& texture = entries.emplace_back();
         texture.binding = static_cast<uint32_t>(
             GetWgslBinding(index, WgslBindingKind::kResource));
@@ -291,24 +299,41 @@ const WebGpuTexels* WebGpuBindingData::GetTexels(
     BindingType binding_type, Resource* resource,
     const DefaultBindings& defaults) {
   switch (binding_type) {
-    case BindingType::kTexture:
-      return static_cast<const WebGpuTexture*>(
-                 resource != nullptr ? static_cast<Texture*>(resource)
-                                     : defaults.texture)
-          ->GetTexels();
-    case BindingType::kTextureArray:
-      return static_cast<const WebGpuTextureArray*>(
-                 resource != nullptr ? static_cast<TextureArray*>(resource)
-                                     : defaults.texture_array)
-          ->GetTexels();
-    case BindingType::kVolumeTexture:
-      return static_cast<const WebGpuVolumeTexture*>(
-                 resource != nullptr ? static_cast<VolumeTexture*>(resource)
-                                     : defaults.volume_texture)
-          ->GetTexels();
+    case BindingType::kTexture: {
+      const Texture* texture = resource != nullptr
+                                   ? static_cast<Texture*>(resource)
+                                   : defaults.texture;
+      return texture != nullptr
+                 ? static_cast<const WebGpuTexture*>(texture)->GetTexels()
+                 : nullptr;
+    }
+    case BindingType::kTextureArray: {
+      const TextureArray* texture_array =
+          resource != nullptr ? static_cast<TextureArray*>(resource)
+                              : defaults.texture_array;
+      return texture_array != nullptr
+                 ? static_cast<const WebGpuTextureArray*>(texture_array)
+                       ->GetTexels()
+                 : nullptr;
+    }
+    case BindingType::kVolumeTexture: {
+      const VolumeTexture* volume_texture =
+          resource != nullptr ? static_cast<VolumeTexture*>(resource)
+                              : defaults.volume_texture;
+      return volume_texture != nullptr
+                 ? static_cast<const WebGpuVolumeTexture*>(volume_texture)
+                       ->GetTexels()
+                 : nullptr;
+    }
     default:
       return nullptr;
   }
+}
+
+void WebGpuBindingData::LogMissingDefault() {
+  LOG_FIRST_N(ERROR, 1) << "A binding with nothing set was drawn without the "
+                           "render system's default bindings, so it draws "
+                           "nothing";
 }
 
 const WebGpuBindingDataFactory::Binding* WebGpuBindingData::FindBinding(
