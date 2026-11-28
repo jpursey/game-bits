@@ -120,26 +120,22 @@
   }
   addEventListener('unhandledrejection', gbFailedToStart);
 
-  gbCanvas.addEventListener('mousedown', () => gbCanvas.focus());
-  gbCanvas.addEventListener('contextmenu', (event) => event.preventDefault());
-
   // The mouse buttons pressed on the canvas and not yet released, each with
   // where it was pressed.
   const gbHeldButtons = new Map();
   gbCanvas.addEventListener('mousedown', (event) => {
-    gbHeldButtons.set(event.button, {clientX: event.clientX,
-                                     clientY: event.clientY});
+    gbCanvas.focus();
+    gbHeldButtons.set(event.button,
+                      {clientX: event.clientX, clientY: event.clientY});
   });
   addEventListener('mouseup', (event) => gbHeldButtons.delete(event.button));
+  gbCanvas.addEventListener('contextmenu', (event) => event.preventDefault());
 
-  // The browser ends pointer lock itself on Escape, which a page can't stop,
-  // while SDL stays in relative mode and takes the next move as a jump back to
-  // where the cursor was. So when a lock the page held ends (not when one is
-  // gained or refused), each button still held is released, as a program
-  // (such as one that looks around while a button is held) leaves relative
-  // mode when its button is released. SDL ignores the real release that
-  // follows. The cursor is still where the lock began, which is where each
-  // button was pressed.
+  // The browser ends pointer lock on Escape, but SDL stays in relative mode
+  // and takes the next move as a jump. So when a lock the page held ends, each
+  // button still held is released where it was pressed, as the cursor hasn't
+  // moved since, and a program that leaves relative mode on the release does
+  // so. SDL ignores the real release later.
   let gbHadPointerLock = false;
   document.addEventListener('pointerlockchange', () => {
     const hadPointerLock = gbHadPointerLock;
@@ -147,10 +143,9 @@
     if (!hadPointerLock || gbHadPointerLock) {
       return;
     }
-    for (const [button, where] of [...gbHeldButtons]) {
-      gbCanvas.dispatchEvent(new MouseEvent('mouseup', {
-        bubbles: true, button: button, ...where,
-      }));
+    for (const [button, where] of gbHeldButtons) {
+      gbCanvas.dispatchEvent(
+          new MouseEvent('mouseup', {bubbles: true, button, ...where}));
     }
     gbCanvas.focus();
   });
