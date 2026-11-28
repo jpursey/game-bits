@@ -543,8 +543,9 @@ Its limits:
 - High-DPI windows (`SDL_WINDOW_ALLOW_HIGHDPI`) scale the canvas by the device
   pixel ratio, which nothing checks.
 
-Drawing in a page, with WebGPU, is still being added: see
-[Web support](docs/designs/web_support.md).
+A page draws with WebGPU, through `gb_render_webgpu`'s `WebGpuBackend`, as
+render-check and block-world do (see
+[Web support](docs/designs/web_support.md)).
 
 ### Running the BlockWorld example
 
