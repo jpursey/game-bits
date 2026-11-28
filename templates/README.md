@@ -43,7 +43,8 @@ build of the Game Bits libraries, about two minutes on 4 cores.
 
 A windowed program, such as the [sdl](sdl) template, builds for the web as a
 page instead: `bin/sdl_template.html`, beside its `.js`, `.wasm`, and `.data`
-(its assets, see [Assets](#assets)), with SDL's window as the page's canvas. A browser opens it from a web server, not a
+(its assets, see [Assets](#assets)), with SDL's window as the page's canvas. A
+browser opens it from a web server, not a
 `file:` address, such as Python's, from the template's `bin/`:
 
 ```
@@ -58,9 +59,9 @@ address is one of the program's arguments, in order
 
 The [sdl](sdl) template reads `assets/welcome.txt` as it starts, to show where
 a game loads the files it needs at run time, its assets. It finds its `assets`
-folder by name, in its current folder or the nearest folder above it, so it
-finds it when run from the template's root (as `tools/run-program.sh` runs it)
-or from its `bin/` (as Visual Studio does), and fails if there is none. A
+folder by name, in the folder the program is in (`bin/`) or the nearest folder
+above it, so it finds it whatever folder it is run from, and fails if there is
+none. A
 project keeps its assets in that folder, and names the ones it reads in its
 `src/CMakeLists.txt`, after the program is defined:
 

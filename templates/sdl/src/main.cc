@@ -31,30 +31,27 @@ namespace {
 constexpr int kWindowWidth = 1280;
 constexpr int kWindowHeight = 720;
 
-// Returns the folder named `name` in the current folder, or in the nearest
-// folder above it that has one, or an empty path if there is none. A game finds
-// its assets folder this way wherever it is run from: its project's root, its
-// bin folder, or a browser page (whose current folder is "/").
-std::filesystem::path FindFolderAbove(std::string_view name) {
+// Returns the folder named `name` in `folder`, or in the nearest folder above
+// it that has one, or an empty path if there is none.
+std::filesystem::path FindFolderAbove(std::filesystem::path folder,
+                                      std::string_view name) {
   std::error_code error;
-  std::filesystem::path folder = std::filesystem::current_path(error);
-  if (error) {
-    return {};
-  }
-  while (true) {
-    if (std::filesystem::is_directory(folder / name, error)) {
-      return folder / name;
-    }
-    if (folder == folder.root_path()) {
+  while (!std::filesystem::is_directory(folder / name, error)) {
+    if (folder == folder.parent_path()) {
       return {};
     }
     folder = folder.parent_path();
   }
+  return folder / name;
 }
 
 // A game with an SDL window, which closing it or pressing Escape quits. It
 // reads a file from its assets folder as it starts, and logs the input it gets,
 // to show where a game would load its assets and handle its input.
+//
+// Its assets are read through file_system_, which only it has. Game Bits
+// systems that read files (such as gb_resource or gb_imgui) take a FileSystem
+// in the context they are given, which would hold file_system_.
 class SdlTemplate final : public gb::Game {
  protected:
   bool Init(const std::vector<std::string_view>& args) override;
@@ -62,8 +59,9 @@ class SdlTemplate final : public gb::Game {
   void CleanUp() override;
 
  private:
-  // Finds the assets folder, makes it the "asset" protocol of file_system_, and
-  // reads a file from it.
+  // Finds the assets folder in or above the program's own folder (bin/, or "/"
+  // in a browser page), so it is found whatever folder the program is run in.
+  // Makes it the "asset" protocol of file_system_, and reads a file from it.
   bool InitAssets();
 
   // Handles one event, returning false if the game should quit.
@@ -106,11 +104,17 @@ bool SdlTemplate::Init(const std::vector<std::string_view>& args) {
 }
 
 bool SdlTemplate::InitAssets() {
-  const std::filesystem::path assets = FindFolderAbove("assets");
+  char* base_path = SDL_GetBasePath();
+  if (base_path == nullptr) {
+    LOG(ERROR) << "Could not find the program's folder: " << SDL_GetError();
+    return false;
+  }
+  const std::filesystem::path program_folder = base_path;
+  SDL_free(base_path);
+  const std::filesystem::path assets =
+      FindFolderAbove(program_folder, "assets");
   if (assets.empty()) {
-    std::error_code error;
-    LOG(ERROR) << "No assets folder in "
-               << std::filesystem::current_path(error).string()
+    LOG(ERROR) << "No assets folder in " << program_folder.string()
                << " or any folder above it.";
     return false;
   }
@@ -134,7 +138,6 @@ void SdlTemplate::CleanUp() {
     SDL_DestroyWindow(window_);
   }
   SDL_Quit();
-  file_system_.reset();
 }
 
 bool SdlTemplate::Update(absl::Duration delta_time) {

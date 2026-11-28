@@ -222,14 +222,15 @@ jobs:
       if: runner.os == 'Linux'
       working-directory: ${{github.workspace}}
       run: |
-        tools/run-program.sh --exe templates/sdl/bin/sdl_template --working-directory templates/sdl --steps "hide window; wait 30; key A; resize 640 360; wait 2" --out-dir out/run/sdl_template
+        tools/run-program.sh --exe templates/sdl/bin/sdl_template --steps "hide window; wait 30; key A; resize 640 360; wait 2" --out-dir out/run/sdl_template
         grep "Welcome to the SDL template" out/run/sdl_template/stderr.txt
 
   # The sdl template is built for the web, as a page, and run in headless
   # Chromium: a script that passes (which also checks that the page read its
-  # packed asset), one that is expected to fail, and real key presses. Every run's log is uploaded, and if one fails, all of them are
-  # printed too, as run-program.sh prints only a log's Abseil errors and the
-  # pilot's summary, not a page's errors or its abort.
+  # packed asset), one that is expected to fail, and real key presses. Every
+  # run's log is uploaded, and if one fails, all of them are printed too, as
+  # run-program.sh prints only a log's Abseil errors and the pilot's summary,
+  # not a page's errors or its abort.
   build-web-template:
     name: build-web-template
     runs-on: ubuntu-latest
