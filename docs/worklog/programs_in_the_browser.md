@@ -61,7 +61,8 @@ Escape.
     The keyboard reaches the page only while it has focus: in an iframe (as a
     Claude artifact is), only once the user has clicked in it.
   - Relative mouse mode (`SDL_SetRelativeMouseMode`) locks the pointer at the
-    next click or key press, as a browser allows it only from one.
+    next input event after it is turned on (a move, a click, or a key), as a
+    browser allows a lock only from one.
   - `SDL_HideWindow` marks the window hidden, and drops its keyboard focus,
     but the canvas stays on the page.
   - `SDL_Delay` returns to the browser for at least 4 ms.
@@ -256,9 +257,12 @@ owner in Chrome on Windows:
   canvas pixels.
 - In an iframe, keys reach the page only after a click in it. Before that they
   go to the page around it.
-- `SDL_SetRelativeMouseMode(SDL_TRUE)` returns 0 and requests pointer lock at
-  the next input event, as browsers require. After a click the canvas has the
-  lock, inside an iframe too, and motion comes with relative movement.
+- `SDL_SetRelativeMouseMode(SDL_TRUE)` returns 0, and SDL asks for pointer
+  lock at the next input event after it, whichever it is (a move, a click, or
+  a key), as browsers require. So a program that turns it on when a button is
+  pressed (as block-world's mouse look does) gets the lock with the first move
+  after the press, not the press itself. Once locked, inside an iframe too,
+  motion comes with relative movement.
   Playwright's mouse in pointer lock jumps (-200,-150, then back) where a real
   mouse wouldn't, so mouse look is only checked by hand.
 - `SDL_HideWindow` clears `SDL_WINDOW_SHOWN` and SDL's keyboard focus (with
