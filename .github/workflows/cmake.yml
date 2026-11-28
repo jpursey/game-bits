@@ -16,7 +16,8 @@ on:
 # (.devcontainer/devcontainer.json) also installs, the Emscripten SDK the web
 # jobs build with (see .github/actions/emsdk), and the Playwright that runs
 # pages in headless Chromium (see .github/actions/playwright), which is the
-# version cloud sessions have.
+# version cloud sessions have. The Pages workflow (pages.yml) builds the web
+# site with the same EMSDK_VERSION, so both change together.
 env:
   VULKAN_SDK_VERSION: 1.4.363.1
   EMSDK_VERSION: 7.0.1
