@@ -360,8 +360,9 @@ one is active with the edit icon on Project Status's Folder entry, and configure
 it with the icon on its Configure entry, choosing a preset the first time. The
 Project Outline lists each project once it is configured. The unit tests run
 from the Test entry, or from the Testing view once they are built (until then,
-it fails to find their programs). A Debug build's programs need the debug CRT
-on the PATH to start, which VS Code doesn't add (see [CLAUDE.md](CLAUDE.md)).
+it fails to find their programs). A Debug build's programs find the debug CRT
+in System32, where the Build Tools install it, so they run and debug from VS
+Code as they are (see [CLAUDE.md](CLAUDE.md) for a machine without it there).
 
 VS Code offers to install the extensions this needs, which
 [.vscode/extensions.json](.vscode/extensions.json) lists by their IDs:
@@ -424,10 +425,10 @@ cmake --build out/build/x64-Debug
 ctest --test-dir out/build/x64-Debug --output-on-failure
 ```
 
-Debug test binaries link the non-redistributable debug CRT, which is not on the
-PATH by default and must be added before the tests will run. See
-[CLAUDE.md](CLAUDE.md) for that and the rest of the command line build, test,
-and formatting commands.
+Debug test binaries link the non-redistributable debug CRT, which the Build
+Tools install in System32, so they run with nothing added to the PATH. See
+[CLAUDE.md](CLAUDE.md) for a machine without it there, and the rest of the
+command line build, test, and formatting commands.
 
 ### Building for the web
 
@@ -640,8 +641,7 @@ binding data churn, bindings left unset, texture and texture array updates
 while they are drawn, and GUI meshes up to and past their vertex limit, with
 memory use and any logged errors (including the Vulkan validation layer's)
 shown on screen. It is built the same way as BlockWorld, and enables
-validation in every build, so a release build is the simplest to run (a Debug
-build also needs the debug runtime on the PATH; see [CLAUDE.md](CLAUDE.md)):
+validation in every build, so a release build, which runs faster, is enough:
 
 ```
 cmake --preset x64-Release -S examples/render-check

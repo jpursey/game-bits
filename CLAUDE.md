@@ -54,7 +54,7 @@ Enter-VsDevShell -VsInstallPath "C:\Program Files (x86)\Microsoft Visual Studio\
 call "C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Auxiliary\Build\vcvars64.bat"
 ```
 
-To also run Debug test binaries, add the debug CRT to PATH in the same shell (see Test below).
+Debug programs and tests find the debug CRT in System32, where the Build Tools install it; on a machine without it there, they also need it on PATH (see Test below).
 
 ### Configure
 
@@ -97,17 +97,17 @@ To use GoogleTest flags, run the binary directly:
 out/build/x64-Debug/src/gb/base/gb_base_test.exe --gtest_filter=ContextTest.*
 ```
 
-Debug binaries link the non-redistributable debug CRT, which is not on PATH even in a developer shell, so every test exits with `0xc0000135` (DLL not found) until it is added:
+Debug binaries link the non-redistributable debug CRT (`vcruntime140d.dll`, `vcruntime140_1d.dll`, `msvcp140d.dll`, `concrt140d.dll`, and the Windows SDK's `ucrtbased.dll`). The Build Tools 2026 install it in System32, at the toolset's version, as the release CRT is, so Debug programs and tests start from anywhere with nothing added to PATH: from a shell, from ctest, and from VS Code's debug configurations.
+
+A machine without it in System32, such as CI's runners, has every Debug program exit with `0xc0000135` (DLL not found) until the Build Tools' copy is added to PATH. In a developer shell, `VCToolsRedistDir` finds it, whatever the toolset's version, as CI does:
 
 ```
 # PowerShell
-$env:PATH = "C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Redist\MSVC\14.52.37025\debug_nonredist\x64\Microsoft.VC145.DebugCRT;" + $env:PATH
+$env:PATH = (Get-Item "$env:VCToolsRedistDir\debug_nonredist\x64\Microsoft.VC*.DebugCRT").FullName + ";" + $env:PATH
 
-# bash
-export PATH="/c/Program Files (x86)/Microsoft Visual Studio/18/BuildTools/VC/Redist/MSVC/14.52.37025/debug_nonredist/x64/Microsoft.VC145.DebugCRT:$PATH"
+# cmd
+for /d %d in ("%VCToolsRedistDir%debug_nonredist\x64\Microsoft.VC*.DebugCRT") do set "PATH=%d;%PATH%"
 ```
-
-The `14.52.37025` version directory changes with Build Tools updates, and `VC145` with the toolset. Only Debug needs this; the release CRT is already in System32.
 
 ### Format
 
