@@ -49,36 +49,6 @@ The raw form is used to lend a context for the length of a call:
 This breaks the public API for any project that makes a contract from a
 `Context*`.
 
-## Debug CRT from System32
-
-- **Layers:** docs
-- **Size:** small
-- **Feature workflow:** no
-- **Depends on:** nothing
-- **Background:** CLAUDE.md (Developer environment, Test), README.md (Using VS
-  Code, Building from the command line, RenderCheck); the debug CRT step of
-  `build-windows` in `.github/workflows/cmake.yml`; OZ-3's CLAUDE.md (Test)
-
-CLAUDE.md and README.md say a Debug build's programs and tests can't start
-until the debug CRT is added to PATH, from the Build Tools' redist directory
-named for the toolset's version (`14.52.37025`, `VC145`), and give that path
-for PowerShell and bash. On a machine with the Build Tools 2026, the debug CRT
-(`vcruntime140d.dll`, `vcruntime140_1d.dll`, `msvcp140d.dll`, `concrt140d.dll`,
-and the Windows SDK's `ucrtbased.dll`) is in System32, at the toolset's
-version, so a Debug program starts from anywhere with nothing on PATH: from a
-shell, ctest, and every VS Code debug configuration. OZ-3 found this, and
-checked that a Debug test runs with the redist directory off PATH.
-
-Correct the docs: the debug CRT comes from System32, and the PATH step is only
-for a machine without it, such as CI's runners, where it finds the Build Tools'
-copy from the developer shell's `VCToolsRedistDir` rather than naming a version
-(`(Get-Item "$env:VCToolsRedistDir\debug_nonredist\x64\Microsoft.VC*.DebugCRT").FullName`
-in PowerShell), as CI does. Check it on Game Bits' own Debug programs too,
-such as render-check. CI's step stays, as the runners don't have it. So does
-the static CRT that the root `CMakeLists.txt` gives a Debug flatc, which the
-build runs, and which would otherwise fail on the runners; its comment changes
-to say so.
-
 ## SDL release with clang's _m_prefetch
 
 - **Layers:** build

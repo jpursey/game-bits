@@ -66,9 +66,10 @@ jobs:
     - name: Install the Vulkan SDK
       uses: ./.github/actions/vulkan-sdk
 
-    # Debug binaries link the debug CRT, which isn't on PATH even in a
-    # developer shell, so it is added from the toolset's redist directory,
-    # which is named for the toolset's version (Microsoft.VC143.DebugCRT).
+    # Debug binaries link the debug CRT, which the runners don't have in
+    # System32 (where the Build Tools 2026 install it), so it is added from the
+    # toolset's redist directory, which is named for the toolset's version
+    # (Microsoft.VC143.DebugCRT).
     # clang-cl comes from Visual Studio's own LLVM ("C++ Clang tools"), a
     # version its standard library accepts. The standalone LLVM on the runner's
     # PATH can be older than the standard library requires (STL1000).

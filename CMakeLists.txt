@@ -180,7 +180,8 @@ add_subdirectory("${GB_THIRD_PARTY_DIR}/flatbuffers")
 set_target_properties(flatbuffers flatc PROPERTIES FOLDER External/flatbuffers)
 
 # The build runs flatc, and a Debug flatc linked to the debug CRT DLL can't
-# start, as that DLL isn't on PATH. Linking it statically lets it run anywhere.
+# start on a machine without that DLL in System32 or on PATH, such as CI's
+# runners. Linking it statically lets it run anywhere.
 # MSVC_RUNTIME_LIBRARY needs policy CMP0091 NEW (CMake 3.15) at the build's
 # first project(). Where it is OLD, flatc gets /MTd after CMake's own /MDd.
 if (MSVC)
