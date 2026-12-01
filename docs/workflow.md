@@ -89,21 +89,26 @@ child reports, rather than every CL's code:
 3. The child builds its CL as any CL is built: on its own branch from
    `origin/main`, checked, self-reviewed, through `/simplify` and
    `/code-review`, and opened as a PR with its verification comment and CI
-   started (see [Pull requests](#pull-requests)). It keeps the PR's
-   subscription, so review comments and CI results reach it. It never merges.
+   started (see [Pull requests](#pull-requests)). It doesn't subscribe to the
+   PR, and it never merges.
 4. The child reports to the primary session: the PR's link and branch, a short
    summary, every decision the plan didn't settle or where it departed from the
    plan and why, what each review found and what it did about it, how it was
    verified, and any open questions.
-5. The primary session reviews the PR against the plan, from the report and the
-   diff: whether the child's decisions hold, whether the change fits the CLs
-   merged or in review beside it, and what later CLs need from it. It sends
-   revisions back to the child (changes from its review, or a rebase onto a CL
-   that merged ahead), which answers them with new commits and reports again.
-   Once satisfied, it tells the user, with the PR's link and the decisions worth
+5. The primary session subscribes to the PR, so review comments, CI results,
+   and the merge reach it rather than the child (GitHub sends a PR's events to
+   one session), and it stays in the loop on everything asked of the PR. It
+   reviews the PR against the plan, from the report and the diff: whether the
+   child's decisions hold, whether the change fits the CLs merged or in review
+   beside it, and what later CLs need from it. It sends revisions back to the
+   child (changes from its review, a rebase onto a CL that merged ahead, or a
+   fix for CI), which answers them with new commits and reports again. Once
+   satisfied, it tells the user, with the PR's link and the decisions worth
    their eye.
-6. The user reviews the PR as usual. The child answers their comments on it and
-   reports each round to the primary session.
+6. The user reviews the PR as usual. The primary session passes each round of
+   their comments to the child, with its own view of them where it has one.
+   The child makes the changes, answers and resolves the threads, and reports
+   back, and the primary session tells the user when the round is done.
 7. The user approves the PR by telling the primary session, in its
    conversation, not on GitHub: sessions open PRs as the user, whom GitHub
    doesn't let approve their own PR, and comment as the user, so a comment
