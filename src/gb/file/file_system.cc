@@ -166,6 +166,7 @@ std::string FileSystem::GetCurrentFolder(std::string_view protocol_name) {
 std::string FileSystem::DoGetCurrentFolder(
     const NamedProtocol& named_protocol) {
   if (named_protocol.IsFolder()) {
+    absl::MutexLock lock(&current_path_mutex_);
     return named_protocol.current_path;
   }
   if (!named_protocol.protocol->GetFlags().IsSet(
@@ -190,6 +191,7 @@ bool FileSystem::SetCurrentFolder(std::string_view path) {
     if (!IsValidFolder(path)) {
       return false;
     }
+    absl::MutexLock lock(&current_path_mutex_);
     named_protocol.current_path = std::move(current_path);
     return true;
   }
@@ -229,15 +231,14 @@ std::vector<std::string> FileSystem::DoList(std::string_view path,
       protocol->List(protocol_name, normalized_path, pattern, mode, types);
 
   // Paths under a name for a folder are listed under that name, without the
-  // folder.
+  // folder (keeping the / that follows it).
   const std::string listed_protocol_name = SplitProtocol(path).first;
   auto it = protocol_map_.find(listed_protocol_name);
   if (it == protocol_map_.end() || !it->second.IsFolder()) {
     return paths;
   }
-  const std::string folder =
-      IsRootPath(it->second.folder) ? std::string() : it->second.folder;
-  const std::string folder_prefix = absl::StrCat(protocol_name, ":", folder);
+  const std::string folder_prefix = absl::StrCat(
+      protocol_name, ":", absl::StripSuffix(it->second.folder, "/"));
   for (std::string& listed_path : paths) {
     std::string_view folder_path = listed_path;
     if (absl::ConsumePrefix(&folder_path, folder_prefix)) {

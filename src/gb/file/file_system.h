@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "absl/container/flat_hash_map.h"
+#include "absl/synchronization/mutex.h"
 #include "gb/file/file.h"
 #include "gb/file/file_types.h"
 
@@ -352,7 +353,8 @@ class FileSystem final {
     // for a folder.
     std::string folder;
 
-    // The current folder of a name for a folder, under that name.
+    // The current folder of a name for a folder, under that name. It is
+    // guarded by `current_path_mutex_`.
     std::string current_path = "/";
 
     bool IsFolder() const { return !folder.empty(); }
@@ -366,12 +368,12 @@ class FileSystem final {
 
   // Returns the current folder of `named_protocol`, or an empty string if it
   // has none.
-  static std::string DoGetCurrentFolder(const NamedProtocol& named_protocol);
+  std::string DoGetCurrentFolder(const NamedProtocol& named_protocol);
 
   // Returns `path`, a normalized path under `named_protocol`, made absolute
   // under that name, or an empty string if it can't be.
-  static std::string GetAbsolutePath(const NamedProtocol& named_protocol,
-                                     std::string_view path);
+  std::string GetAbsolutePath(const NamedProtocol& named_protocol,
+                              std::string_view path);
 
   // Returns the normalized path, the protocol name, and the protocol for the
   // path. If the path is invalid, the normalized path will be empty.
@@ -399,6 +401,7 @@ class FileSystem final {
   Protocols protocols_;
   ProtocolMap protocol_map_;
   std::string default_protocol_name_;
+  absl::Mutex current_path_mutex_;
 };
 
 inline bool FileSystem::WriteFile(std::string_view path,
