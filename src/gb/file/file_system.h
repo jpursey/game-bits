@@ -10,11 +10,9 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
-#include <utility>
 #include <vector>
 
 #include "absl/container/flat_hash_map.h"
-#include "absl/synchronization/mutex.h"
 #include "gb/file/file.h"
 #include "gb/file/file_types.h"
 
@@ -65,18 +63,18 @@ class FileSystem final {
   bool Register(std::unique_ptr<FileProtocol> protocol,
                 std::vector<std::string> protocol_names);
 
-  // Registers `protocol_name` for the folder at `folder_path`, in whatever
-  // protocol it is: after Register("mem:/configs", "config"),
+  // Registers a protocol named `protocol_name` for the folder at `folder_path`,
+  // in whatever protocol it is: after Register("mem:/configs", "config"),
   // "config:/disks/a.ozd" names "mem:/configs/disks/a.ozd".
   //
   // Paths are normalized before the folder is joined onto them, so ".." can't
-  // reach above the folder. The protocol name has the flags and attributes of
-  // the folder's protocol, as well as FileProtocolFlag::kCurrentPath: it has a
+  // reach above the folder. The protocol has the flags and attributes of the
+  // folder's protocol, as well as FileProtocolFlag::kCurrentPath: it has a
   // current folder of its own, which starts at its root and is set and used
-  // apart from the folder protocol's. A path under it has the same canonical
-  // path as the same path spelled with the folder's protocol (see
-  // GetCanonicalPath()), so copies and moves between them work as they do
-  // within that protocol. Listing returns paths under `protocol_name`.
+  // apart from the folder protocol's. A path under it has the canonical path of
+  // the same file in the folder's protocol (see GetCanonicalPath()), so copies
+  // and moves between them work as they do within that protocol. Listing
+  // returns paths under `protocol_name`.
   //
   // Its root is the folder itself, so deleting or moving its root deletes or
   // moves the folder, after which its paths fail as any missing path does.
@@ -87,7 +85,7 @@ class FileSystem final {
   bool Register(std::string_view folder_path, std::string_view protocol_name);
 
   // Returns true if the protocol is registered.
-  bool IsRegistered(std::string_view protocol_name) const;
+  bool IsRegistered(const std::string& protocol_name) const;
 
   // Returns all registered protocol names.
   std::vector<std::string> GetProtocolNames() const;
@@ -232,7 +230,8 @@ class FileSystem final {
   // Moves a file to a new path.
   //
   // Both paths must be in the same protocol (which may be under different
-  // names), and the protocol must support FileProtocolFlag::kMove. This fails
+  // names, or be the folder's protocol of a protocol registered for a folder),
+  // and the protocol must support FileProtocolFlag::kMove. This fails
   // if anything is already at `to_path`, or if the folder that would hold it
   // doesn't exist. Moving a file onto itself succeeds without changing it, and
   // a move that only changes case succeeds on a protocol that ignores case.
@@ -279,7 +278,9 @@ class FileSystem final {
   // The canonical path is the path made absolute and normalized, as every call
   // here does, then made canonical by its protocol, with the first name that
   // protocol was registered under (such as "file:/c/src/a" for "c:\src\a" on
-  // Windows, with LocalFileProtocol's default names). It is only for comparing
+  // Windows, with LocalFileProtocol's default names). A protocol that passes
+  // each path on to another protocol, such as one registered for a folder,
+  // gives the canonical path of the path it passes on. It is only for comparing
   // paths: open the path that was given, as a protocol's canonical paths
   // needn't be paths it opens under any one name.
   //
@@ -339,54 +340,27 @@ class FileSystem final {
     std::string canonical_name;  // The first name it was registered under.
   };
   using Protocols = std::vector<RegisteredProtocol>;
+  using ProtocolMap = absl::flat_hash_map<std::string, FileProtocol*>;
 
-  // A registered protocol name: a name of a protocol, or a name for a folder of
-  // one (see Register(folder_path, protocol_name)).
-  struct NamedProtocol {
-    FileProtocol* protocol = nullptr;
-
-    // The name calls to `protocol` take: this name, or for a folder, a name of
-    // the folder's protocol.
-    std::string protocol_name;
-
-    // The folder's path in `protocol`, which is empty unless this is a name
-    // for a folder.
-    std::string folder;
-
-    // The current folder of a name for a folder, under that name. It is
-    // guarded by `current_path_mutex_`.
-    std::string current_path = "/";
-
-    bool IsFolder() const { return !folder.empty(); }
-  };
-  using ProtocolMap = absl::flat_hash_map<std::string, NamedProtocol>;
-
-  // Returns the protocol name of `path`, or the default protocol's name if it
-  // has none, and the normalized path without it.
-  std::pair<std::string, std::string> SplitProtocol(
-      std::string_view path) const;
-
-  // Returns the current folder of `named_protocol`, or an empty string if it
-  // has none.
-  std::string DoGetCurrentFolder(const NamedProtocol& named_protocol);
-
-  // Returns `path`, a normalized path under `named_protocol`, made absolute
-  // under that name, or an empty string if it can't be.
-  std::string GetAbsolutePath(const NamedProtocol& named_protocol,
-                              std::string_view path);
+  // A normalized path, its protocol name, and its protocol.
+  using NormalizedPath = std::tuple<std::string, std::string, FileProtocol*>;
 
   // Returns the normalized path, the protocol name, and the protocol for the
   // path. If the path is invalid, the normalized path will be empty.
-  std::tuple<std::string, std::string, FileProtocol*> GetNormalizedPath(
-      std::string_view path);
+  NormalizedPath GetNormalizedPath(std::string_view path);
+
+  // Returns the canonical path of `path`, a normalized path, with a protocol
+  // name (see GetCanonicalPath()), or an empty string if it has none.
+  std::string DoGetCanonicalPath(const NormalizedPath& path) const;
+
+  // Replaces `from` and `to`, valid paths in different protocols, with their
+  // canonical paths, if they have the same protocol name, so that a copy or
+  // move between them is done within that protocol.
+  void UseOneProtocol(NormalizedPath* from, NormalizedPath* to) const;
 
   // Returns the attributes `protocol` supports, which are none if it doesn't
   // support FileProtocolFlag::kInfo.
   static FileAttributes DoGetAttributeFlags(const FileProtocol* protocol);
-
-  std::vector<std::string> DoList(std::string_view path,
-                                  std::string_view pattern, FolderMode mode,
-                                  PathTypes types);
 
   bool GenericCopyFolder(std::string_view from_protocol_name,
                          FileProtocol* from_protocol,
@@ -400,8 +374,8 @@ class FileSystem final {
 
   Protocols protocols_;
   ProtocolMap protocol_map_;
+  FileProtocol* default_protocol_ = nullptr;
   std::string default_protocol_name_;
-  absl::Mutex current_path_mutex_;
 };
 
 inline bool FileSystem::WriteFile(std::string_view path,

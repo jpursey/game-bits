@@ -547,6 +547,9 @@ TEST_F(FolderProtocolTest, FolderOfAFolderProtocol) {
   EXPECT_EQ(file_system_.GetCanonicalPath("disks:/a.ozd"),
             "mem:/configs/disks/a.ozd");
   EXPECT_THAT(file_system_.List("disks:/"), ElementsAre("disks:/a.ozd"));
+
+  // Paths with hosts aren't in either folder, so nothing is copied.
+  EXPECT_FALSE(file_system_.CopyFile("config://host/a.ozd", "disks://host/b"));
 }
 
 TEST_F(FolderProtocolTest, FolderAtTheRoot) {
