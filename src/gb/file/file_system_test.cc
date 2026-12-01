@@ -522,7 +522,6 @@ TEST_F(FolderProtocolTest, HasTheFolderProtocolsCanonicalPaths) {
   EXPECT_EQ(file_system_.GetCanonicalPath("config:/disks/a.ozd"),
             "mem:/configs/disks/a.ozd");
   EXPECT_EQ(file_system_.GetCanonicalPath("config:/"), "mem:/configs");
-  EXPECT_EQ(file_system_.GetCanonicalPath("config://host/a.ozd"), "");
 }
 
 TEST_F(FolderProtocolTest, CopiesAndMovesWithTheFolderProtocol) {

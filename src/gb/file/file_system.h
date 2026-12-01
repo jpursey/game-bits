@@ -64,21 +64,18 @@ class FileSystem final {
   bool Register(std::unique_ptr<FileProtocol> protocol,
                 std::vector<std::string> protocol_names);
 
-  // Registers `protocol_name` as a protocol for the folder at `folder_path`, so
-  // that "config:/disks/a.ozd" names "<folder_path>/disks/a.ozd" when
-  // registered as Register("memory:/configs", "config"), whatever protocol the
-  // folder is in.
+  // Registers `protocol_name` for the folder at `folder_path`, in whatever
+  // protocol it is: after Register("mem:/configs", "config"),
+  // "config:/disks/a.ozd" names "mem:/configs/disks/a.ozd".
   //
-  // Each call with a path under `protocol_name` is made on the folder's
-  // protocol, with the folder joined onto the path. Paths are normalized first,
-  // so ".." can't reach above the folder. The protocol name has the flags and
-  // attributes of the folder's protocol, as well as
-  // FileProtocolFlag::kCurrentPath: it has a current folder of its own, which
-  // starts at its root and is set and used apart from the folder protocol's. A
-  // path under it has the same canonical path as the same path spelled with the
-  // folder's protocol (see GetCanonicalPath()), so copies and moves between
-  // them work as they do within that protocol. Listing returns paths under
-  // `protocol_name`.
+  // Paths are normalized before the folder is joined onto them, so ".." can't
+  // reach above the folder. The protocol name has the flags and attributes of
+  // the folder's protocol, as well as FileProtocolFlag::kCurrentPath: it has a
+  // current folder of its own, which starts at its root and is set and used
+  // apart from the folder protocol's. A path under it has the same canonical
+  // path as the same path spelled with the folder's protocol (see
+  // GetCanonicalPath()), so copies and moves between them work as they do
+  // within that protocol. Listing returns paths under `protocol_name`.
   //
   // Its root is the folder itself, so deleting or moving its root deletes or
   // moves the folder, after which its paths fail as any missing path does.
@@ -341,26 +338,40 @@ class FileSystem final {
     std::string canonical_name;  // The first name it was registered under.
   };
   using Protocols = std::vector<RegisteredProtocol>;
-  using ProtocolMap = absl::flat_hash_map<std::string, FileProtocol*>;
 
-  // A protocol name registered for a folder of another protocol.
-  struct FolderProtocol {
-    FileProtocol* protocol = nullptr;  // The folder's protocol.
-    std::string protocol_name;         // A name of the folder's protocol.
-    std::string folder;                // The folder's path in its protocol.
-    std::string current_path = "/";    // Under this protocol name.
+  // A registered protocol name: a name of a protocol, or a name for a folder of
+  // one (see Register(folder_path, protocol_name)).
+  struct NamedProtocol {
+    FileProtocol* protocol = nullptr;
+
+    // The name calls to `protocol` take: this name, or for a folder, a name of
+    // the folder's protocol.
+    std::string protocol_name;
+
+    // The folder's path in `protocol`, which is empty unless this is a name
+    // for a folder.
+    std::string folder;
+
+    // The current folder of a name for a folder, under that name.
+    std::string current_path = "/";
+
+    bool IsFolder() const { return !folder.empty(); }
   };
-  using FolderProtocolMap = absl::flat_hash_map<std::string, FolderProtocol>;
+  using ProtocolMap = absl::flat_hash_map<std::string, NamedProtocol>;
 
   // Returns the protocol name of `path`, or the default protocol's name if it
   // has none, and the normalized path without it.
   std::pair<std::string, std::string> SplitProtocol(
       std::string_view path) const;
 
-  // Returns the absolute path of `path`, a normalized path under a folder
-  // protocol, or an empty string if it has a host.
-  static std::string GetFolderPath(const FolderProtocol& folder_protocol,
-                                   std::string_view path);
+  // Returns the current folder of `named_protocol`, or an empty string if it
+  // has none.
+  static std::string DoGetCurrentFolder(const NamedProtocol& named_protocol);
+
+  // Returns `path`, a normalized path under `named_protocol`, made absolute
+  // under that name, or an empty string if it can't be.
+  static std::string GetAbsolutePath(const NamedProtocol& named_protocol,
+                                     std::string_view path);
 
   // Returns the normalized path, the protocol name, and the protocol for the
   // path. If the path is invalid, the normalized path will be empty.
@@ -387,7 +398,6 @@ class FileSystem final {
 
   Protocols protocols_;
   ProtocolMap protocol_map_;
-  FolderProtocolMap folder_protocols_;
   std::string default_protocol_name_;
 };
 
