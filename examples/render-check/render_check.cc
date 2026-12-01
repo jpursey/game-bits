@@ -32,7 +32,7 @@
 #include "gb/render/shader.h"
 #include "gb/render/texture.h"
 #include "gb/render/texture_array.h"
-#include "imgui_impl_sdl.h"
+#include "imgui_impl_sdl2.h"
 
 // Game includes
 #include "shaders/pass_composite_frag.h"
@@ -353,8 +353,7 @@ bool RenderCheck::InitGui() {
   backend_->InitImGui();
   ImGuiIO& io = ImGui::GetIO();
   io.IniFilename = nullptr;
-  io.Fonts->AddFontDefault();
-  if (!gui_instance_->LoadFonts()) {
+  if (io.Fonts->AddFontDefault() == nullptr) {
     LOG(ERROR) << "Could not load GUI fonts";
     return false;
   }
@@ -1510,8 +1509,8 @@ void RenderCheck::DrawGuiCheckGui() {
   }
   ImGui::Checkbox("Reset render state in this panel", &reset_render_state_);
   if (reset_render_state_) {
-    ImGui::GetWindowDrawList()->AddCallback(ImDrawCallback_ResetRenderState,
-                                            nullptr);
+    ImGui::GetWindowDrawList()->AddCallback(
+        ImGui::GetPlatformIO().DrawCallback_ResetRenderState, nullptr);
     ImGui::Text("This line is drawn after the reset.");
   }
 }

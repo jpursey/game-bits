@@ -90,7 +90,7 @@ void PlayState::OnUpdate(absl::Duration delta_time) {
     camera_.SetPosition(camera_position);
   }
 
-  ImGui::PushFont(GetGuiFonts()->console);
+  ImGui::PushFont(GetGuiFonts()->console, GetGuiFonts()->console->LegacySize);
 
   world_->Draw(camera_);
 
@@ -154,11 +154,16 @@ void PlayState::DrawGui() {
   ImGui::PushStyleColor(ImGuiCol_Header, {0, 0, 0, 0});
   for (BlockId block = kFirstSolidBlock; block <= kLastSoldBlock; ++block) {
     ImGui::SetCursorScreenPos(hud_start);
+
+    // The selected block has a white border.
+    ImGui::PushStyleVar(ImGuiStyleVar_ImageBorderSize,
+                        block == selected_block_ ? 1.0f : 0.0f);
+    ImGui::PushStyleColor(ImGuiCol_Border, {1, 1, 1, 1});
     ImGui::Image(
         world_resources_->GetBlockGuiTexture(block),
-        {static_cast<float>(kHudBlockSize), static_cast<float>(kHudBlockSize)},
-        {0, 0}, {1, 1}, {1, 1, 1, 1},
-        {1, 1, 1, static_cast<float>(block == selected_block_ ? 1 : 0)});
+        {static_cast<float>(kHudBlockSize), static_cast<float>(kHudBlockSize)});
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar();
     ImGui::SetCursorScreenPos(hud_start);
     if (ImGui::Selectable(absl::StrCat("##HUD_", block).c_str(), true, 0,
                           {static_cast<float>(kHudBlockSize),

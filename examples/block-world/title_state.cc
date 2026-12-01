@@ -44,13 +44,13 @@ void TitleState::OnUpdate(absl::Duration delta_time) {
                    ImGuiWindowFlags_NoInputs);
   auto* fonts = GetGuiFonts();
 
-  ImGui::PushFont(fonts->title);
+  ImGui::PushFont(fonts->title, fonts->title->LegacySize);
   auto title_size = ImGui::CalcTextSize(kTitleText);
   ImGui::SetCursorPos({(window_size.x - title_size.x) / 2.0f, 100.0f});
   ImGui::TextColored(ImVec4(0.5f, 0.1f, 0.1f, 1.0f), kTitleText);
   ImGui::PopFont();
 
-  ImGui::PushFont(fonts->prompt);
+  ImGui::PushFont(fonts->prompt, fonts->prompt->LegacySize);
   auto prompt_size = ImGui::CalcTextSize(kPromptText);
   ImGui::SetCursorPos({(window_size.x - prompt_size.x) / 2.0f,
                        std::max(150.0f + title_size.y,

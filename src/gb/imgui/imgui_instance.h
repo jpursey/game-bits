@@ -24,6 +24,19 @@
 namespace gb {
 
 // This class manages an ImGuiContext, and draws its GUI with a RenderSystem.
+//
+// ImGui's own textures, such as its font atlas, need nothing from the caller:
+// Draw() creates and updates them as ImGui asks. Fonts are added through
+// ImGui::GetIO().Fonts while the instance is active, which reads their files
+// through the instance's file system, at any time:
+//
+//  bool LoadGameFonts() {
+//    ImGuiIO& io = ImGui::GetIO();
+//    io.Fonts->AddFontDefault();
+//    title_font = io.Fonts->AddFontFromFileTTF(
+//        "asset:/fonts/title_font.ttf", 100.0f);
+//    return title_font != nullptr;
+//  }
 class ImGuiInstance final {
  public:
   //----------------------------------------------------------------------------
@@ -83,24 +96,8 @@ class ImGuiInstance final {
   static std::unique_ptr<ImGuiInstance> Create(CreateContract contract);
 
   //----------------------------------------------------------------------------
-  // Initialization
+  // Textures
   //----------------------------------------------------------------------------
-
-  // Loads fonts initialized via ImGui::GetIO().Fonts.
-  //
-  // This must be called while the instance is active, before any rendering is
-  // done, even if no custom fonts were set. Only the first successful call
-  // loads the fonts, and later calls do nothing. A typical flow is something
-  // like this:
-  //
-  //  bool LoadGameFonts() {
-  //    ImGuiIO& io = ImGui::GetIO();
-  //    io.Fonts->AddFontDefault();
-  //    title_font = io.Fonts->AddFontFromFileTTF(
-  //        "asset:/fonts/title_font.ttf", 100.0f);
-  //    return ImGuiInstance::GetActive()->LoadFonts();
-  //  }
-  bool LoadFonts();
 
   // Adds a texture, or one texture of a texture array, to be used with ImGui.
   //
@@ -144,16 +141,33 @@ class ImGuiInstance final {
   // This implicitly calls ImGui::Render if draw data is null (implicitly ending
   // the frame). This *must* be called within the render system's
   // BeginFrame/EndFrame calls. A GUI with more than kMaxMeshVertices vertices
-  // is not drawn.
+  // is not drawn. ImGui's own textures are created, updated, and destroyed
+  // first, as the draw data asks. If one of them can't be created or updated,
+  // the GUI is not drawn, and the next draw tries again.
   void Draw(ImDrawData* draw_data = nullptr);
 
  private:
   explicit ImGuiInstance(ValidatedContext context);
 
+  // A texture ImGui asked for (see ImTextureData), which draws with the
+  // material that is its texture ID.
+  struct ImGuiTexture {
+    ResourceSet resources;  // The texture and the material.
+    Texture* texture = nullptr;
+  };
+
   bool Init();
   Material* CreateTextureMaterial();
 
-  // Sets the font material and the mesh on the draw list, and returns the
+  // Does what ImGui asks of each of its textures: creates, updates, or
+  // destroys it. Returns false if a texture couldn't be created or updated, so
+  // it can't be drawn, in which case ImGui asks for it to be created again.
+  bool UpdateImGuiTextures(ImDrawData* draw_data);
+  bool AddImGuiTexture(ImTextureData* data);
+  bool UpdateImGuiTexture(ImTextureData* data);
+  void RemoveImGuiTexture(ImTextureData* data);
+
+  // Sets the default material and the mesh on the draw list, and returns the
   // texture ID that is now set.
   ImTextureID SetDrawDefaults(DrawList* draw);
 
@@ -163,13 +177,15 @@ class ImGuiInstance final {
   Material* material_ = nullptr;
   Mesh* mesh_ = nullptr;
   std::unique_ptr<BindingData> instance_data_;
-  bool fonts_initialized_ = false;
   std::unique_ptr<internal::ImGuiPilotHooks> pilot_hooks_;  // Null without one.
 
   // Materials from AddTexture(), keyed by the texture and texture array index
   // (-1 for a texture).
   absl::flat_hash_map<std::pair<const Resource*, int>, Material*>
       texture_materials_;
+
+  // ImGui's textures, keyed by its data for them.
+  absl::flat_hash_map<const ImTextureData*, ImGuiTexture> imgui_textures_;
 };
 
 }  // namespace gb

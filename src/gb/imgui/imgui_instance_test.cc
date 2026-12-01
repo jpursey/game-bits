@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
@@ -14,6 +15,7 @@
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/time/time.h"
+#include "absl/types/span.h"
 #include "gb/base/context_builder.h"
 #include "gb/file/file_system.h"
 #include "gb/pilot/fake_pilot.h"
@@ -25,6 +27,7 @@
 #include "gb/render/render_test.h"
 #include "gb/render/sampler_options.h"
 #include "gb/render/test_render_backend.h"
+#include "gb/render/test_texture.h"
 #include "gb/render/texture.h"
 #include "gb/render/texture_array.h"
 #include "gb/resource/resource_set.h"
@@ -61,17 +64,16 @@ class ImGuiInstanceTest : public RenderTest {
     return instance;
   }
 
-  // Creates an instance with pilot_, with its fonts loaded.
+  // Creates an instance with pilot_.
   std::unique_ptr<ImGuiInstance> CreatePilotInstance() {
     auto instance = ImGuiInstance::Create(ContextBuilder()
                                               .SetPtr(file_system_.get())
                                               .SetPtr(render_system_.get())
                                               .SetPtr<Pilot>(&pilot_)
                                               .Build());
-    if (instance == nullptr || !instance->LoadFonts()) {
-      return nullptr;
+    if (instance != nullptr) {
+      ImGui::GetIO().IniFilename = nullptr;
     }
-    ImGui::GetIO().IniFilename = nullptr;
     return instance;
   }
 
@@ -81,8 +83,8 @@ class ImGuiInstanceTest : public RenderTest {
     ImGuiIO& io = ImGui::GetIO();
     io.DisplaySize = ImVec2(kWidth, kHeight);
     io.DeltaTime = 1.0f / 60.0f;
-    io.MousePos = ImVec2(0, 0);
-    io.MouseDown[ImGuiMouseButton_Left] = false;
+    io.AddMousePosEvent(0, 0);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
     ImGui::NewFrame();
   }
 
@@ -121,6 +123,32 @@ class ImGuiInstanceTest : public RenderTest {
     ImGui::End();
     DrawFrame(instance);
     return panel;
+  }
+
+  // Draws text at a size the atlas has no glyphs for yet.
+  static void DrawLargeText() {
+    ImGui::PushFont(nullptr, 40.0f);
+    ImGui::Text("Large text");
+    ImGui::PopFont();
+  }
+
+  // Returns the texture drawn for ImGui's texture data, or null if there is
+  // none.
+  static const TestTexture* GetTestTexture(ImTextureData* data) {
+    auto* material = static_cast<Material*>(data->GetTexID());
+    if (material == nullptr) {
+      return nullptr;
+    }
+    return static_cast<const TestTexture*>(
+        material->GetMaterialBindingData()->GetTexture(0));
+  }
+
+  // Returns whether the texture holds ImGui's pixels for it.
+  static bool HasPixels(const TestTexture* texture, ImTextureData* data) {
+    const absl::Span<const uint8_t> texels = texture->GetTexels();
+    return texels ==
+           absl::MakeConstSpan(static_cast<const uint8_t*>(data->GetPixels()),
+                               data->GetSizeInBytes());
   }
 
   // Adds rectangles (4 vertices and 6 indices each) to the draw list.
@@ -183,7 +211,6 @@ TEST_F(ImGuiInstanceTest, CreateTwoInstances) {
   // Each instance draws on its own.
   for (ImGuiInstance* instance : {first.get(), second.get()}) {
     instance->SetActive();
-    ASSERT_TRUE(instance->LoadFonts());
     NewFrame();
     AddRects(ImGui::GetForegroundDrawList(), 2);
     DrawFrame(instance);
@@ -216,19 +243,21 @@ TEST_F(ImGuiInstanceTest, CreateFailsWithoutRenderResources) {
   }
 }
 
-TEST_F(ImGuiInstanceTest, LoadFontsOnlyOnce) {
+TEST_F(ImGuiInstanceTest, DrawCreatesFontTexture) {
   auto instance = CreateInstance();
   ASSERT_NE(instance, nullptr);
-  ASSERT_TRUE(instance->LoadFonts());
-  auto* material = static_cast<Material*>(ImGui::GetIO().Fonts->TexID);
-  ASSERT_NE(material, nullptr);
-  const Texture* font_texture =
-      material->GetMaterialBindingData()->GetTexture(0);
-  EXPECT_NE(font_texture, nullptr);
+  NewFrame();
+  ImGui::Text("Text");
+  DrawFrame(instance.get());
 
-  ASSERT_TRUE(instance->LoadFonts());
-  EXPECT_EQ(ImGui::GetIO().Fonts->TexID, material);
-  EXPECT_EQ(material->GetMaterialBindingData()->GetTexture(0), font_texture);
+  ImTextureData* data = ImGui::GetIO().Fonts->TexData;
+  EXPECT_EQ(data->Status, ImTextureStatus_OK);
+  const TestTexture* texture = GetTestTexture(data);
+  ASSERT_NE(texture, nullptr);
+  EXPECT_EQ(texture->GetWidth(), data->Width);
+  EXPECT_EQ(texture->GetHeight(), data->Height);
+  EXPECT_TRUE(HasPixels(texture, data));
+  EXPECT_GT(GetDrawnIndexCount(), 0);
 }
 
 // The font atlas is sampled without filtering and clamped to its edge, which
@@ -238,16 +267,107 @@ TEST_F(ImGuiInstanceTest, LoadFontsOnlyOnce) {
 TEST_F(ImGuiInstanceTest, FontTextureClampsToItsEdge) {
   auto instance = CreateInstance();
   ASSERT_NE(instance, nullptr);
-  ASSERT_TRUE(instance->LoadFonts());
-  auto* material = static_cast<Material*>(ImGui::GetIO().Fonts->TexID);
-  ASSERT_NE(material, nullptr);
-  const Texture* font_texture =
-      material->GetMaterialBindingData()->GetTexture(0);
-  ASSERT_NE(font_texture, nullptr);
-  const SamplerOptions& options = font_texture->GetSamplerOptions();
+  NewFrame();
+  DrawFrame(instance.get());
+
+  const TestTexture* texture = GetTestTexture(ImGui::GetIO().Fonts->TexData);
+  ASSERT_NE(texture, nullptr);
+  const SamplerOptions& options = texture->GetSamplerOptions();
   EXPECT_EQ(options.address_mode, SamplerAddressMode::kClampEdge);
   EXPECT_FALSE(options.filter);
   EXPECT_FALSE(options.mipmap);
+}
+
+TEST_F(ImGuiInstanceTest, DrawUpdatesFontTexture) {
+  auto instance = CreateInstance();
+  ASSERT_NE(instance, nullptr);
+  NewFrame();
+  ImGui::Text("Text");
+  DrawFrame(instance.get());
+  const TestTexture* texture = GetTestTexture(ImGui::GetIO().Fonts->TexData);
+  ASSERT_NE(texture, nullptr);
+
+  // Text at a new size adds its glyphs to the atlas.
+  NewFrame();
+  DrawLargeText();
+  DrawFrame(instance.get());
+  ImTextureData* data = ImGui::GetIO().Fonts->TexData;
+  EXPECT_EQ(data->Status, ImTextureStatus_OK);
+  EXPECT_EQ(GetTestTexture(data), texture);
+  EXPECT_TRUE(HasPixels(texture, data));
+}
+
+TEST_F(ImGuiInstanceTest, DrawCreatesFontTextureAfterFailure) {
+  auto instance = CreateInstance();
+  ASSERT_NE(instance, nullptr);
+
+  // Everything ImGui draws uses its atlas, so nothing is drawn without it.
+  state_.fail_create_texture = true;
+  NewFrame();
+  AddRects(ImGui::GetForegroundDrawList(), 2);
+  DrawFrame(instance.get());
+  EXPECT_EQ(GetDrawnIndexCount(), 0);
+  EXPECT_EQ(ImGui::GetIO().Fonts->TexData->Status, ImTextureStatus_WantCreate);
+
+  state_.fail_create_texture = false;
+  NewFrame();
+  AddRects(ImGui::GetForegroundDrawList(), 2);
+  DrawFrame(instance.get());
+  EXPECT_EQ(GetDrawnIndexCount(), 12);
+  EXPECT_EQ(ImGui::GetIO().Fonts->TexData->Status, ImTextureStatus_OK);
+}
+
+TEST_F(ImGuiInstanceTest, FailedFontTextureUpdateCreatesItAgain) {
+  auto instance = CreateInstance();
+  ASSERT_NE(instance, nullptr);
+  NewFrame();
+  ImGui::Text("Text");
+  DrawFrame(instance.get());
+
+  state_.texture_config.fail_set = true;
+  NewFrame();
+  DrawLargeText();
+  DrawFrame(instance.get());
+  EXPECT_EQ(GetDrawnIndexCount(), 0);
+
+  state_.texture_config.fail_set = false;
+  NewFrame();
+  DrawLargeText();
+  DrawFrame(instance.get());
+  EXPECT_GT(GetDrawnIndexCount(), 0);
+  ImTextureData* data = ImGui::GetIO().Fonts->TexData;
+  EXPECT_EQ(data->Status, ImTextureStatus_OK);
+  const TestTexture* texture = GetTestTexture(data);
+  ASSERT_NE(texture, nullptr);
+  EXPECT_TRUE(HasPixels(texture, data));
+}
+
+TEST_F(ImGuiInstanceTest, DrawReplacesGrownFontTexture) {
+  auto instance = CreateInstance();
+  ASSERT_NE(instance, nullptr);
+  NewFrame();
+  ImGui::Text("Text");
+  DrawFrame(instance.get());
+  ImTextureData* old_data = ImGui::GetIO().Fonts->TexData;
+  const ResourceId old_material_id =
+      static_cast<Material*>(old_data->GetTexID())->GetResourceId();
+
+  // ImGui destroys the old texture once it has gone unused for a frame.
+  ImFontAtlasTextureGrow(ImGui::GetIO().Fonts);
+  ImTextureData* data = ImGui::GetIO().Fonts->TexData;
+  ASSERT_NE(data, old_data);
+  for (int i = 0; i < 3; ++i) {
+    NewFrame();
+    ImGui::Text("Text");
+    DrawFrame(instance.get());
+  }
+  EXPECT_EQ(data->Status, ImTextureStatus_OK);
+  const TestTexture* texture = GetTestTexture(data);
+  ASSERT_NE(texture, nullptr);
+  EXPECT_EQ(texture->GetWidth(), data->Width);
+  EXPECT_EQ(texture->GetHeight(), data->Height);
+  EXPECT_TRUE(HasPixels(texture, data));
+  EXPECT_EQ(resource_system_->Get<Material>(old_material_id), nullptr);
 }
 
 TEST_F(ImGuiInstanceTest, AddTexture) {
@@ -301,7 +421,6 @@ TEST_F(ImGuiInstanceTest, AddInvalidTexture) {
 TEST_F(ImGuiInstanceTest, DrawGrowsMesh) {
   auto instance = CreateInstance();
   ASSERT_NE(instance, nullptr);
-  ASSERT_TRUE(instance->LoadFonts());
 
   for (int count : {10, 300, 10000, 10}) {
     NewFrame();
@@ -314,7 +433,6 @@ TEST_F(ImGuiInstanceTest, DrawGrowsMesh) {
 TEST_F(ImGuiInstanceTest, DrawSkipsFrameOverMeshLimit) {
   auto instance = CreateInstance();
   ASSERT_NE(instance, nullptr);
-  ASSERT_TRUE(instance->LoadFonts());
 
   // Each draw list must stay under 64K vertices, so the frame is split
   // across two of them.
@@ -333,7 +451,6 @@ TEST_F(ImGuiInstanceTest, DrawSkipsFrameOverMeshLimit) {
 TEST_F(ImGuiInstanceTest, DrawRecoversFromEditFailure) {
   auto instance = CreateInstance();
   ASSERT_NE(instance, nullptr);
-  ASSERT_TRUE(instance->LoadFonts());
 
   state_.vertex_buffer_config.fail_edit_begin = true;
   NewFrame();
@@ -351,12 +468,12 @@ TEST_F(ImGuiInstanceTest, DrawRecoversFromEditFailure) {
 TEST_F(ImGuiInstanceTest, DrawAfterResetRenderState) {
   auto instance = CreateInstance();
   ASSERT_NE(instance, nullptr);
-  ASSERT_TRUE(instance->LoadFonts());
 
   NewFrame();
   ImDrawList* draw_list = ImGui::GetForegroundDrawList();
   AddRects(draw_list, 1);
-  draw_list->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
+  draw_list->AddCallback(ImGui::GetPlatformIO().DrawCallback_ResetRenderState,
+                         nullptr);
   AddRects(draw_list, 1);
   DrawFrame(instance.get());
   EXPECT_EQ(GetDrawnIndexCount(), 12);
@@ -384,7 +501,6 @@ TEST_F(ImGuiInstanceTest, DrawAfterResetRenderState) {
 TEST_F(ImGuiInstanceTest, DrawClipsToFrame) {
   auto instance = CreateInstance();
   ASSERT_NE(instance, nullptr);
-  ASSERT_TRUE(instance->LoadFonts());
 
   NewFrame();
   ImDrawList* draw_list = ImGui::GetForegroundDrawList();
@@ -417,7 +533,6 @@ TEST_F(ImGuiInstanceTest, SavesAndLoadsSettings) {
 
   auto instance = CreateInstance();
   ASSERT_NE(instance, nullptr);
-  ASSERT_TRUE(instance->LoadFonts());
   ImGui::GetIO().IniFilename = kIniFilename;
   NewFrame();
   ImGui::SetNextWindowPos(ImVec2(123, 45));
@@ -432,7 +547,6 @@ TEST_F(ImGuiInstanceTest, SavesAndLoadsSettings) {
 
   instance = CreateInstance();
   ASSERT_NE(instance, nullptr);
-  ASSERT_TRUE(instance->LoadFonts());
   ImGui::GetIO().IniFilename = kIniFilename;
   NewFrame();
   ImGui::Begin("Test");

@@ -13,7 +13,7 @@
 #include "gb/base/context_builder.h"
 #include "gb/render/vulkan/sdl/sdl_vulkan_window.h"
 #include "gb/render/vulkan/vulkan_backend.h"
-#include "imgui_impl_sdl.h"
+#include "imgui_impl_sdl2.h"
 
 uint32_t BlockWorldBackend::GetWindowFlags() { return SDL_WINDOW_VULKAN; }
 

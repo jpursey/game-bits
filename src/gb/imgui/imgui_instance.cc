@@ -8,7 +8,9 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <string_view>
+#include <vector>
 
 #include "absl/log/log.h"
 #include "absl/memory/memory.h"
@@ -124,6 +126,10 @@ constexpr std::string_view kSamplerInfoName = "ImGuiSamplerInfo";
 constexpr std::string_view kVertexName = "ImGuiVertex";
 constexpr std::string_view kBindingLayoutName = "ImGui";
 
+// ImGui's draw callback for resetting the render state is any function the
+// renderer chooses, which Draw() looks for, but never calls.
+void ResetRenderState(const ImDrawList* draw_list, const ImDrawCmd* cmd) {}
+
 }  // namespace
 
 std::unique_ptr<ImGuiInstance> ImGuiInstance::Create(CreateContract contract) {
@@ -147,7 +153,11 @@ std::unique_ptr<ImGuiInstance> ImGuiInstance::Create(CreateContract contract) {
 
 ImGuiInstance::ImGuiInstance(ValidatedContext context)
     : context_(std::move(context)) {
-  ImGui::GetIO().UserData = this;
+  ImGuiIO& io = ImGui::GetIO();
+  io.UserData = this;
+  io.BackendRendererName = "gb_imgui";
+  io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+  ImGui::GetPlatformIO().DrawCallback_ResetRenderState = &ResetRenderState;
 }
 
 ImGuiInstance::~ImGuiInstance() {
@@ -272,42 +282,6 @@ void ImGuiInstance::SetActive() {
   ImGui::SetCurrentContext(context_.GetPtr<ImGuiContext>());
 }
 
-bool ImGuiInstance::LoadFonts() {
-  if (!IsActive()) {
-    LOG(ERROR) << "Dear ImGui is not active for this instance";
-    return false;
-  }
-  if (fonts_initialized_) {
-    return true;
-  }
-
-  ImGuiIO& io = ImGui::GetIO();
-
-  unsigned char* pixels = nullptr;
-  int width = 0;
-  int height = 0;
-  io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
-
-  auto* render_system = context_.GetPtr<RenderSystem>();
-  // ImGui's texture coordinates stay within the atlas, which it samples
-  // without filtering, so nothing is ever read past its edge. WebGPU has no
-  // clamp to a border color.
-  auto texture = render_system->CreateTexture(
-      DataVolatility::kStaticWrite, width, height,
-      SamplerOptions().SetFilter(false).SetMipmap(false).SetAddressMode(
-          SamplerAddressMode::kClampEdge));
-  if (texture == nullptr ||
-      !texture->Set(pixels, width * height * sizeof(Pixel))) {
-    LOG(ERROR) << "Failed to initialize font texture for Dear ImGui";
-    return false;
-  }
-  resources_.Add(texture.Get());
-  material_->GetMaterialBindingData()->SetTexture(0, texture.Get());
-  io.Fonts->TexID = static_cast<ImTextureID>(material_);
-  fonts_initialized_ = true;
-  return true;
-}
-
 ImTextureID ImGuiInstance::AddTexture(gb::Texture* texture) {
   if (texture == nullptr) {
     LOG(ERROR) << "Null texture added to the GUI";
@@ -374,6 +348,95 @@ ImTextureID ImGuiInstance::SetDrawDefaults(DrawList* draw) {
   return static_cast<ImTextureID>(material_);
 }
 
+bool ImGuiInstance::UpdateImGuiTextures(ImDrawData* draw_data) {
+  if (draw_data->Textures == nullptr) {
+    return true;
+  }
+  bool ready = true;
+  for (ImTextureData* data : *draw_data->Textures) {
+    switch (data->Status) {
+      case ImTextureStatus_WantCreate:
+        ready = AddImGuiTexture(data) && ready;
+        break;
+      case ImTextureStatus_WantUpdates:
+        ready = UpdateImGuiTexture(data) && ready;
+        break;
+      case ImTextureStatus_WantDestroy:
+        RemoveImGuiTexture(data);
+        break;
+      default:
+        break;
+    }
+  }
+  return ready;
+}
+
+bool ImGuiInstance::AddImGuiTexture(ImTextureData* data) {
+  if (data->Format != ImTextureFormat_RGBA32) {
+    LOG_EVERY_N_SEC(ERROR, 1) << "GUI texture is not in RGBA32 format";
+    return false;
+  }
+  auto* render_system = context_.GetPtr<RenderSystem>();
+  ImGuiTexture imgui_texture;
+
+  // ImGui's texture coordinates stay within the texture, which it samples
+  // without filtering, so nothing is ever read past its edge. WebGPU has no
+  // clamp to a border color. ImGui writes parts of the texture as it adds to
+  // it, which a kStaticWrite texture may not allow once it has been drawn.
+  imgui_texture.texture = render_system->CreateTexture(
+      &imgui_texture.resources, DataVolatility::kStaticReadWrite, data->Width,
+      data->Height,
+      SamplerOptions().SetFilter(false).SetMipmap(false).SetAddressMode(
+          SamplerAddressMode::kClampEdge));
+  Material* material = render_system->CreateMaterial(&imgui_texture.resources,
+                                                     material_->GetType());
+  if (imgui_texture.texture == nullptr || material == nullptr ||
+      !imgui_texture.texture->Set(data->GetPixels(), data->GetSizeInBytes())) {
+    LOG_EVERY_N_SEC(ERROR, 1) << "Failed to create GUI texture";
+    return false;
+  }
+  material->GetMaterialBindingData()->SetTexture(0, imgui_texture.texture);
+  imgui_textures_[data] = std::move(imgui_texture);
+  data->SetTexID(static_cast<ImTextureID>(material));
+  data->SetStatus(ImTextureStatus_OK);
+  return true;
+}
+
+bool ImGuiInstance::UpdateImGuiTexture(ImTextureData* data) {
+  auto it = imgui_textures_.find(data);
+  if (it == imgui_textures_.end()) {
+    LOG_EVERY_N_SEC(ERROR, 1) << "GUI texture to update was never created";
+    RemoveImGuiTexture(data);
+    return false;
+  }
+
+  // The rectangle's rows are copied out of ImGui's whole texture, as one
+  // region.
+  const ImTextureRect& rect = data->UpdateRect;
+  std::vector<Pixel> pixels(rect.w * rect.h);
+  for (int row = 0; row < rect.h; ++row) {
+    std::memcpy(&pixels[row * rect.w], data->GetPixelsAt(rect.x, rect.y + row),
+                rect.w * sizeof(Pixel));
+  }
+  if (!it->second.texture->SetRegion(rect.x, rect.y, rect.w, rect.h,
+                                     absl::MakeConstSpan(pixels))) {
+    LOG_EVERY_N_SEC(ERROR, 1) << "Failed to update GUI texture";
+
+    // ImGui asks for it to be created again, with all its pixels.
+    RemoveImGuiTexture(data);
+    return false;
+  }
+  data->SetStatus(ImTextureStatus_OK);
+  return true;
+}
+
+void ImGuiInstance::RemoveImGuiTexture(ImTextureData* data) {
+  // The render system keeps what the GPU still uses until it is done with it.
+  imgui_textures_.erase(data);
+  data->SetTexID(ImTextureID_Invalid);
+  data->SetStatus(ImTextureStatus_Destroyed);
+}
+
 void ImGuiInstance::Draw(ImDrawData* draw_data) {
   if (!IsActive()) {
     return;
@@ -381,6 +444,9 @@ void ImGuiInstance::Draw(ImDrawData* draw_data) {
   if (draw_data == nullptr) {
     ImGui::Render();
     draw_data = ImGui::GetDrawData();
+  }
+  if (!UpdateImGuiTextures(draw_data)) {
+    return;
   }
   if (draw_data->DisplaySize.x <= 0.0f || draw_data->DisplaySize.y <= 0.0f) {
     return;
@@ -427,9 +493,7 @@ void ImGuiInstance::Draw(ImDrawData* draw_data) {
   ImVec2 clip_scale = draw_data->FramebufferScale;
   int vertex_offset = 0;
   int index_offset = 0;
-  for (int list_index = 0; list_index < draw_data->CmdListsCount;
-       list_index++) {
-    const ImDrawList* cmd_list = draw_data->CmdLists[list_index];
+  for (const ImDrawList* cmd_list : draw_data->CmdLists) {
     mesh_view->AddVertices(absl::MakeConstSpan(
         reinterpret_cast<ImGuiVertex*>(cmd_list->VtxBuffer.Data),
         cmd_list->VtxBuffer.Size));
@@ -437,7 +501,7 @@ void ImGuiInstance::Draw(ImDrawData* draw_data) {
                                                 cmd_list->IdxBuffer.Size));
     for (int i = 0; i < cmd_list->CmdBuffer.Size; i++) {
       const ImDrawCmd* cmd = &cmd_list->CmdBuffer[i];
-      if (cmd->UserCallback == ImDrawCallback_ResetRenderState) {
+      if (cmd->UserCallback == &ResetRenderState) {
         draw.Reset();
         last_texture_id = SetDrawDefaults(&draw);
         continue;
@@ -461,9 +525,10 @@ void ImGuiInstance::Draw(ImDrawData* draw_data) {
       draw.SetScissor(static_cast<int>(min_x), static_cast<int>(min_y),
                       static_cast<int>(max_x - min_x),
                       static_cast<int>(max_y - min_y));
-      if (cmd->TextureId != last_texture_id) {
-        last_texture_id = cmd->TextureId;
-        draw.SetMaterial(static_cast<gb::Material*>(cmd->TextureId));
+      ImTextureID texture_id = cmd->GetTexID();
+      if (texture_id != last_texture_id) {
+        last_texture_id = texture_id;
+        draw.SetMaterial(static_cast<gb::Material*>(texture_id));
       }
       draw.DrawPartial((cmd->IdxOffset + index_offset) / 3, cmd->ElemCount / 3,
                        cmd->VtxOffset + vertex_offset);

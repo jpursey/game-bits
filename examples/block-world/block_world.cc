@@ -16,7 +16,7 @@
 #include "gb/pilot/pilot.h"
 #include "gb/render/render_system.h"
 #include "gb/resource/resource_system.h"
-#include "imgui_impl_sdl.h"
+#include "imgui_impl_sdl2.h"
 
 // Game includes
 #include "block_world_backend.h"
@@ -181,10 +181,6 @@ bool BlockWorld::InitGui() {
     LOG(ERROR) << "Failed to load one or more fonts for GUI";
     return false;
   }
-  if (!gui_instance->LoadFonts()) {
-    LOG(ERROR) << "Failed to initialize fonts for GUI";
-    return false;
-  }
   gui_instance_ = gui_instance.get();
   context_.SetOwned(std::move(gui_instance));
   context_.SetValue<GuiFonts>(fonts);
@@ -237,7 +233,7 @@ void BlockWorld::UpdateStateMachine(absl::Duration delta_time) {
                    ImGuiWindowFlags_NoCollapse |
                    ImGuiWindowFlags_NoBringToFrontOnFocus |
                    ImGuiWindowFlags_NoInputs);
-  ImGui::PushFont(gui_fonts_->console);
+  ImGui::PushFont(gui_fonts_->console, gui_fonts_->console->LegacySize);
 
   static double frame_fps[16] = {};
   static uint32_t frame = 0;
