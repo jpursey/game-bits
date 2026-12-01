@@ -1628,7 +1628,7 @@ as written.
 - **Size:** small
 - **Feature workflow:** no
 - **Depends on:** nothing
-- **Requested by:** OZ-3 *Canonical disk image paths*
+- **Requested by:** OZ-3 *Canonical image paths in the host*
 - **Background:** `FileSystem::GetNormalizedPath()` in `file_system.h`
   (private), and `FileProtocol::GetCanonicalPath()` in `file_protocol.h`
 
