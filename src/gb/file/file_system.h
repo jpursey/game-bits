@@ -10,6 +10,7 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "absl/container/flat_hash_map.h"
@@ -342,8 +343,13 @@ class FileSystem final {
   using Protocols = std::vector<RegisteredProtocol>;
   using ProtocolMap = absl::flat_hash_map<std::string, FileProtocol*>;
 
-  // A normalized path, its protocol name, and its protocol.
-  using NormalizedPath = std::tuple<std::string, std::string, FileProtocol*>;
+  // A normalized path, with the protocol name it was given with and that
+  // protocol.
+  struct NormalizedPath {
+    std::string path;  // Empty if the path is invalid.
+    std::string protocol_name;
+    FileProtocol* protocol = nullptr;
+  };
 
   // Returns the normalized path, the protocol name, and the protocol for the
   // path. If the path is invalid, the normalized path will be empty.
@@ -353,10 +359,12 @@ class FileSystem final {
   // name (see GetCanonicalPath()), or an empty string if it has none.
   std::string DoGetCanonicalPath(const NormalizedPath& path) const;
 
-  // Replaces `from` and `to`, valid paths in different protocols, with their
-  // canonical paths, if they have the same protocol name, so that a copy or
-  // move between them is done within that protocol.
-  void UseOneProtocol(NormalizedPath* from, NormalizedPath* to) const;
+  // Returns the normalized paths of `from_path` and `to_path`, for a copy or
+  // move between them. Paths in different protocols whose canonical paths are
+  // in one protocol are returned as those canonical paths, so that the copy or
+  // move is done within that protocol.
+  std::pair<NormalizedPath, NormalizedPath> GetNormalizedPaths(
+      std::string_view from_path, std::string_view to_path);
 
   // Returns the attributes `protocol` supports, which are none if it doesn't
   // support FileProtocolFlag::kInfo.

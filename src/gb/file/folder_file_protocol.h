@@ -86,7 +86,10 @@ class FolderFileProtocol final : public FileProtocol {
   FileProtocol* const protocol_;
   const std::string protocol_name_;
   const std::string folder_;
-  const FileProtocolFlags flags_;
+
+  // The start of each path the folder's protocol lists in the folder: its name
+  // and the folder, without a trailing /.
+  const std::string list_prefix_;
 
   absl::Mutex mutex_;
   std::string current_path_ ABSL_GUARDED_BY(mutex_) = "/";

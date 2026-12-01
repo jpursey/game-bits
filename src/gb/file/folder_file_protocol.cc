@@ -21,9 +21,12 @@ FolderFileProtocol::FolderFileProtocol(FileSystem* file_system,
       protocol_(protocol),
       protocol_name_(protocol_name),
       folder_(folder),
-      flags_(protocol->GetFlags() + FileProtocolFlag::kCurrentPath) {}
+      list_prefix_(
+          absl::StrCat(protocol_name, ":", absl::StripSuffix(folder, "/"))) {}
 
-FileProtocolFlags FolderFileProtocol::GetFlags() const { return flags_; }
+FileProtocolFlags FolderFileProtocol::GetFlags() const {
+  return protocol_->GetFlags() + FileProtocolFlag::kCurrentPath;
+}
 
 std::string FolderFileProtocol::GetCanonicalPath(std::string_view protocol_name,
                                                  std::string_view path) const {
@@ -60,11 +63,9 @@ std::vector<std::string> FolderFileProtocol::DoList(
 
   // Each path is listed under `protocol_name` without the folder, keeping the
   // / that follows it.
-  const std::string folder_prefix =
-      absl::StrCat(protocol_name_, ":", absl::StripSuffix(folder_, "/"));
   for (std::string& listed_path : paths) {
     std::string_view path_in_folder = listed_path;
-    if (absl::ConsumePrefix(&path_in_folder, folder_prefix)) {
+    if (absl::ConsumePrefix(&path_in_folder, list_prefix_)) {
       listed_path = absl::StrCat(protocol_name, ":", path_in_folder);
     }
   }

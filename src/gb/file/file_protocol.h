@@ -69,15 +69,12 @@ class FileProtocol {
   // same file through a link, have one canonical path depends on the
   // protocol.
   //
-  // A protocol that passes each path on to another protocol instead of holding
-  // files itself (such as one FileSystem registers for a folder) returns the
-  // file system's canonical path for the path it passes on, with that
-  // protocol's name (see FileSystem::GetCanonicalPath()). Canonical paths are
-  // compared to decide whether two paths name the same file, and the file
-  // system may copy or move between such a protocol and the one it passes to
-  // on the canonical paths, so a protocol whose canonical paths change case
-  // would give a copy or move between them its canonical spelling. This
-  // returns an empty string for a path the protocol can't resolve.
+  // A protocol that passes each path on to another protocol (such as one
+  // FileSystem registers for a folder) returns the file system's canonical
+  // path for the path it passes on, with that protocol's name (see
+  // FileSystem::GetCanonicalPath()), or an empty string if it passes none on.
+  // The file system then copies and moves between the two protocols on those
+  // canonical paths.
   //
   // If not overridden, every name has the same paths, so this returns `path`.
   virtual std::string GetCanonicalPath(std::string_view protocol_name,
