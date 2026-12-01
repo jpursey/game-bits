@@ -281,10 +281,9 @@ class FileSystem final {
   // protocol was registered under (such as "file:/c/src/a" for "c:\src\a" on
   // Windows, with LocalFileProtocol's default names). A protocol that passes
   // each path on to another protocol, such as one registered for a folder,
-  // gives the canonical path of the path it passes on (see
-  // FileProtocol::GetForwardedPath()). It is only for comparing paths: open the
-  // path that was given, as a protocol's canonical paths needn't be paths it
-  // opens under any one name.
+  // gives the canonical path of the path it passes on. It is only for comparing
+  // paths: open the path that was given, as a protocol's canonical paths
+  // needn't be paths it opens under any one name.
   //
   // This returns an empty string if the path isn't one the file system can
   // resolve: its protocol isn't registered, or it is relative and its protocol
