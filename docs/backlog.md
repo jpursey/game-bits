@@ -1647,6 +1647,39 @@ under, or empty if it isn't a path the file system can open. Two paths name the
 same file or folder when their canonical paths are equal, as far as the protocol
 can tell (see *Canonical local paths*).
 
+## Folder protocol
+
+- **Layers:** gb_file
+- **Size:** small
+- **Feature workflow:** no
+- **Depends on:** nothing
+- **Requested by:** OZ-3 *Config protocol as a folder protocol*
+- **Background:** `file_system.h`, `file_protocol.h`, and
+  *Canonical paths in FileSystem*
+
+There is no way to give a folder a protocol name of its own, so that
+`config:/disks/a.ozd` names `<the config file's folder>/disks/a.ozd`, whatever
+protocol that folder is in. `LocalFileProtocol` can be rooted at a local folder,
+but only an operating system path, not a folder in a `MemoryFileProtocol` (as in
+tests) or in a project's own protocol. Add a protocol rooted at a folder of
+another protocol, registered by path with a new overload,
+`FileSystem::Register("memory:/configs", "config")` (a string path can't be
+mistaken for the `std::unique_ptr<FileProtocol>` the others take). It fails if
+the path isn't a folder when registered.
+- Each call is passed through the file system to the folder's protocol, with
+  the folder joined onto the path. The file system normalizes `..` away before
+  a protocol sees a path, so nothing reaches above the folder.
+- It has the flags of the folder's protocol, except its current folder: it keeps
+  its own, starting at its root, rather than passing it on, so
+  `config:disks/a.ozd` is `config:/disks/a.ozd`, and setting it doesn't change
+  the other protocol's (for `file:`, the process's).
+- Its canonical path is the folder's protocol's, so a path through it and the
+  same path spelled without it name the same file.
+- Copies and moves between it and the folder's protocol go through as they
+  would within that protocol.
+- The file system owns it, like any protocol, so nothing has to outlive
+  anything. If the folder is later deleted, calls fail as for any missing path.
+
 ## File system errors as absl::Status
 
 - **Layers:** gb_file
