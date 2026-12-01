@@ -67,8 +67,8 @@ set(gb_file_TEST_SOURCE
 set(gb_file_DEPS
   absl::check
   absl::flat_hash_map
-  absl::synchronization
   absl::log
+  absl::synchronization
   absl::time
   gb_base
   ${gb_file_internal_DEPS}
