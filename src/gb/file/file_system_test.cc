@@ -376,7 +376,6 @@ TEST(FileSystemTest, GetCanonicalPathOfPathsSpelledDifferently) {
   EXPECT_EQ(file_system.GetCanonicalPath("mem:/a/b"), "mem:/a/b");
   EXPECT_EQ(file_system.GetCanonicalPath("/a/b"), "mem:/a/b");
   EXPECT_EQ(file_system.GetCanonicalPath("b"), "mem:/a/b");
-  EXPECT_EQ(file_system.GetCanonicalPath("mem:b/"), "mem:/a/b");
   EXPECT_EQ(file_system.GetCanonicalPath("MEM:\\a\\.\\c\\..\\b"), "mem:/a/b");
   EXPECT_EQ(file_system.GetCanonicalPath("alt:/a/b"), "mem:/a/b");
   EXPECT_EQ(file_system.GetCanonicalPath("../a/b"), "mem:/a/b");

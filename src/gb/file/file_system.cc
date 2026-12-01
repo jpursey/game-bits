@@ -5,6 +5,9 @@
 
 #include "gb/file/file_system.h"
 
+#include <algorithm>
+
+#include "absl/log/check.h"
 #include "absl/memory/memory.h"
 #include "absl/strings/match.h"
 #include "absl/strings/str_cat.h"
@@ -372,14 +375,15 @@ std::string FileSystem::GetCanonicalPath(std::string_view path) {
   if (normalized_path.empty()) {
     return {};
   }
-  for (const RegisteredProtocol& registered : protocols_) {
-    if (registered.protocol.get() == protocol) {
-      return absl::StrCat(
-          registered.canonical_name, ":",
-          protocol->GetCanonicalPath(protocol_name, normalized_path));
-    }
-  }
-  return {};
+  auto it = std::find_if(protocols_.begin(), protocols_.end(),
+                         [protocol](const RegisteredProtocol& registered) {
+                           return registered.protocol.get() == protocol;
+                         });
+  CHECK(it != protocols_.end())
+      << "Protocol for " << path << " is not registered";
+  return absl::StrCat(
+      it->canonical_name, ":",
+      protocol->GetCanonicalPath(protocol_name, normalized_path));
 }
 
 bool FileSystem::SetAttributes(std::string_view path, FileAttributes attributes,

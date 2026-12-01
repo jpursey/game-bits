@@ -255,9 +255,10 @@ class FileSystem final {
   //
   // The canonical path is the path made absolute and normalized, as every call
   // here does, then made canonical by its protocol, with the first name that
-  // protocol was registered under: "file:/c/src/a" for "c:\src\a" on
-  // Windows. It is for comparing paths, so it may not open the same file: a
-  // protocol's canonical paths needn't be paths it opens under any one name.
+  // protocol was registered under (such as "file:/c/src/a" for "c:\src\a" on
+  // Windows, with LocalFileProtocol's default names). It is only for comparing
+  // paths: open the path that was given, as a protocol's canonical paths
+  // needn't be paths it opens under any one name.
   //
   // This returns an empty string if the path isn't one the file system can
   // resolve: its protocol isn't registered, or it is relative and its protocol
