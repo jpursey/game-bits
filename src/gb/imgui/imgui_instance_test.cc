@@ -257,6 +257,34 @@ TEST_F(ImGuiInstanceTest, DrawCreatesFontTexture) {
   EXPECT_GT(GetDrawnIndexCount(), 0);
 }
 
+TEST_F(ImGuiInstanceTest, DrawCreatesAlpha8FontTextureAsWhite) {
+  auto instance = CreateInstance();
+  ASSERT_NE(instance, nullptr);
+  ImGui::GetIO().Fonts->TexDesiredFormat = ImTextureFormat_Alpha8;
+  DrawTextFrame(instance.get());
+
+  ImTextureData* data = ImGui::GetIO().Fonts->TexData;
+  ASSERT_EQ(data->Format, ImTextureFormat_Alpha8);
+  EXPECT_EQ(data->Status, ImTextureStatus_OK);
+  const TestTexture* texture = GetTestTexture(data);
+  ASSERT_NE(texture, nullptr);
+  ASSERT_EQ(texture->GetWidth(), data->Width);
+  ASSERT_EQ(texture->GetHeight(), data->Height);
+  const absl::Span<const uint8_t> texels = texture->GetTexels();
+  const auto* alpha = static_cast<const uint8_t*>(data->GetPixels());
+  const int count = data->Width * data->Height;
+  ASSERT_EQ(static_cast<int>(texels.size()), count * 4);
+  int mismatches = 0;
+  for (int i = 0; i < count; ++i) {
+    if (texels[i * 4] != 255 || texels[i * 4 + 1] != 255 ||
+        texels[i * 4 + 2] != 255 || texels[i * 4 + 3] != alpha[i]) {
+      ++mismatches;
+    }
+  }
+  EXPECT_EQ(mismatches, 0);
+  EXPECT_GT(GetDrawnIndexCount(), 0);
+}
+
 // The font atlas is sampled without filtering and clamped to its edge, which
 // every backend has (WebGPU has no clamp to a border color). ImGui's texture
 // coordinates stay within the atlas, so this draws as clamping to a border
@@ -696,6 +724,20 @@ TEST_F(ImGuiInstanceTest, PilotMousePressesItems) {
   pilot_.SetMouse({.position = *check_box});
   EXPECT_FALSE(DrawPanelFrame(instance.get(), &checked).pressed);
   EXPECT_TRUE(checked);
+}
+
+// Losing focus clears ImGui's mouse, so the pilot keeps its own mouse through
+// it.
+TEST_F(ImGuiInstanceTest, PilotMouseStaysThroughFocusLoss) {
+  auto instance = CreateInstance(&pilot_);
+  ASSERT_NE(instance, nullptr);
+  pilot_.SetMouse({.position = {.x = 10, .y = 20}, .left = true});
+  ImGui::GetIO().AddFocusEvent(false);
+  NewFrame();
+  EXPECT_TRUE(ImGui::IsMouseDown(ImGuiMouseButton_Left));
+  EXPECT_EQ(ImGui::GetMousePos().x, 10.0f);
+  EXPECT_EQ(ImGui::GetMousePos().y, 20.0f);
+  DrawFrame(instance.get());
 }
 
 TEST_F(ImGuiInstanceTest, PilotTurnsOffSettingsFile) {

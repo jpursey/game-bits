@@ -75,12 +75,14 @@ void ImGuiPilotHooks::BeginFrame() {
   // which ImGui::NewFrame() applies after this, so they are dropped and the
   // pilot's are set in their place. The pilot's aren't queued as events
   // instead: ImGui applies queued events over several frames when a button
-  // changes, which would move the mouse a frame after the pilot does.
+  // changes, which would move the mouse a frame after the pilot does. Focus
+  // events are dropped too, as losing focus clears ImGui's mouse.
   ImVector<ImGuiInputEvent>& events = context_->InputEventsQueue;
   ImGuiInputEvent* const end = std::remove_if(
       events.begin(), events.end(), [](const ImGuiInputEvent& event) {
         return event.Type == ImGuiInputEventType_MousePos ||
-               event.Type == ImGuiInputEventType_MouseButton;
+               event.Type == ImGuiInputEventType_MouseButton ||
+               event.Type == ImGuiInputEventType_Focus;
       });
   events.resize(static_cast<int>(end - events.begin()));
 

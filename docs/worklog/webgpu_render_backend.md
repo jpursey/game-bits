@@ -623,13 +623,10 @@ call in it would fail to compile in the web build.
   `ImGui_ImplSDL2_InitForVulkan()`, VMA's total, multi-draw where the device
   has it, and `CanUpdateDrawnStaticTextures()` false.
 - `webgpu_render_check_backend.cc`: `WebGpuBackend`, no window flags,
-  `ImGui_ImplSDL2_InitForOpenGL(window, nullptr)`, `GetAllocatedBytes()` as
+  `ImGui_ImplSDL2_InitForOther()`, `GetAllocatedBytes()` as
   "GPU memory (backend's count)", no multi-draw, and
   `CanUpdateDrawnStaticTextures()` true. `OnEvent()` does nothing, as the
-  backend follows the canvas itself. Game Bits' ImGui (1.84) has no
-  `InitForOther()`, and its `InitForOpenGL()` does the same setup, ignoring the
-  GL context, where `InitForVulkan()` fails without SDL's Vulkan support, which
-  a web build doesn't have (the backlog's *ImGui update*).
+  backend follows the canvas itself.
 
 block-world picks its backend the same way, with `BlockWorldBackend` (*Web
 demos*), and the backlog's *A render backend for an SDL window* would share

@@ -130,6 +130,27 @@ constexpr std::string_view kBindingLayoutName = "ImGui";
 // renderer chooses, which Draw() looks for, but never calls.
 void ResetRenderState(const ImDrawList* draw_list, const ImDrawCmd* cmd) {}
 
+// Returns a rectangle of ImGui's texture data as RGBA pixels. An Alpha8 texture
+// is white, with its alpha.
+std::vector<Pixel> GetImGuiPixels(ImTextureData* data, int x, int y, int width,
+                                  int height) {
+  std::vector<Pixel> pixels;
+  if (data->Format == ImTextureFormat_RGBA32) {
+    ImageView(data->Width, data->Height, data->GetPixels())
+        .GetRegion(x, y, width, height)
+        .GetAll(&pixels);
+    return pixels;
+  }
+  pixels.reserve(width * height);
+  for (int row = y; row < y + height; ++row) {
+    const auto* alpha = static_cast<const uint8_t*>(data->GetPixelsAt(x, row));
+    for (int column = 0; column < width; ++column) {
+      pixels.emplace_back(255, 255, 255, alpha[column]);
+    }
+  }
+  return pixels;
+}
+
 }  // namespace
 
 std::unique_ptr<ImGuiInstance> ImGuiInstance::Create(CreateContract contract) {
@@ -372,10 +393,6 @@ bool ImGuiInstance::UpdateImGuiTextures(ImDrawData* draw_data) {
 }
 
 bool ImGuiInstance::AddImGuiTexture(ImTextureData* data) {
-  if (data->Format != ImTextureFormat_RGBA32) {
-    LOG_EVERY_N_SEC(ERROR, 1) << "GUI texture is not in RGBA32 format";
-    return false;
-  }
   auto* render_system = context_.GetPtr<RenderSystem>();
   ImGuiTexture imgui_texture;
 
@@ -391,7 +408,8 @@ bool ImGuiInstance::AddImGuiTexture(ImTextureData* data) {
   Material* material = render_system->CreateMaterial(&imgui_texture.resources,
                                                      material_->GetType());
   if (imgui_texture.texture == nullptr || material == nullptr ||
-      !imgui_texture.texture->Set(data->GetPixels(), data->GetSizeInBytes())) {
+      !imgui_texture.texture->Set(
+          GetImGuiPixels(data, 0, 0, data->Width, data->Height))) {
     LOG_EVERY_N_SEC(ERROR, 1) << "Failed to create GUI texture";
     return false;
   }
@@ -411,12 +429,9 @@ bool ImGuiInstance::UpdateImGuiTexture(ImTextureData* data) {
   }
 
   const ImTextureRect& rect = data->UpdateRect;
-  std::vector<Pixel> pixels;
-  ImageView(data->Width, data->Height, data->GetPixels())
-      .GetRegion(rect.x, rect.y, rect.w, rect.h)
-      .GetAll(&pixels);
-  if (!it->second.texture->SetRegion(rect.x, rect.y, rect.w, rect.h,
-                                     absl::MakeConstSpan(pixels))) {
+  if (!it->second.texture->SetRegion(
+          rect.x, rect.y, rect.w, rect.h,
+          GetImGuiPixels(data, rect.x, rect.y, rect.w, rect.h))) {
     LOG_EVERY_N_SEC(ERROR, 1) << "Failed to update GUI texture";
 
     // ImGui asks for it to be created again, with all its pixels.
