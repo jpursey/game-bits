@@ -79,10 +79,9 @@ class FileProtocol {
   // the file system (as one FileSystem registers for a folder does). Otherwise
   // it returns an empty string.
   //
-  // FileSystem uses the path passed on in place of `path` for the canonical
-  // path (see FileSystem::GetCanonicalPath()), and for a copy or move between
-  // this protocol and the one it passes paths on to, so that it is done within
-  // that protocol.
+  // FileSystem uses the path passed on in place of `path` for canonical paths,
+  // copies, and moves (see FileSystem::GetCanonicalPath()), so it must not lead
+  // back to this protocol.
   //
   // If not overridden, the protocol holds its own files, so this returns an
   // empty string.

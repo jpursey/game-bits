@@ -381,7 +381,7 @@ PathInfo FileSystem::GetPathInfo(std::string_view path) {
 
 std::string FileSystem::GetCanonicalPath(std::string_view path) {
   auto [normalized_path, protocol_name, protocol] =
-      GetForwardedPath(GetNormalizedPath(path));
+      FollowForwardedPaths(GetNormalizedPath(path));
   if (normalized_path.empty()) {
     return {};
   }
@@ -396,7 +396,8 @@ std::string FileSystem::GetCanonicalPath(std::string_view path) {
       protocol->GetCanonicalPath(protocol_name, normalized_path));
 }
 
-FileSystem::NormalizedPath FileSystem::GetForwardedPath(NormalizedPath path) {
+FileSystem::NormalizedPath FileSystem::FollowForwardedPaths(
+    NormalizedPath path) {
   while (!path.path.empty()) {
     const std::string forwarded_path =
         path.protocol->GetForwardedPath(path.protocol_name, path.path);
@@ -411,18 +412,8 @@ FileSystem::NormalizedPath FileSystem::GetForwardedPath(NormalizedPath path) {
 std::pair<FileSystem::NormalizedPath, FileSystem::NormalizedPath>
 FileSystem::GetNormalizedPaths(std::string_view from_path,
                                std::string_view to_path) {
-  NormalizedPath from = GetNormalizedPath(from_path);
-  NormalizedPath to = GetNormalizedPath(to_path);
-  if (from.path.empty() || to.path.empty() || from.protocol == to.protocol) {
-    return {std::move(from), std::move(to)};
-  }
-  NormalizedPath forwarded_from = GetForwardedPath(from);
-  NormalizedPath forwarded_to = GetForwardedPath(to);
-  if (forwarded_from.path.empty() || forwarded_to.path.empty() ||
-      forwarded_from.protocol != forwarded_to.protocol) {
-    return {std::move(from), std::move(to)};
-  }
-  return {std::move(forwarded_from), std::move(forwarded_to)};
+  return {FollowForwardedPaths(GetNormalizedPath(from_path)),
+          FollowForwardedPaths(GetNormalizedPath(to_path))};
 }
 
 bool FileSystem::SetAttributes(std::string_view path, FileAttributes attributes,

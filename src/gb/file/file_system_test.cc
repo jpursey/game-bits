@@ -125,6 +125,19 @@ class IgnoreCaseProtocol : public MemoryFileProtocol {
   }
 };
 
+// A protocol whose paths that differ only in case name the same file, which it
+// keeps in lower case.
+class FilesIgnoreCaseProtocol : public FolderPerNameProtocol {
+ public:
+  FilesIgnoreCaseProtocol() : FolderPerNameProtocol({"mem"}) {}
+
+  std::string GetCanonicalPath(std::string_view protocol_name,
+                               std::string_view path) const override {
+    return absl::AsciiStrToLower(
+        FolderPerNameProtocol::GetCanonicalPath(protocol_name, path));
+  }
+};
+
 TEST(FileSystemTest, DefaultConstruct) {
   FileSystem file_system;
   EXPECT_THAT(file_system.GetProtocolNames(), IsEmpty());
@@ -626,6 +639,20 @@ TEST(FileSystemTest, FolderProtocolCopiesAndMovesPathsAsGiven) {
 
   // A folder can't be moved into itself, in any case.
   EXPECT_FALSE(file_system.MoveFolder("config:/", "mem:/configs/sub"));
+}
+
+TEST(FileSystemTest, FolderProtocolRefusesAFolderIntoItselfInAnyCase) {
+  FileSystem file_system;
+  ASSERT_TRUE(
+      file_system.Register(std::make_unique<FilesIgnoreCaseProtocol>(), "mem"));
+  ASSERT_TRUE(
+      file_system.CreateFolder("mem:/Configs/A", FolderMode::kRecursive));
+  ASSERT_TRUE(file_system.Register("mem:/Configs", "config"));
+  ASSERT_TRUE(file_system.IsValidFolder("config:/a"));
+
+  EXPECT_FALSE(file_system.CopyFolder("config:/A", "config:/a/B"));
+  EXPECT_FALSE(file_system.MoveFolder("config:/A", "config:/a/B"));
+  EXPECT_FALSE(file_system.IsValidPath("config:/A/B"));
 }
 
 TEST(FileSystemTest, GetAttributeFlags) {

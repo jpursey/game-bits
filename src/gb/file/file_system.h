@@ -74,8 +74,8 @@ class FileSystem final {
   // current folder of its own, which starts at its root and is set and used
   // apart from the folder protocol's. A path under it has the canonical path of
   // the same file in the folder's protocol (see GetCanonicalPath()), and the
-  // folder's protocol copies and moves between them, as within itself, on the
-  // paths as given. Listing returns paths under `protocol_name`.
+  // folder's protocol does each copy and move to or from it, as within itself,
+  // on the paths as given. Listing returns paths under `protocol_name`.
   //
   // Its root is the folder itself, so deleting or moving its root deletes or
   // moves the folder, after which its paths fail as any missing path does.
@@ -359,13 +359,13 @@ class FileSystem final {
   // Returns `path` as it is finally passed on, following each protocol that
   // passes its paths on to another (see FileProtocol::GetForwardedPath()). It
   // is `path` itself if its protocol holds its own files.
-  NormalizedPath GetForwardedPath(NormalizedPath path);
+  NormalizedPath FollowForwardedPaths(NormalizedPath path);
 
   // Returns the normalized paths of `from_path` and `to_path`, for a copy or
-  // move between them. Paths in different protocols that are passed on to one
-  // protocol are returned as the paths passed on to it (see
-  // GetForwardedPath()), so that the copy or move is done within that
-  // protocol.
+  // move between them, as they are finally passed on (see
+  // FollowForwardedPaths()). So a copy or move that a protocol passes on, such
+  // as one in or out of a folder protocol, is done by the protocol it is passed
+  // on to, which also refuses a folder copied or moved into itself.
   std::pair<NormalizedPath, NormalizedPath> GetNormalizedPaths(
       std::string_view from_path, std::string_view to_path);
 
