@@ -79,7 +79,8 @@ bool FileSystem::Register(std::unique_ptr<FileProtocol> protocol,
   for (const auto& protocol_name : protocol_names) {
     protocol_map_[protocol_name] = protocol.get();
   }
-  protocols_.emplace_back(std::move(protocol));
+  protocols_.push_back({.protocol = std::move(protocol),
+                        .canonical_name = std::move(protocol_names.front())});
   return true;
 }
 
@@ -364,6 +365,21 @@ PathInfo FileSystem::GetPathInfo(std::string_view path) {
     return {};
   }
   return protocol->GetPathInfo(protocol_name, path);
+}
+
+std::string FileSystem::GetCanonicalPath(std::string_view path) {
+  auto [normalized_path, protocol_name, protocol] = GetNormalizedPath(path);
+  if (normalized_path.empty()) {
+    return {};
+  }
+  for (const RegisteredProtocol& registered : protocols_) {
+    if (registered.protocol.get() == protocol) {
+      return absl::StrCat(
+          registered.canonical_name, ":",
+          protocol->GetCanonicalPath(protocol_name, normalized_path));
+    }
+  }
+  return {};
 }
 
 bool FileSystem::SetAttributes(std::string_view path, FileAttributes attributes,

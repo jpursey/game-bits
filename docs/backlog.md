@@ -1622,31 +1622,6 @@ uppercase table of its own, and a folder can be made case-sensitive. A link
 under a rooted protocol that leads outside its root falls back to the path
 as written.
 
-## Canonical paths in FileSystem
-
-- **Layers:** gb_file
-- **Size:** small
-- **Feature workflow:** no
-- **Depends on:** nothing
-- **Requested by:** OZ-3 *Canonical image paths in the host*
-- **Background:** `FileSystem::GetNormalizedPath()` in `file_system.h`
-  (private), and `FileProtocol::GetCanonicalPath()` in `file_protocol.h`
-
-A caller can't ask `FileSystem` whether two paths name the same file. Paths
-spelled differently can: a relative path and an absolute one, a path with and
-without the default protocol's name, or the same path under two names of one
-protocol (`file:` and a drive's letter). `FileSystem` works this out for itself
-(its private `GetNormalizedPath()` makes a path absolute against its protocol's
-current folder, and `CopyFolder()` and `MoveFolder()` compare
-`FileProtocol::GetCanonicalPath()`s), but a caller that compares paths, such as
-one keeping a file from being opened twice, has to repeat the first part and
-can't do the second. Add a public `FileSystem::GetCanonicalPath(path)`: the path
-made absolute and normalized as `GetNormalizedPath()` makes it, then the
-protocol's canonical path, named with one name that protocol is registered
-under, or empty if it isn't a path the file system can open. Two paths name the
-same file or folder when their canonical paths are equal, as far as the protocol
-can tell (see *Canonical local paths*).
-
 ## Folder protocol
 
 - **Layers:** gb_file
@@ -1654,8 +1629,8 @@ can tell (see *Canonical local paths*).
 - **Feature workflow:** no
 - **Depends on:** nothing
 - **Requested by:** OZ-3 *Config protocol as a folder protocol*
-- **Background:** `file_system.h`, `file_protocol.h`, and
-  *Canonical paths in FileSystem*
+- **Background:** `file_system.h` (including `GetCanonicalPath()`), and
+  `file_protocol.h`
 
 There is no way to give a folder a protocol name of its own, so that
 `config:/disks/a.ozd` names `<the config file's folder>/disks/a.ozd`, whatever
