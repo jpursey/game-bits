@@ -11,9 +11,10 @@ from whichever project shows the need (see [Game Bits](#game-bits)).
 ## Working with the user
 
 - Every change reaches `main` as a GitHub pull request (PR) that the user
-  reviews and squash merges (see [Pull requests](#pull-requests)). Where the
-  session works depends on where it runs: see [Local sessions](#local-sessions)
-  and [Cloud sessions](#cloud-sessions).
+  reviews and approves, and that is squash merged (see
+  [Pull requests](#pull-requests)). Where the session works depends on where it
+  runs: see [Local sessions](#local-sessions) and
+  [Cloud sessions](#cloud-sessions).
 - Before handing a significant change (real code, not a one-line tweak or a doc
   edit) to the user, run `/simplify` and apply its fixes, then run
   `/code-review` at `medium`, and report what each found.
@@ -59,7 +60,10 @@ changes (CLs):
   handles, private internals, and types that make misuse impossible, and call
   out any remaining brittleness.
 - Build and check the CL, then open its PR, which the user reviews (and tests,
-  where the project needs testing by hand). Merging it is their approval.
+  where the project needs testing by hand), and approves.
+- Each CL is built in a child session of its own (see
+  [Child sessions](#child-sessions)), unless it is small enough that the
+  primary session does it itself.
 - The feature is complete when the user says so, not when the last planned CL
   lands. Only then, replace the per-CL plan with a summary of the final
   implementation (behavior, structure, and reusable building blocks), so the
@@ -69,6 +73,62 @@ changes (CLs):
 
 Work that comes down to one or two simple CLs doesn't follow this workflow. It
 is done as an ordinary PR, without a worklog plan.
+
+### Child sessions
+
+A feature's CLs are built by child sessions, one per CL, which the session that
+designed the feature (the primary session) starts and coordinates. Each child's
+context holds only its own CL, and the primary's holds the plan and what each
+child reports, rather than every CL's code:
+1. The primary session designs the feature with the user, and opens the plan as
+   a PR of its own. Nothing is built until it merges.
+2. The primary session starts a child session for each CL whose dependencies
+   have merged, several at once where they don't depend on each other, in the
+   order it sees fit. A CL whose dependency is still in review waits for it to
+   merge, rather than being stacked in another session.
+3. The child builds its CL as any CL is built: on its own branch from
+   `origin/main`, checked, self-reviewed, through `/simplify` and
+   `/code-review`, and opened as a PR with its verification comment and CI
+   started (see [Pull requests](#pull-requests)). It keeps the PR's
+   subscription, so review comments and CI results reach it. It never merges.
+4. The child reports to the primary session: the PR's link and branch, a short
+   summary, every decision the plan didn't settle or where it departed from the
+   plan and why, what each review found and what it did about it, how it was
+   verified, and any open questions.
+5. The primary session reviews the PR against the plan, from the report and the
+   diff: whether the child's decisions hold, whether the change fits the CLs
+   merged or in review beside it, and what later CLs need from it. It sends
+   revisions back to the child (changes from its review, or a rebase onto a CL
+   that merged ahead), which answers them with new commits and reports again.
+   Once satisfied, it tells the user, with the PR's link and the decisions worth
+   their eye.
+6. The user reviews the PR as usual. The child answers their comments on it and
+   reports each round to the primary session.
+7. The user approves the PR by telling the primary session, in its
+   conversation, not on GitHub: sessions open PRs as the user, whom GitHub
+   doesn't let approve their own PR, and comment as the user, so a comment
+   can't be told from a session's.
+8. The primary session squash merges an approved PR once CI is green on its
+   head and it has no conflict with `main`, with its title and description as
+   the commit message
+   (`gh api -X PUT repos/<owner>/<repo>/pulls/<number>/merge` with
+   `merge_method=squash`, and those as `commit_title` and `commit_message`,
+   since GitHub's own squash message lists the PR's commits). A change pushed
+   after the user approved (a rebase, or a fix) is told to the user, and
+   anything more than a rebase waits for their approval again. The user doesn't
+   merge these PRs themselves, since the primary session may still be revising
+   or ordering them, and a merge it didn't expect can leave later CLs built on
+   the wrong base.
+9. After a merge, the primary session deletes the PR's branch, has each child
+   whose PR now conflicts rebase onto `main`, starts the CLs the merge
+   unblocked, and ends the child's session.
+
+A child's prompt stands on its own: the project, the feature's plan and the CL
+in it, the flow above from the child's side, what it must never do (merge, push
+to `main`, or start another CL), and how to reach the primary session: its
+session ID in a cloud session, or its name and reference in a local one (see
+[Parallel sessions](#parallel-sessions)). The feature is complete when the user
+says so, and the primary session writes its summary.
 
 ## Backlog
 
@@ -135,7 +195,7 @@ beside it, as a sibling directory (`../game-bits`), and finds it through the
 ## Pull requests
 
 Every session, local or cloud, sends its work to GitHub as pull requests (PRs)
-against `main`, and the user reviews and merges them there:
+against `main`, and the user reviews them there:
 - Each CL is one PR, on a branch of its own started from `origin/main`. Once a
   CL is built, checked, and through the reviews
   [Working with the user](#working-with-the-user) calls for, the session
@@ -147,16 +207,18 @@ against `main`, and the user reviews and merges them there:
   the PR instead: the checks it passed, what is left to CI, and anything left
   for the user to check by hand. What each review found is reported to the user
   in the session.
-- Merging the PR is the user's approval. The session never merges, never
-  pushes to `main`, and pushes only its own branches, only to open or update
-  its PRs.
+- The user approves each PR: by merging it themselves, or, for a feature's CL,
+  by telling the primary session, which merges it (see
+  [Child sessions](#child-sessions)). No other session merges. No session
+  pushes to `main`, and each pushes only its own branches, only to open or
+  update its PRs.
 - The session answers review comments with new commits rather than amending,
   so the user sees what changed since their last review.
 - PRs are squash merged, so `main` gets one commit per CL, and its message is
   the PR's title and description. Whenever the PR changes (a review fix, a
   rebase, a change of approach), the session checks that the title and
   description still describe the final change, and the verification comment
-  how it was verified, and updates them, so they are right whenever the user
+  how it was verified, and updates them, so they are right whenever the PR
   merges.
 - If `main` moves under an open PR and they conflict, the session fetches,
   rebases onto `origin/main`, and force-pushes (`git push --force-with-lease`).
