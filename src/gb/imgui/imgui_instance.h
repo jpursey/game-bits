@@ -168,12 +168,15 @@ class ImGuiInstance final {
   void RemoveImGuiTexture(ImTextureData* data);
 
   // Sets the default material and the mesh on the draw list, and returns the
-  // texture ID that is now set.
+  // texture ID that is now set. No draw command uses the default material's
+  // texture ID, so the first command always sets its own material.
   ImTextureID SetDrawDefaults(DrawList* draw);
 
   ValidatedContext context_;
   std::unique_ptr<RenderView> view_;
   ResourceSet resources_;
+  // Draws nothing itself: every texture's material is of its type, and the
+  // mesh is set with its instance data.
   Material* material_ = nullptr;
   Mesh* mesh_ = nullptr;
   std::unique_ptr<BindingData> instance_data_;

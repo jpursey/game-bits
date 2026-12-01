@@ -52,25 +52,15 @@ class ImGuiInstanceTest : public RenderTest {
     state_.frame_dimensions = {kWidth, kHeight};
   }
 
-  // Creates an instance that doesn't save its settings.
-  std::unique_ptr<ImGuiInstance> CreateInstance() {
-    auto instance = ImGuiInstance::Create(ContextBuilder()
-                                              .SetPtr(file_system_.get())
-                                              .SetPtr(render_system_.get())
-                                              .Build());
-    if (instance != nullptr) {
-      ImGui::GetIO().IniFilename = nullptr;
+  // Creates an instance that doesn't save its settings, driven by "pilot" if
+  // it isn't null.
+  std::unique_ptr<ImGuiInstance> CreateInstance(Pilot* pilot = nullptr) {
+    ContextBuilder builder;
+    builder.SetPtr(file_system_.get()).SetPtr(render_system_.get());
+    if (pilot != nullptr) {
+      builder.SetPtr<Pilot>(pilot);
     }
-    return instance;
-  }
-
-  // Creates an instance with pilot_.
-  std::unique_ptr<ImGuiInstance> CreatePilotInstance() {
-    auto instance = ImGuiInstance::Create(ContextBuilder()
-                                              .SetPtr(file_system_.get())
-                                              .SetPtr(render_system_.get())
-                                              .SetPtr<Pilot>(&pilot_)
-                                              .Build());
+    auto instance = ImGuiInstance::Create(builder.Build());
     if (instance != nullptr) {
       ImGui::GetIO().IniFilename = nullptr;
     }
@@ -143,12 +133,23 @@ class ImGuiInstanceTest : public RenderTest {
         material->GetMaterialBindingData()->GetTexture(0));
   }
 
-  // Returns whether the texture holds ImGui's pixels for it.
-  static bool HasPixels(const TestTexture* texture, ImTextureData* data) {
-    const absl::Span<const uint8_t> texels = texture->GetTexels();
-    return texels ==
-           absl::MakeConstSpan(static_cast<const uint8_t*>(data->GetPixels()),
-                               data->GetSizeInBytes());
+  // Draws a frame with a line of text.
+  void DrawTextFrame(ImGuiInstance* instance) {
+    NewFrame();
+    ImGui::Text("Text");
+    DrawFrame(instance);
+  }
+
+  // Returns whether the texture is ImGui's texture data: the same size, with
+  // the same pixels.
+  static bool HoldsImGuiTexture(const TestTexture* texture,
+                                ImTextureData* data) {
+    return texture->GetWidth() == data->Width &&
+           texture->GetHeight() == data->Height &&
+           texture->GetTexels() ==
+               absl::MakeConstSpan(
+                   static_cast<const uint8_t*>(data->GetPixels()),
+                   data->GetSizeInBytes());
   }
 
   // Adds rectangles (4 vertices and 6 indices each) to the draw list.
@@ -246,17 +247,13 @@ TEST_F(ImGuiInstanceTest, CreateFailsWithoutRenderResources) {
 TEST_F(ImGuiInstanceTest, DrawCreatesFontTexture) {
   auto instance = CreateInstance();
   ASSERT_NE(instance, nullptr);
-  NewFrame();
-  ImGui::Text("Text");
-  DrawFrame(instance.get());
+  DrawTextFrame(instance.get());
 
   ImTextureData* data = ImGui::GetIO().Fonts->TexData;
   EXPECT_EQ(data->Status, ImTextureStatus_OK);
   const TestTexture* texture = GetTestTexture(data);
   ASSERT_NE(texture, nullptr);
-  EXPECT_EQ(texture->GetWidth(), data->Width);
-  EXPECT_EQ(texture->GetHeight(), data->Height);
-  EXPECT_TRUE(HasPixels(texture, data));
+  EXPECT_TRUE(HoldsImGuiTexture(texture, data));
   EXPECT_GT(GetDrawnIndexCount(), 0);
 }
 
@@ -281,9 +278,7 @@ TEST_F(ImGuiInstanceTest, FontTextureClampsToItsEdge) {
 TEST_F(ImGuiInstanceTest, DrawUpdatesFontTexture) {
   auto instance = CreateInstance();
   ASSERT_NE(instance, nullptr);
-  NewFrame();
-  ImGui::Text("Text");
-  DrawFrame(instance.get());
+  DrawTextFrame(instance.get());
   const TestTexture* texture = GetTestTexture(ImGui::GetIO().Fonts->TexData);
   ASSERT_NE(texture, nullptr);
 
@@ -294,7 +289,7 @@ TEST_F(ImGuiInstanceTest, DrawUpdatesFontTexture) {
   ImTextureData* data = ImGui::GetIO().Fonts->TexData;
   EXPECT_EQ(data->Status, ImTextureStatus_OK);
   EXPECT_EQ(GetTestTexture(data), texture);
-  EXPECT_TRUE(HasPixels(texture, data));
+  EXPECT_TRUE(HoldsImGuiTexture(texture, data));
 }
 
 TEST_F(ImGuiInstanceTest, DrawCreatesFontTextureAfterFailure) {
@@ -320,9 +315,7 @@ TEST_F(ImGuiInstanceTest, DrawCreatesFontTextureAfterFailure) {
 TEST_F(ImGuiInstanceTest, FailedFontTextureUpdateCreatesItAgain) {
   auto instance = CreateInstance();
   ASSERT_NE(instance, nullptr);
-  NewFrame();
-  ImGui::Text("Text");
-  DrawFrame(instance.get());
+  DrawTextFrame(instance.get());
 
   state_.texture_config.fail_set = true;
   NewFrame();
@@ -339,15 +332,13 @@ TEST_F(ImGuiInstanceTest, FailedFontTextureUpdateCreatesItAgain) {
   EXPECT_EQ(data->Status, ImTextureStatus_OK);
   const TestTexture* texture = GetTestTexture(data);
   ASSERT_NE(texture, nullptr);
-  EXPECT_TRUE(HasPixels(texture, data));
+  EXPECT_TRUE(HoldsImGuiTexture(texture, data));
 }
 
 TEST_F(ImGuiInstanceTest, DrawReplacesGrownFontTexture) {
   auto instance = CreateInstance();
   ASSERT_NE(instance, nullptr);
-  NewFrame();
-  ImGui::Text("Text");
-  DrawFrame(instance.get());
+  DrawTextFrame(instance.get());
   ImTextureData* old_data = ImGui::GetIO().Fonts->TexData;
   const ResourceId old_material_id =
       static_cast<Material*>(old_data->GetTexID())->GetResourceId();
@@ -357,16 +348,12 @@ TEST_F(ImGuiInstanceTest, DrawReplacesGrownFontTexture) {
   ImTextureData* data = ImGui::GetIO().Fonts->TexData;
   ASSERT_NE(data, old_data);
   for (int i = 0; i < 3; ++i) {
-    NewFrame();
-    ImGui::Text("Text");
-    DrawFrame(instance.get());
+    DrawTextFrame(instance.get());
   }
   EXPECT_EQ(data->Status, ImTextureStatus_OK);
   const TestTexture* texture = GetTestTexture(data);
   ASSERT_NE(texture, nullptr);
-  EXPECT_EQ(texture->GetWidth(), data->Width);
-  EXPECT_EQ(texture->GetHeight(), data->Height);
-  EXPECT_TRUE(HasPixels(texture, data));
+  EXPECT_TRUE(HoldsImGuiTexture(texture, data));
   EXPECT_EQ(resource_system_->Get<Material>(old_material_id), nullptr);
 }
 
@@ -563,7 +550,7 @@ TEST_F(ImGuiInstanceTest, WithoutPilotItemHooksAreOff) {
 }
 
 TEST_F(ImGuiInstanceTest, PilotFindsItemsDrawnInLastFrame) {
-  auto instance = CreatePilotInstance();
+  auto instance = CreateInstance(&pilot_);
   ASSERT_NE(instance, nullptr);
   EXPECT_TRUE(ImGui::GetCurrentContext()->TestEngineHookItems);
   bool checked = false;
@@ -595,7 +582,7 @@ TEST_F(ImGuiInstanceTest, PilotFindsItemsDrawnInLastFrame) {
 }
 
 TEST_F(ImGuiInstanceTest, PilotFindsOnlyLastFrameItems) {
-  auto instance = CreatePilotInstance();
+  auto instance = CreateInstance(&pilot_);
   ASSERT_NE(instance, nullptr);
   bool checked = false;
   DrawPanelFrame(instance.get(), &checked);
@@ -608,7 +595,7 @@ TEST_F(ImGuiInstanceTest, PilotFindsOnlyLastFrameItems) {
 }
 
 TEST_F(ImGuiInstanceTest, PilotFindsLabelInTwoWindowsByWindow) {
-  auto instance = CreatePilotInstance();
+  auto instance = CreateInstance(&pilot_);
   ASSERT_NE(instance, nullptr);
   PilotPoint one;
   PilotPoint two;
@@ -636,7 +623,7 @@ TEST_F(ImGuiInstanceTest, PilotFindsLabelInTwoWindowsByWindow) {
 }
 
 TEST_F(ImGuiInstanceTest, PilotDoesNotFindClippedItems) {
-  auto instance = CreatePilotInstance();
+  auto instance = CreateInstance(&pilot_);
   ASSERT_NE(instance, nullptr);
 
   // A check box reports its label even when it is clipped.
@@ -658,7 +645,7 @@ TEST_F(ImGuiInstanceTest, PilotDoesNotFindClippedItems) {
 }
 
 TEST_F(ImGuiInstanceTest, PilotDoesNotFindItemsBehindWindows) {
-  auto instance = CreatePilotInstance();
+  auto instance = CreateInstance(&pilot_);
   ASSERT_NE(instance, nullptr);
   PilotPoint inside;
   for (int frame = 0; frame < 2; ++frame) {
@@ -686,7 +673,7 @@ TEST_F(ImGuiInstanceTest, PilotDoesNotFindItemsBehindWindows) {
 }
 
 TEST_F(ImGuiInstanceTest, PilotMousePressesItems) {
-  auto instance = CreatePilotInstance();
+  auto instance = CreateInstance(&pilot_);
   ASSERT_NE(instance, nullptr);
   bool checked = false;
   DrawPanelFrame(instance.get(), &checked);
@@ -716,7 +703,7 @@ TEST_F(ImGuiInstanceTest, PilotTurnsOffSettingsFile) {
   ASSERT_TRUE(
       file_system_->WriteFile(kIniFilename, "[Window][Test]\nPos=123,45\n"));
 
-  auto instance = CreatePilotInstance();
+  auto instance = CreateInstance(&pilot_);
   ASSERT_NE(instance, nullptr);
   ImGui::GetIO().IniFilename = kIniFilename;
   NewFrame();
@@ -735,7 +722,7 @@ TEST_F(ImGuiInstanceTest, PilotTurnsOffSettingsFile) {
 }
 
 TEST_F(ImGuiInstanceTest, PilotSetsDeltaTime) {
-  auto instance = CreatePilotInstance();
+  auto instance = CreateInstance(&pilot_);
   ASSERT_NE(instance, nullptr);
   pilot_.SetDeltaTime(absl::Seconds(1) / 30);
   NewFrame();

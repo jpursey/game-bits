@@ -8,7 +8,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <string_view>
 #include <vector>
 
@@ -17,6 +16,7 @@
 #include "absl/types/span.h"
 #include "gb/file/file.h"
 #include "gb/file/file_system.h"
+#include "gb/image/image_view.h"
 #include "gb/imgui/imgui_shaders.h"
 #include "gb/render/binding.h"
 #include "gb/render/binding_data.h"
@@ -410,14 +410,11 @@ bool ImGuiInstance::UpdateImGuiTexture(ImTextureData* data) {
     return false;
   }
 
-  // The rectangle's rows are copied out of ImGui's whole texture, as one
-  // region.
   const ImTextureRect& rect = data->UpdateRect;
-  std::vector<Pixel> pixels(rect.w * rect.h);
-  for (int row = 0; row < rect.h; ++row) {
-    std::memcpy(&pixels[row * rect.w], data->GetPixelsAt(rect.x, rect.y + row),
-                rect.w * sizeof(Pixel));
-  }
+  std::vector<Pixel> pixels;
+  ImageView(data->Width, data->Height, data->GetPixels())
+      .GetRegion(rect.x, rect.y, rect.w, rect.h)
+      .GetAll(&pixels);
   if (!it->second.texture->SetRegion(rect.x, rect.y, rect.w, rect.h,
                                      absl::MakeConstSpan(pixels))) {
     LOG_EVERY_N_SEC(ERROR, 1) << "Failed to update GUI texture";
