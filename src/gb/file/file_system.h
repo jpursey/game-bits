@@ -73,9 +73,9 @@ class FileSystem final {
   // folder's protocol, as well as FileProtocolFlag::kCurrentPath: it has a
   // current folder of its own, which starts at its root and is set and used
   // apart from the folder protocol's. A path under it has the canonical path of
-  // the same file in the folder's protocol (see GetCanonicalPath()), so copies
-  // and moves between them work as they do within that protocol. Listing
-  // returns paths under `protocol_name`.
+  // the same file in the folder's protocol (see GetCanonicalPath()), and the
+  // folder's protocol copies and moves between them, as within itself, on the
+  // paths as given. Listing returns paths under `protocol_name`.
   //
   // Its root is the folder itself, so deleting or moving its root deletes or
   // moves the folder, after which its paths fail as any missing path does.
@@ -281,9 +281,10 @@ class FileSystem final {
   // protocol was registered under (such as "file:/c/src/a" for "c:\src\a" on
   // Windows, with LocalFileProtocol's default names). A protocol that passes
   // each path on to another protocol, such as one registered for a folder,
-  // gives the canonical path of the path it passes on. It is only for comparing
-  // paths: open the path that was given, as a protocol's canonical paths
-  // needn't be paths it opens under any one name.
+  // gives the canonical path of the path it passes on (see
+  // FileProtocol::GetForwardedPath()). It is only for comparing paths: open the
+  // path that was given, as a protocol's canonical paths needn't be paths it
+  // opens under any one name.
   //
   // This returns an empty string if the path isn't one the file system can
   // resolve: its protocol isn't registered, or it is relative and its protocol
@@ -355,14 +356,16 @@ class FileSystem final {
   // path. If the path is invalid, the normalized path will be empty.
   NormalizedPath GetNormalizedPath(std::string_view path);
 
-  // Returns the canonical path of `path`, a normalized path, with a protocol
-  // name (see GetCanonicalPath()), or an empty string if it has none.
-  std::string DoGetCanonicalPath(const NormalizedPath& path) const;
+  // Returns `path` as it is finally passed on, following each protocol that
+  // passes its paths on to another (see FileProtocol::GetForwardedPath()). It
+  // is `path` itself if its protocol holds its own files.
+  NormalizedPath GetForwardedPath(NormalizedPath path);
 
   // Returns the normalized paths of `from_path` and `to_path`, for a copy or
-  // move between them. Paths in different protocols whose canonical paths are
-  // in one protocol are returned as those canonical paths, so that the copy or
-  // move is done within that protocol.
+  // move between them. Paths in different protocols that are passed on to one
+  // protocol are returned as the paths passed on to it (see
+  // GetForwardedPath()), so that the copy or move is done within that
+  // protocol.
   std::pair<NormalizedPath, NormalizedPath> GetNormalizedPaths(
       std::string_view from_path, std::string_view to_path);
 

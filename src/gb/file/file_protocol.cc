@@ -30,6 +30,11 @@ std::string FileProtocol::GetCanonicalPath(std::string_view protocol_name,
   return std::string(path);
 }
 
+std::string FileProtocol::GetForwardedPath(std::string_view protocol_name,
+                                           std::string_view path) const {
+  return {};
+}
+
 FileAttributes FileProtocol::GetAttributeFlags() const { return {}; }
 
 void FileProtocol::Lock(LockType type) {}

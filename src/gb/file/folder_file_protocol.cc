@@ -14,12 +14,10 @@
 namespace gb {
 namespace internal {
 
-FolderFileProtocol::FolderFileProtocol(FileSystem* file_system,
-                                       FileProtocol* protocol,
+FolderFileProtocol::FolderFileProtocol(FileProtocol* protocol,
                                        std::string_view protocol_name,
                                        std::string_view folder)
-    : file_system_(file_system),
-      protocol_(protocol),
+    : protocol_(protocol),
       protocol_name_(protocol_name),
       folder_(folder),
       list_prefix_(
@@ -29,14 +27,13 @@ FileProtocolFlags FolderFileProtocol::GetFlags() const {
   return protocol_->GetFlags() + FileProtocolFlag::kCurrentPath;
 }
 
-std::string FolderFileProtocol::GetCanonicalPath(std::string_view protocol_name,
+std::string FolderFileProtocol::GetForwardedPath(std::string_view protocol_name,
                                                  std::string_view path) const {
   const std::string folder_path = GetFolderPath(path);
   if (folder_path.empty()) {
     return {};
   }
-  return file_system_->GetCanonicalPath(
-      absl::StrCat(protocol_name_, ":", folder_path));
+  return absl::StrCat(protocol_name_, ":", folder_path);
 }
 
 FileAttributes FolderFileProtocol::GetAttributeFlags() const {

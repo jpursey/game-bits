@@ -605,6 +605,29 @@ TEST_F(FolderProtocolTest, RegisterFails) {
   EXPECT_FALSE(file_system_.Register("noinfo:/", "folder"));
 }
 
+TEST(FileSystemTest, FolderProtocolCopiesAndMovesPathsAsGiven) {
+  FileSystem file_system;
+  ASSERT_TRUE(file_system.Register(std::make_unique<IgnoreCaseProtocol>()));
+  ASSERT_TRUE(file_system.CreateFolder("mem:/Configs"));
+  ASSERT_TRUE(file_system.Register("mem:/Configs", "config"));
+  ASSERT_TRUE(file_system.WriteFile("config:/A.ozd", "a"));
+  EXPECT_EQ(file_system.GetCanonicalPath("config:/A.ozd"),
+            "mem:/configs/a.ozd");
+
+  // The folder's protocol keeps names in the case they are given, not the
+  // case of their canonical paths.
+  EXPECT_TRUE(file_system.CopyFile("config:/A.ozd", "mem:/B.ozd"));
+  EXPECT_TRUE(file_system.MoveFile("mem:/B.ozd", "config:/C.ozd"));
+  EXPECT_TRUE(file_system.CopyFolder("config:/", "mem:/Copy"));
+  EXPECT_THAT(file_system.List("mem:/", FolderMode::kRecursive),
+              UnorderedElementsAre("mem:/Configs", "mem:/Configs/A.ozd",
+                                   "mem:/Configs/C.ozd", "mem:/Copy",
+                                   "mem:/Copy/A.ozd", "mem:/Copy/C.ozd"));
+
+  // A folder can't be moved into itself, in any case.
+  EXPECT_FALSE(file_system.MoveFolder("config:/", "mem:/configs/sub"));
+}
+
 TEST(FileSystemTest, GetAttributeFlags) {
   TestProtocol::State state;
   state.attribute_flags = FileAttribute::kHidden;

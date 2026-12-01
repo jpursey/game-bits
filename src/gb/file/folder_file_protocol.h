@@ -13,7 +13,6 @@
 
 #include "absl/synchronization/mutex.h"
 #include "gb/file/file_protocol.h"
-#include "gb/file/file_system.h"
 #include "gb/file/file_types.h"
 
 namespace gb {
@@ -23,21 +22,19 @@ namespace internal {
 // FileSystem::Register(folder_path, protocol_name) creates (see there).
 //
 // Each call is passed to the folder's protocol, with the folder joined onto the
-// path. The exceptions are the current path, which this keeps itself, and its
-// canonical paths, which are the file system's canonical paths for the paths
-// it passes on.
+// path (see GetForwardedPath()). The exception is the current path, which this
+// keeps itself.
 //
 // This class is thread-safe if the folder's protocol is.
 class FolderFileProtocol final : public FileProtocol {
  public:
   // `protocol` holds the folder at `folder`, an absolute normalized path given
-  // with its name `protocol_name`. Both `file_system` and `protocol` must
-  // outlive this.
-  FolderFileProtocol(FileSystem* file_system, FileProtocol* protocol,
-                     std::string_view protocol_name, std::string_view folder);
+  // with its name `protocol_name`. `protocol` must outlive this.
+  FolderFileProtocol(FileProtocol* protocol, std::string_view protocol_name,
+                     std::string_view folder);
 
   FileProtocolFlags GetFlags() const override;
-  std::string GetCanonicalPath(std::string_view protocol_name,
+  std::string GetForwardedPath(std::string_view protocol_name,
                                std::string_view path) const override;
   FileAttributes GetAttributeFlags() const override;
 
@@ -82,7 +79,6 @@ class FolderFileProtocol final : public FileProtocol {
   // (which the folder's protocol rejects) if it has a host.
   std::string GetFolderPath(std::string_view path) const;
 
-  FileSystem* const file_system_;
   FileProtocol* const protocol_;
   const std::string protocol_name_;
   const std::string folder_;

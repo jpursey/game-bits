@@ -96,7 +96,7 @@ bool FileSystem::Register(std::string_view folder_path,
   auto [folder, folder_protocol_name, folder_protocol] =
       GetNormalizedPath(folder_path);
   return Register(std::make_unique<internal::FolderFileProtocol>(
-                      this, folder_protocol, folder_protocol_name, folder),
+                      folder_protocol, folder_protocol_name, folder),
                   std::string(protocol_name));
 }
 
@@ -380,31 +380,32 @@ PathInfo FileSystem::GetPathInfo(std::string_view path) {
 }
 
 std::string FileSystem::GetCanonicalPath(std::string_view path) {
-  return DoGetCanonicalPath(GetNormalizedPath(path));
-}
-
-std::string FileSystem::DoGetCanonicalPath(const NormalizedPath& path) const {
-  const auto& [normalized_path, protocol_name, protocol] = path;
+  auto [normalized_path, protocol_name, protocol] =
+      GetForwardedPath(GetNormalizedPath(path));
   if (normalized_path.empty()) {
     return {};
-  }
-  std::string canonical_path =
-      protocol->GetCanonicalPath(protocol_name, normalized_path);
-
-  // A protocol that passes the path on to another gives its canonical path
-  // with that protocol's name.
-  std::string_view canonical_protocol_name;
-  RemoveProtocol(canonical_path, &canonical_protocol_name);
-  if (canonical_path.empty() || !canonical_protocol_name.empty()) {
-    return canonical_path;
   }
   auto it = std::find_if(protocols_.begin(), protocols_.end(),
                          [protocol](const RegisteredProtocol& registered) {
                            return registered.protocol.get() == protocol;
                          });
   CHECK(it != protocols_.end())
-      << "Protocol for " << normalized_path << " is not registered";
-  return absl::StrCat(it->canonical_name, ":", canonical_path);
+      << "Protocol for " << path << " is not registered";
+  return absl::StrCat(
+      it->canonical_name, ":",
+      protocol->GetCanonicalPath(protocol_name, normalized_path));
+}
+
+FileSystem::NormalizedPath FileSystem::GetForwardedPath(NormalizedPath path) {
+  while (!path.path.empty()) {
+    const std::string forwarded_path =
+        path.protocol->GetForwardedPath(path.protocol_name, path.path);
+    if (forwarded_path.empty()) {
+      break;
+    }
+    path = GetNormalizedPath(forwarded_path);
+  }
+  return path;
 }
 
 std::pair<FileSystem::NormalizedPath, FileSystem::NormalizedPath>
@@ -415,17 +416,13 @@ FileSystem::GetNormalizedPaths(std::string_view from_path,
   if (from.path.empty() || to.path.empty() || from.protocol == to.protocol) {
     return {std::move(from), std::move(to)};
   }
-  const std::string canonical_from_path = DoGetCanonicalPath(from);
-  const std::string canonical_to_path = DoGetCanonicalPath(to);
-  if (canonical_from_path.empty() || canonical_to_path.empty()) {
+  NormalizedPath forwarded_from = GetForwardedPath(from);
+  NormalizedPath forwarded_to = GetForwardedPath(to);
+  if (forwarded_from.path.empty() || forwarded_to.path.empty() ||
+      forwarded_from.protocol != forwarded_to.protocol) {
     return {std::move(from), std::move(to)};
   }
-  NormalizedPath canonical_from = GetNormalizedPath(canonical_from_path);
-  NormalizedPath canonical_to = GetNormalizedPath(canonical_to_path);
-  if (canonical_from.protocol != canonical_to.protocol) {
-    return {std::move(from), std::move(to)};
-  }
-  return {std::move(canonical_from), std::move(canonical_to)};
+  return {std::move(forwarded_from), std::move(forwarded_to)};
 }
 
 bool FileSystem::SetAttributes(std::string_view path, FileAttributes attributes,
