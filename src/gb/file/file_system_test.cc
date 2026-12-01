@@ -474,6 +474,21 @@ TEST_F(FolderProtocolTest, IsRegisteredWithTheFolderProtocolsFlags) {
             file_system_.GetAttributeFlags("mem"));
 }
 
+TEST_F(FolderProtocolTest, RootHasNoAttributes) {
+  ASSERT_TRUE(file_system_.SetAttributes("mem:/configs", FileAttribute::kHidden,
+                                         FileAttribute::kHidden));
+  EXPECT_EQ(file_system_.GetPathInfo("config:/").type, PathType::kFolder);
+  EXPECT_TRUE(file_system_.GetPathInfo("config:/").attributes.IsEmpty());
+  EXPECT_TRUE(
+      file_system_.SetAttributes("config:/", {}, FileAttribute::kHidden));
+  EXPECT_FALSE(file_system_.SetAttributes("config:/", FileAttribute::kReadOnly,
+                                          FileAttribute::kReadOnly));
+  EXPECT_TRUE(file_system_.SetAttributes(
+      "config:/disks", FileAttribute::kHidden, FileAttribute::kHidden));
+  EXPECT_TRUE(file_system_.GetPathInfo("mem:/configs/disks")
+                  .attributes.IsSet(FileAttribute::kHidden));
+}
+
 TEST_F(FolderProtocolTest, HasCurrentFolderWhereTheProtocolHasNone) {
   ASSERT_TRUE(file_system_.Register(
       std::make_unique<MemoryFileProtocol>(kReadWriteFileProtocolFlags),

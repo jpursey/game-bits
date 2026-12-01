@@ -5,6 +5,7 @@
 
 #include "gb/file/folder_file_protocol.h"
 
+#include "absl/strings/match.h"
 #include "absl/strings/str_cat.h"
 #include "absl/strings/strip.h"
 #include "gb/file/path.h"
@@ -44,13 +45,24 @@ FileAttributes FolderFileProtocol::GetAttributeFlags() const {
 
 PathInfo FolderFileProtocol::DoGetPathInfo(std::string_view protocol_name,
                                            std::string_view path) {
-  return protocol_->GetPathInfo(protocol_name_, GetFolderPath(path));
+  PathInfo info = protocol_->GetPathInfo(protocol_name_, GetFolderPath(path));
+
+  // The root has no attributes, whatever the folder has.
+  if (IsRootPath(path)) {
+    info.attributes = {};
+  }
+  return info;
 }
 
 bool FolderFileProtocol::DoSetAttributes(std::string_view protocol_name,
                                          std::string_view path,
                                          FileAttributes attributes,
                                          FileAttributes mask) {
+  // The root has no attributes, so it can only be left without them.
+  if (IsRootPath(path)) {
+    return attributes.IsEmpty() &&
+           DoGetPathInfo(protocol_name, path).type != PathType::kInvalid;
+  }
   return protocol_->SetAttributes(protocol_name_, GetFolderPath(path),
                                   attributes, mask);
 }
@@ -58,15 +70,15 @@ bool FolderFileProtocol::DoSetAttributes(std::string_view protocol_name,
 std::vector<std::string> FolderFileProtocol::DoList(
     std::string_view protocol_name, std::string_view path,
     std::string_view pattern, FolderMode mode, PathTypes types) {
-  std::vector<std::string> paths = protocol_->List(
-      protocol_name_, GetFolderPath(path), pattern, mode, types);
-
   // Each path is listed under `protocol_name` without the folder, keeping the
-  // / that follows it.
-  for (std::string& listed_path : paths) {
-    std::string_view path_in_folder = listed_path;
-    if (absl::ConsumePrefix(&path_in_folder, list_prefix_)) {
-      listed_path = absl::StrCat(protocol_name, ":", path_in_folder);
+  // / that follows it. Any path the folder's protocol lists outside the folder
+  // is left out.
+  std::vector<std::string> paths;
+  for (std::string_view listed_path : protocol_->List(
+           protocol_name_, GetFolderPath(path), pattern, mode, types)) {
+    if (absl::ConsumePrefix(&listed_path, list_prefix_) &&
+        absl::StartsWith(listed_path, "/")) {
+      paths.push_back(absl::StrCat(protocol_name, ":", listed_path));
     }
   }
   return paths;
