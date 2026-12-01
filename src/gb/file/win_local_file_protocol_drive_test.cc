@@ -121,6 +121,24 @@ TEST_F(WinLocalFileProtocolDriveTest, CanonicalPaths) {
   EXPECT_EQ(temp_->GetCanonicalPath("c", "/src/a"), "/src/a");
 }
 
+// A drive's path and the "file" path of the same file have one canonical path,
+// under "file", the protocol's first name.
+TEST_F(WinLocalFileProtocolDriveTest, FileSystemCanonicalPaths) {
+  const std::string canonical =
+      absl::StrCat("file:/", drive_, root_.substr(2), "/a");
+  EXPECT_EQ(file_system_.GetCanonicalPath(GetWindowsPath("a")), canonical);
+  EXPECT_EQ(file_system_.GetCanonicalPath(absl::StrCat(root_, "/a")),
+            canonical);
+  EXPECT_EQ(file_system_.GetCanonicalPath(canonical), canonical);
+
+  std::error_code error;
+  fs::current_path(GetNativePath(""), error);
+  ASSERT_FALSE(error) << error.message();
+  EXPECT_EQ(file_system_.GetCanonicalPath("a"), canonical);
+  EXPECT_EQ(file_system_.GetCanonicalPath(absl::StrCat(windows_drive_, ":a")),
+            canonical);
+}
+
 TEST_F(WinLocalFileProtocolDriveTest, OpensWindowsPaths) {
   ASSERT_TRUE(file_system_.WriteFile(GetWindowsPath("file.txt"), "text"));
   EXPECT_TRUE(fs::is_regular_file(GetNativePath("file.txt")));

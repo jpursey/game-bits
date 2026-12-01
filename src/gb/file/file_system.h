@@ -246,6 +246,25 @@ class FileSystem final {
   // call, but may return an invalid path if the empty folder is queried.
   PathInfo GetPathInfo(std::string_view path);
 
+  // Returns the canonical path of `path`: two paths name the same file or
+  // folder when their canonical paths are equal, as far as the path's protocol
+  // can tell (see FileProtocol::GetCanonicalPath()). Paths spelled differently
+  // can have the same canonical path: a relative path and an absolute one, a
+  // path with and without the default protocol's name, or a path under two
+  // names of one protocol.
+  //
+  // The canonical path is the path made absolute and normalized, as every call
+  // here does, then made canonical by its protocol, with the first name that
+  // protocol was registered under (such as "file:/c/src/a" for "c:\src\a" on
+  // Windows, with LocalFileProtocol's default names). It is only for comparing
+  // paths: open the path that was given, as a protocol's canonical paths
+  // needn't be paths it opens under any one name.
+  //
+  // This returns an empty string if the path isn't one the file system can
+  // resolve: its protocol isn't registered, or it is relative and its protocol
+  // has no current folder. Whether anything is at the path doesn't matter.
+  std::string GetCanonicalPath(std::string_view path);
+
   // Changes the attributes in `mask` of a file or folder to match
   // `attributes`, leaving the others, as one operation.
   //
@@ -292,7 +311,11 @@ class FileSystem final {
   bool ReadFile(std::string_view path, std::vector<Type>* buffer);
 
  private:
-  using Protocols = std::vector<std::unique_ptr<FileProtocol>>;
+  struct RegisteredProtocol {
+    std::unique_ptr<FileProtocol> protocol;
+    std::string canonical_name;  // The first name it was registered under.
+  };
+  using Protocols = std::vector<RegisteredProtocol>;
   using ProtocolMap = absl::flat_hash_map<std::string, FileProtocol*>;
 
   // Returns the normalized path, the protocol name, and the protocol for the

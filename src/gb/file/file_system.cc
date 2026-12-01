@@ -5,6 +5,9 @@
 
 #include "gb/file/file_system.h"
 
+#include <algorithm>
+
+#include "absl/log/check.h"
 #include "absl/memory/memory.h"
 #include "absl/strings/match.h"
 #include "absl/strings/str_cat.h"
@@ -79,7 +82,8 @@ bool FileSystem::Register(std::unique_ptr<FileProtocol> protocol,
   for (const auto& protocol_name : protocol_names) {
     protocol_map_[protocol_name] = protocol.get();
   }
-  protocols_.emplace_back(std::move(protocol));
+  protocols_.push_back({.protocol = std::move(protocol),
+                        .canonical_name = std::move(protocol_names.front())});
   return true;
 }
 
@@ -364,6 +368,22 @@ PathInfo FileSystem::GetPathInfo(std::string_view path) {
     return {};
   }
   return protocol->GetPathInfo(protocol_name, path);
+}
+
+std::string FileSystem::GetCanonicalPath(std::string_view path) {
+  auto [normalized_path, protocol_name, protocol] = GetNormalizedPath(path);
+  if (normalized_path.empty()) {
+    return {};
+  }
+  auto it = std::find_if(protocols_.begin(), protocols_.end(),
+                         [protocol](const RegisteredProtocol& registered) {
+                           return registered.protocol.get() == protocol;
+                         });
+  CHECK(it != protocols_.end())
+      << "Protocol for " << path << " is not registered";
+  return absl::StrCat(
+      it->canonical_name, ":",
+      protocol->GetCanonicalPath(protocol_name, normalized_path));
 }
 
 bool FileSystem::SetAttributes(std::string_view path, FileAttributes attributes,

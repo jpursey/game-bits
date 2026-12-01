@@ -115,6 +115,16 @@ class FolderPerNameProtocol : public MemoryFileProtocol {
   }
 };
 
+// A protocol whose paths that differ only in case name the same file, though
+// it keeps each name in the case it was given.
+class IgnoreCaseProtocol : public MemoryFileProtocol {
+ public:
+  std::string GetCanonicalPath(std::string_view protocol_name,
+                               std::string_view path) const override {
+    return absl::AsciiStrToLower(path);
+  }
+};
+
 TEST(FileSystemTest, DefaultConstruct) {
   FileSystem file_system;
   EXPECT_THAT(file_system.GetProtocolNames(), IsEmpty());
@@ -351,6 +361,57 @@ TEST(FileSystemTest, GetPathInfo) {
   state.flags -= FileProtocolFlag::kInfo;
   EXPECT_EQ(file_system.GetPathInfo("test:/folder").type, PathType::kInvalid);
   EXPECT_EQ(state.invalid_call_count, 0);
+}
+
+TEST(FileSystemTest, GetCanonicalPathOfPathsSpelledDifferently) {
+  FileSystem file_system;
+  ASSERT_TRUE(file_system.Register(
+      std::make_unique<CurrentPathProtocol>(FileProtocolFlags(
+          {kReadWriteFileProtocolFlags, FileProtocolFlag::kCurrentPath})),
+      std::vector<std::string>{"mem", "alt"}));
+  ASSERT_TRUE(file_system.SetDefaultProtocol("mem"));
+  ASSERT_TRUE(file_system.SetCurrentFolder("mem:/a"));
+
+  // Nothing needs to be at the path.
+  EXPECT_EQ(file_system.GetCanonicalPath("mem:/a/b"), "mem:/a/b");
+  EXPECT_EQ(file_system.GetCanonicalPath("/a/b"), "mem:/a/b");
+  EXPECT_EQ(file_system.GetCanonicalPath("b"), "mem:/a/b");
+  EXPECT_EQ(file_system.GetCanonicalPath("MEM:\\a\\.\\c\\..\\b"), "mem:/a/b");
+  EXPECT_EQ(file_system.GetCanonicalPath("alt:/a/b"), "mem:/a/b");
+  EXPECT_EQ(file_system.GetCanonicalPath("../a/b"), "mem:/a/b");
+  EXPECT_EQ(file_system.GetCanonicalPath("mem:/"), "mem:/");
+  EXPECT_NE(file_system.GetCanonicalPath("mem:/a/B"), "mem:/a/b");
+}
+
+TEST(FileSystemTest, GetCanonicalPathFromProtocol) {
+  FileSystem file_system;
+  ASSERT_TRUE(file_system.Register(
+      std::make_unique<FolderPerNameProtocol>(
+          std::initializer_list<std::string_view>{"a", "b"}),
+      std::vector<std::string>{"a", "b"}));
+  ASSERT_TRUE(file_system.Register(std::make_unique<IgnoreCaseProtocol>()));
+
+  // Each name of a protocol with its own files has its own canonical paths,
+  // under the protocol's first name.
+  EXPECT_EQ(file_system.GetCanonicalPath("a:/file"), "a:/a/file");
+  EXPECT_EQ(file_system.GetCanonicalPath("b:/file"), "a:/b/file");
+
+  // Paths that differ only in case are the same where the protocol ignores
+  // case.
+  EXPECT_EQ(file_system.GetCanonicalPath("mem:/Folder/FILE"),
+            file_system.GetCanonicalPath("mem:/folder/file"));
+}
+
+TEST(FileSystemTest, GetCanonicalPathOfUnresolvedPaths) {
+  FileSystem file_system;
+  ASSERT_TRUE(file_system.Register(std::make_unique<MemoryFileProtocol>()));
+
+  // Without a default protocol, a path needs a protocol's name, and a relative
+  // path needs a current folder.
+  EXPECT_EQ(file_system.GetCanonicalPath("/a"), "");
+  EXPECT_EQ(file_system.GetCanonicalPath("other:/a"), "");
+  EXPECT_EQ(file_system.GetCanonicalPath("mem:a"), "");
+  EXPECT_EQ(file_system.GetCanonicalPath("mem:/a"), "mem:/a");
 }
 
 TEST(FileSystemTest, GetAttributeFlags) {
@@ -917,16 +978,6 @@ TEST(FileSystemTest, MoveNormalizesPaths) {
   EXPECT_TRUE(file_system.IsValidFile("mem:/moved"));
   EXPECT_FALSE(file_system.IsValidPath("mem:/file"));
 }
-
-// A protocol whose paths that differ only in case name the same file, though
-// it keeps each name in the case it was given.
-class IgnoreCaseProtocol : public MemoryFileProtocol {
- public:
-  std::string GetCanonicalPath(std::string_view protocol_name,
-                               std::string_view path) const override {
-    return absl::AsciiStrToLower(path);
-  }
-};
 
 TEST(FileSystemTest, MoveChangesCaseWhereTheProtocolIgnoresIt) {
   FileSystem file_system;
