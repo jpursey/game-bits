@@ -75,7 +75,7 @@ bool FileSystem::Register(std::unique_ptr<FileProtocol> protocol,
     if (!IsValidProtocolName(protocol_name)) {
       return false;
     }
-    if (protocol_map_.find(protocol_name) != protocol_map_.end()) {
+    if (IsRegistered(protocol_name)) {
       return false;
     }
   }
@@ -87,25 +87,47 @@ bool FileSystem::Register(std::unique_ptr<FileProtocol> protocol,
   return true;
 }
 
-bool FileSystem::IsRegistered(const std::string& protocol_name) const {
-  return protocol_map_.find(protocol_name) != protocol_map_.end();
+bool FileSystem::Register(std::string_view folder_path,
+                          std::string_view protocol_name) {
+  if (!IsValidProtocolName(protocol_name) || IsRegistered(protocol_name)) {
+    return false;
+  }
+  auto [folder, folder_protocol_name, protocol] =
+      GetNormalizedPath(folder_path);
+  if (folder.empty() || !protocol->GetFlags().IsSet(FileProtocolFlag::kInfo) ||
+      protocol->GetPathInfo(folder_protocol_name, folder).type !=
+          PathType::kFolder) {
+    return false;
+  }
+  folder_protocols_[protocol_name] = {
+      .protocol = protocol,
+      .protocol_name = std::move(folder_protocol_name),
+      .folder = std::move(folder),
+  };
+  return true;
+}
+
+bool FileSystem::IsRegistered(std::string_view protocol_name) const {
+  return protocol_map_.contains(protocol_name) ||
+         folder_protocols_.contains(protocol_name);
 }
 
 std::vector<std::string> FileSystem::GetProtocolNames() const {
   std::vector<std::string> protocol_names;
-  protocol_names.reserve(protocol_map_.size());
+  protocol_names.reserve(protocol_map_.size() + folder_protocols_.size());
   for (const auto& protocol : protocol_map_) {
     protocol_names.emplace_back(protocol.first);
+  }
+  for (const auto& folder_protocol : folder_protocols_) {
+    protocol_names.emplace_back(folder_protocol.first);
   }
   return protocol_names;
 }
 
 bool FileSystem::SetDefaultProtocol(const std::string& protocol_name) {
-  auto it = protocol_map_.find(protocol_name);
-  if (it == protocol_map_.end()) {
+  if (!IsRegistered(protocol_name)) {
     return false;
   }
-  default_protocol_ = it->second;
   default_protocol_name_ = protocol_name;
   return true;
 }
@@ -115,6 +137,10 @@ const std::string& FileSystem::GetDefaultProtocolName() const {
 }
 
 FileProtocolFlags FileSystem::GetFlags(const std::string& protocol_name) const {
+  if (auto it = folder_protocols_.find(protocol_name);
+      it != folder_protocols_.end()) {
+    return it->second.protocol->GetFlags() + FileProtocolFlag::kCurrentPath;
+  }
   auto it = protocol_map_.find(protocol_name);
   if (it == protocol_map_.end()) {
     return {};
@@ -124,6 +150,10 @@ FileProtocolFlags FileSystem::GetFlags(const std::string& protocol_name) const {
 
 FileAttributes FileSystem::GetAttributeFlags(
     std::string_view protocol_name) const {
+  if (auto it = folder_protocols_.find(protocol_name);
+      it != folder_protocols_.end()) {
+    return DoGetAttributeFlags(it->second.protocol);
+  }
   auto it = protocol_map_.find(protocol_name);
   if (it == protocol_map_.end()) {
     return {};
@@ -139,7 +169,11 @@ FileAttributes FileSystem::DoGetAttributeFlags(const FileProtocol* protocol) {
 }
 
 std::string FileSystem::GetCurrentFolder(std::string_view protocol_name) {
-  auto it = protocol_map_.find(std::string(protocol_name));
+  if (auto it = folder_protocols_.find(protocol_name);
+      it != folder_protocols_.end()) {
+    return it->second.current_path;
+  }
+  auto it = protocol_map_.find(protocol_name);
   if (it == protocol_map_.end() ||
       !it->second->GetFlags().IsSet(FileProtocolFlag::kCurrentPath)) {
     return {};
@@ -148,55 +182,71 @@ std::string FileSystem::GetCurrentFolder(std::string_view protocol_name) {
 }
 
 bool FileSystem::SetCurrentFolder(std::string_view path) {
-  auto [normalized_path, protocol_name, protocol] = GetNormalizedPath(path);
+  auto [protocol_name, protocol_path] = SplitProtocol(path);
+  if (auto it = folder_protocols_.find(protocol_name);
+      it != folder_protocols_.end()) {
+    std::string current_path = GetFolderPath(it->second, protocol_path);
+    if (current_path.empty() || !IsValidFolder(path)) {
+      return false;
+    }
+    it->second.current_path = std::move(current_path);
+    return true;
+  }
+  auto [normalized_path, normalized_protocol_name, protocol] =
+      GetNormalizedPath(path);
   if (normalized_path.empty() ||
       !protocol->GetFlags().IsSet(FileProtocolFlag::kCurrentPath)) {
     return false;
   }
-  return protocol->SetCurrentPath(protocol_name, normalized_path);
+  return protocol->SetCurrentPath(normalized_protocol_name, normalized_path);
 }
 
 std::vector<std::string> FileSystem::List(std::string_view path,
                                           std::string_view pattern,
                                           FolderMode mode) {
-  auto [normalized_path, protocol_name, protocol] = GetNormalizedPath(path);
-  if (normalized_path.empty()) {
-    return {};
-  }
-  path = normalized_path;
-  if (!protocol->GetFlags().IsSet(FileProtocolFlag::kList)) {
-    return {};
-  }
-  return protocol->List(protocol_name, path, pattern, mode,
-                        {PathType::kFile, PathType::kFolder});
+  return DoList(path, pattern, mode, {PathType::kFile, PathType::kFolder});
 }
 
 std::vector<std::string> FileSystem::ListFolders(std::string_view path,
                                                  std::string_view pattern,
                                                  FolderMode mode) {
-  auto [normalized_path, protocol_name, protocol] = GetNormalizedPath(path);
-  if (normalized_path.empty()) {
-    return {};
-  }
-  path = normalized_path;
-  if (!protocol->GetFlags().IsSet(FileProtocolFlag::kList)) {
-    return {};
-  }
-  return protocol->List(protocol_name, path, pattern, mode, PathType::kFolder);
+  return DoList(path, pattern, mode, PathType::kFolder);
 }
 
 std::vector<std::string> FileSystem::ListFiles(std::string_view path,
                                                std::string_view pattern,
                                                FolderMode mode) {
+  return DoList(path, pattern, mode, PathType::kFile);
+}
+
+std::vector<std::string> FileSystem::DoList(std::string_view path,
+                                            std::string_view pattern,
+                                            FolderMode mode, PathTypes types) {
   auto [normalized_path, protocol_name, protocol] = GetNormalizedPath(path);
-  if (normalized_path.empty()) {
+  if (normalized_path.empty() ||
+      !protocol->GetFlags().IsSet(FileProtocolFlag::kList)) {
     return {};
   }
-  path = normalized_path;
-  if (!protocol->GetFlags().IsSet(FileProtocolFlag::kList)) {
-    return {};
+  std::vector<std::string> paths =
+      protocol->List(protocol_name, normalized_path, pattern, mode, types);
+
+  // A folder protocol's paths are listed under its own name, without the
+  // folder, which starts each one.
+  const std::string listed_protocol_name = SplitProtocol(path).first;
+  auto it = folder_protocols_.find(listed_protocol_name);
+  if (it == folder_protocols_.end()) {
+    return paths;
   }
-  return protocol->List(protocol_name, path, pattern, mode, PathType::kFile);
+  const FolderProtocol& folder_protocol = it->second;
+  const int prefix_size = static_cast<int>(
+      folder_protocol.protocol_name.size() + 1 +
+      (IsRootPath(folder_protocol.folder) ? 0 : folder_protocol.folder.size()));
+  for (std::string& listed_path : paths) {
+    listed_path =
+        absl::StrCat(listed_protocol_name, ":",
+                     std::string_view(listed_path).substr(prefix_size));
+  }
+  return paths;
 }
 
 bool FileSystem::CreateFolder(std::string_view path, FolderMode mode) {
@@ -437,36 +487,71 @@ std::unique_ptr<File> FileSystem::OpenFile(std::string_view path,
   return absl::WrapUnique(new File(std::move(raw_file), flags));
 }
 
-std::tuple<std::string, std::string, FileProtocol*>
-FileSystem::GetNormalizedPath(std::string_view path) {
-  std::string normalized_path = NormalizePath(path);
-  FileProtocol* protocol = nullptr;
+std::pair<std::string, std::string> FileSystem::SplitProtocol(
+    std::string_view path) const {
   std::string protocol_name;
-  normalized_path = RemoveProtocol(normalized_path, &protocol_name);
+  std::string protocol_path =
+      RemoveProtocol(NormalizePath(path), &protocol_name);
   if (protocol_name.empty()) {
-    protocol = default_protocol_;
     protocol_name = default_protocol_name_;
-  } else if (auto it = protocol_map_.find(protocol_name);
-             it != protocol_map_.end()) {
-    protocol = it->second;
   }
-  if (protocol == nullptr) {
-    return {{}, protocol_name, protocol};
+  return {std::move(protocol_name), std::move(protocol_path)};
+}
+
+std::string FileSystem::GetFolderPath(const FolderProtocol& folder_protocol,
+                                      std::string_view path) {
+  if (!GetHostName(path).empty()) {
+    return {};
   }
-  if (IsPathAbsolute(normalized_path)) {
-    return {normalized_path, protocol_name, protocol};
-  }
-  if (!protocol->GetFlags().IsSet(FileProtocolFlag::kCurrentPath)) {
-    return {{}, protocol_name, protocol};
-  }
-  std::string current_path = protocol->GetCurrentPath(protocol_name);
-  if (current_path.empty()) {
-    return {{}, protocol_name, protocol};
+  if (IsPathAbsolute(path)) {
+    return std::string(path);
   }
 
   // A relative path may start with .. segments, to collapse once joined.
-  return {NormalizePath(JoinPath(current_path, normalized_path)), protocol_name,
-          protocol};
+  return NormalizePath(JoinPath(folder_protocol.current_path, path));
+}
+
+std::tuple<std::string, std::string, FileProtocol*>
+FileSystem::GetNormalizedPath(std::string_view path) {
+  auto [protocol_name, normalized_path] = SplitProtocol(path);
+  if (auto it = folder_protocols_.find(protocol_name);
+      it != folder_protocols_.end()) {
+    const FolderProtocol& folder_protocol = it->second;
+    std::string folder_path = GetFolderPath(folder_protocol, normalized_path);
+    if (folder_path.empty()) {
+      return {{}, folder_protocol.protocol_name, folder_protocol.protocol};
+    }
+
+    // Both are absolute normalized paths, which can be appended, unless either
+    // is the root.
+    if (IsRootPath(folder_path)) {
+      folder_path = folder_protocol.folder;
+    } else if (!IsRootPath(folder_protocol.folder)) {
+      folder_path = absl::StrCat(folder_protocol.folder, folder_path);
+    }
+    return {std::move(folder_path), folder_protocol.protocol_name,
+            folder_protocol.protocol};
+  }
+
+  auto it = protocol_map_.find(protocol_name);
+  if (it == protocol_map_.end()) {
+    return {{}, std::move(protocol_name), nullptr};
+  }
+  FileProtocol* protocol = it->second;
+  if (IsPathAbsolute(normalized_path)) {
+    return {std::move(normalized_path), std::move(protocol_name), protocol};
+  }
+  if (!protocol->GetFlags().IsSet(FileProtocolFlag::kCurrentPath)) {
+    return {{}, std::move(protocol_name), protocol};
+  }
+  std::string current_path = protocol->GetCurrentPath(protocol_name);
+  if (current_path.empty()) {
+    return {{}, std::move(protocol_name), protocol};
+  }
+
+  // A relative path may start with .. segments, to collapse once joined.
+  return {NormalizePath(JoinPath(current_path, normalized_path)),
+          std::move(protocol_name), protocol};
 }
 
 bool FileSystem::GenericCopyFolder(std::string_view from_protocol_name,

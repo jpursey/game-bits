@@ -10,6 +10,7 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "absl/container/flat_hash_map.h"
@@ -63,8 +64,32 @@ class FileSystem final {
   bool Register(std::unique_ptr<FileProtocol> protocol,
                 std::vector<std::string> protocol_names);
 
+  // Registers `protocol_name` as a protocol for the folder at `folder_path`, so
+  // that "config:/disks/a.ozd" names "<folder_path>/disks/a.ozd" when
+  // registered as Register("memory:/configs", "config"), whatever protocol the
+  // folder is in.
+  //
+  // Each call with a path under `protocol_name` is made on the folder's
+  // protocol, with the folder joined onto the path. Paths are normalized first,
+  // so ".." can't reach above the folder. The protocol name has the flags and
+  // attributes of the folder's protocol, as well as
+  // FileProtocolFlag::kCurrentPath: it has a current folder of its own, which
+  // starts at its root and is set and used apart from the folder protocol's. A
+  // path under it has the same canonical path as the same path spelled with the
+  // folder's protocol (see GetCanonicalPath()), so copies and moves between
+  // them work as they do within that protocol. Listing returns paths under
+  // `protocol_name`.
+  //
+  // Its root is the folder itself, so deleting or moving its root deletes or
+  // moves the folder, after which its paths fail as any missing path does.
+  //
+  // This fails if `protocol_name` is invalid or already registered, or if
+  // `folder_path` isn't a folder (which needs its protocol to support
+  // FileProtocolFlag::kInfo).
+  bool Register(std::string_view folder_path, std::string_view protocol_name);
+
   // Returns true if the protocol is registered.
-  bool IsRegistered(const std::string& protocol_name) const;
+  bool IsRegistered(std::string_view protocol_name) const;
 
   // Returns all registered protocol names.
   std::vector<std::string> GetProtocolNames() const;
@@ -318,6 +343,25 @@ class FileSystem final {
   using Protocols = std::vector<RegisteredProtocol>;
   using ProtocolMap = absl::flat_hash_map<std::string, FileProtocol*>;
 
+  // A protocol name registered for a folder of another protocol.
+  struct FolderProtocol {
+    FileProtocol* protocol = nullptr;  // The folder's protocol.
+    std::string protocol_name;         // A name of the folder's protocol.
+    std::string folder;                // The folder's path in its protocol.
+    std::string current_path = "/";    // Under this protocol name.
+  };
+  using FolderProtocolMap = absl::flat_hash_map<std::string, FolderProtocol>;
+
+  // Returns the protocol name of `path`, or the default protocol's name if it
+  // has none, and the normalized path without it.
+  std::pair<std::string, std::string> SplitProtocol(
+      std::string_view path) const;
+
+  // Returns the absolute path of `path`, a normalized path under a folder
+  // protocol, or an empty string if it has a host.
+  static std::string GetFolderPath(const FolderProtocol& folder_protocol,
+                                   std::string_view path);
+
   // Returns the normalized path, the protocol name, and the protocol for the
   // path. If the path is invalid, the normalized path will be empty.
   std::tuple<std::string, std::string, FileProtocol*> GetNormalizedPath(
@@ -326,6 +370,10 @@ class FileSystem final {
   // Returns the attributes `protocol` supports, which are none if it doesn't
   // support FileProtocolFlag::kInfo.
   static FileAttributes DoGetAttributeFlags(const FileProtocol* protocol);
+
+  std::vector<std::string> DoList(std::string_view path,
+                                  std::string_view pattern, FolderMode mode,
+                                  PathTypes types);
 
   bool GenericCopyFolder(std::string_view from_protocol_name,
                          FileProtocol* from_protocol,
@@ -339,7 +387,7 @@ class FileSystem final {
 
   Protocols protocols_;
   ProtocolMap protocol_map_;
-  FileProtocol* default_protocol_ = nullptr;
+  FolderProtocolMap folder_protocols_;
   std::string default_protocol_name_;
 };
 
