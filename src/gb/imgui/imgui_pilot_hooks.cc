@@ -5,6 +5,7 @@
 
 #include "gb/imgui/imgui_pilot_hooks.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "absl/strings/strip.h"
@@ -70,6 +71,21 @@ ImGuiPilotHooks::~ImGuiPilotHooks() {
 }
 
 void ImGuiPilotHooks::BeginFrame() {
+  // The platform backend queues the mouse's position and buttons as events,
+  // which ImGui::NewFrame() applies after this, so they are dropped and the
+  // pilot's are set in their place. The pilot's aren't queued as events
+  // instead: ImGui applies queued events over several frames when a button
+  // changes, which would move the mouse a frame after the pilot does. Focus
+  // events are dropped too, as losing focus clears ImGui's mouse.
+  ImVector<ImGuiInputEvent>& events = context_->InputEventsQueue;
+  ImGuiInputEvent* const end = std::remove_if(
+      events.begin(), events.end(), [](const ImGuiInputEvent& event) {
+        return event.Type == ImGuiInputEventType_MousePos ||
+               event.Type == ImGuiInputEventType_MouseButton ||
+               event.Type == ImGuiInputEventType_Focus;
+      });
+  events.resize(static_cast<int>(end - events.begin()));
+
   ImGuiIO& io = context_->IO;
   const PilotMouse mouse = pilot_->GetMouse();
   io.MousePos = ImVec2(static_cast<float>(mouse.position.x),
@@ -151,8 +167,9 @@ std::vector<PilotPoint> ImGuiPilotHooks::FindItems(
 // ImGuiPilotHooks sets.
 //==============================================================================
 
-void ImGuiTestEngineHook_ItemAdd(ImGuiContext* context, const ImRect& bb,
-                                 ImGuiID id) {}
+void ImGuiTestEngineHook_ItemAdd(ImGuiContext* context, ImGuiID id,
+                                 const ImRect& bb,
+                                 const ImGuiLastItemData* item_data) {}
 
 void ImGuiTestEngineHook_ItemInfo(ImGuiContext* context, ImGuiID id,
                                   const char* label,
@@ -161,11 +178,12 @@ void ImGuiTestEngineHook_ItemInfo(ImGuiContext* context, ImGuiID id,
       ->AddItem(id, label);
 }
 
-void ImGuiTestEngineHook_IdInfo(ImGuiContext* context, ImGuiDataType data_type,
-                                ImGuiID id, const void* data_id) {}
-
-void ImGuiTestEngineHook_IdInfo(ImGuiContext* context, ImGuiDataType data_type,
-                                ImGuiID id, const void* data_id,
-                                const void* data_id_end) {}
-
 void ImGuiTestEngineHook_Log(ImGuiContext* context, const char* fmt, ...) {}
+
+// ImGui's debug tools show this as an item's label, where a test engine records
+// them. ImGuiPilotHooks only keeps the labels of the last frame's labelled
+// items, so it has none to give.
+const char* ImGuiTestEngine_FindItemDebugLabel(ImGuiContext* context,
+                                               ImGuiID id) {
+  return nullptr;
+}

@@ -11,7 +11,7 @@
 #include "absl/log/log.h"
 #include "gb/base/context_builder.h"
 #include "gb/render/webgpu/webgpu_backend.h"
-#include "imgui_impl_sdl.h"
+#include "imgui_impl_sdl2.h"
 #include "render_check_backend.h"
 
 namespace {
@@ -29,10 +29,8 @@ class WebGpuRenderCheckBackend final : public RenderCheckBackend {
     return std::move(owned_backend_);
   }
 
-  // This copy of ImGui's SDL support has no InitForOther(). InitForOpenGL()
-  // does the same setup, ignoring the GL context, where InitForVulkan() fails
-  // without SDL's Vulkan support, which a web build doesn't have.
-  void InitImGui() override { ImGui_ImplSDL2_InitForOpenGL(window_, nullptr); }
+  // WebGPU is none of the APIs ImGui's SDL support names.
+  void InitImGui() override { ImGui_ImplSDL2_InitForOther(window_); }
 
   // The backend follows the canvas's size itself.
   void OnEvent(const SDL_Event& event) override {}

@@ -65,40 +65,12 @@ C++ rejects where clang has it as a builtin (clang 23 does). The root
 `SDL2` branch fixes this, but no release has the fix yet. Once one does, update
 the submodule to it and remove the workaround. *SDL3* would remove it too.
 
-## ImGui update
-
-- **Layers:** imgui, examples
-- **Size:** medium
-- **Feature workflow:** no
-- **Depends on:** nothing
-- **Background:** ImGui's changelog (`docs/CHANGELOG.txt` in the ImGui
-  repository); `src/gb/imgui/CMakeLists.txt`
-
-ImGui's submodule is 1.84.1, from 2021. Update it to the current release. Its
-API has changed a lot since: keyboard and mouse input in `ImGuiIO`, the SDL
-backend (now `imgui_impl_sdl2`, beside `imgui_impl_sdl3`), and functions it has
-since removed, which matter as `gb_imgui` defines
-`IMGUI_DISABLE_OBSOLETE_FUNCTIONS`. ImGui is used by `gb_imgui`, `gb_imgui_sdl`,
-block-world, and render-check, which change with it.
-
-1.84 calls `memset` and `memcpy` on its own types that aren't trivially
-copyable, which newer clang's `-Wnontrivial-memcall` flags in its headers, so
-`gb_imgui` turns that warning off for every target that links it. Remove that
-if the new version no longer needs it.
-
-render-check's `webgpu_render_check_backend.cc` initializes ImGui's SDL support
-with `ImGui_ImplSDL2_InitForOpenGL(window, nullptr)`, as 1.84 has no
-`InitForOther()`. Switch it to `InitForOther()`.
-
-This changes the ImGui API that projects using `gb_imgui` see, so it needs a
-follow-up in each of them.
-
 ## SDL3
 
 - **Layers:** build, sdl, imgui, pilot, render, examples, templates
 - **Size:** medium
 - **Feature workflow:** yes
-- **Depends on:** ImGui update
+- **Depends on:** nothing
 - **Background:** SDL's migration guide (`docs/README-migration.md` in the SDL
   repository)
 
@@ -109,9 +81,9 @@ events report keyboard and mouse state). Game Bits uses SDL in `gb_sdl`,
 `gb_pilot_sdl`, `gb_render_vulkan_sdl`, and `gb_imgui_sdl`, and directly in
 block-world, render-check, and `templates/sdl`.
 
-ImGui's submodule only has the SDL2 backend (`imgui_impl_sdl.cpp`), so this
-needs ImGui updated first, to a version with `imgui_impl_sdl3`. Plan the order
-of the libraries in the worklog.
+ImGui's submodule has both of its SDL backends, so `gb_imgui_sdl` moves from
+`imgui_impl_sdl2` to `imgui_impl_sdl3`. Plan the order of the libraries in the
+worklog.
 
 This changes what projects using `gb_sdl` see wherever they call SDL directly,
 so it needs a follow-up in each of them.

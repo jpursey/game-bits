@@ -13,6 +13,11 @@
 
 #define IMGUI_DISABLE_DEFAULT_FILE_FUNCTIONS
 
+// A texture ID is the gb::Material that draws with the texture (see
+// ImGuiInstance::AddTexture()), so it is a pointer rather than ImGui's default
+// of a 64-bit integer.
+#define ImTextureID void*
+
 // gb_imgui implements the test engine hooks (in imgui_pilot_hooks.cc), so
 // ImGuiInstance can find items for a pilot. ImGui only calls them for a context
 // that turns them on, as an instance with a pilot does, so otherwise each item

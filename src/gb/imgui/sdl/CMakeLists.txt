@@ -4,8 +4,8 @@
 ## in the LICENSE file or at https://opensource.org/licenses/MIT.
 
 set(gb_imgui_sdl_SOURCE
-  ${GB_THIRD_PARTY_DIR}/imgui/backends/imgui_impl_sdl.cpp
-  ${GB_THIRD_PARTY_DIR}/imgui/backends/imgui_impl_sdl.h
+  ${GB_THIRD_PARTY_DIR}/imgui/backends/imgui_impl_sdl2.cpp
+  ${GB_THIRD_PARTY_DIR}/imgui/backends/imgui_impl_sdl2.h
 )
 
 set(gb_imgui_sdl_INCLUDES

@@ -848,7 +848,7 @@ CLAUDE.md's "Run an example" says how a session uses it.
   display*).
 - The step grammar holds in `gb_parse`, with `wait for` beside `wait`,
   `click`'s optional forms, and `run`'s values stopping at the line break.
-- ImGui 1.84 reads the mouse once a frame, so a release followed by another
+- The pilot sets ImGui's mouse once a frame, so a release followed by another
   press in the same frame is missed. This is why each release has a frame to
   itself.
 

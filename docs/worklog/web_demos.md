@@ -116,11 +116,9 @@ block-world needs nothing of a backend once it is made:
 - `Create(context)`: the backend, drawing into the context's `SDL_Window`.
   Vulkan's makes an `SdlVulkanWindow`, which takes the window's SDL events
   from the context's message system.
-- `InitImGui(window)`: ImGui's SDL support for the backend. Game Bits' copy of
-  ImGui has no `ImGui_ImplSDL2_InitForOther()`, so the WebGPU file calls
-  `ImGui_ImplSDL2_InitForOpenGL(window, nullptr)`, which sets up the same
-  thing (`InitForVulkan()` asserts that SDL has Vulkan, which a web build
-  doesn't).
+- `InitImGui(window)`: ImGui's SDL support for the backend:
+  `ImGui_ImplSDL2_InitForVulkan()` for Vulkan, and
+  `ImGui_ImplSDL2_InitForOther()` for WebGPU.
 
 `vulkan_block_world_backend.cc` and `webgpu_block_world_backend.cc` implement
 it, and block-world's `CMakeLists.txt` picks one with `if (EMSCRIPTEN)`, with

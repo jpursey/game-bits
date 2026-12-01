@@ -10,7 +10,7 @@
 #include "block_world_backend.h"
 #include "gb/base/context_builder.h"
 #include "gb/render/webgpu/webgpu_backend.h"
-#include "imgui_impl_sdl.h"
+#include "imgui_impl_sdl2.h"
 
 uint32_t BlockWorldBackend::GetWindowFlags() { return 0; }
 
@@ -25,9 +25,7 @@ std::unique_ptr<gb::RenderBackend> BlockWorldBackend::Create(
   return backend;
 }
 
-// This copy of ImGui's SDL support has no InitForOther(). InitForOpenGL() does
-// the same setup, ignoring the GL context, where InitForVulkan() asserts that
-// SDL has Vulkan support, which a web build doesn't have.
+// WebGPU is none of the APIs ImGui's SDL support names.
 void BlockWorldBackend::InitImGui(SDL_Window* window) {
-  ImGui_ImplSDL2_InitForOpenGL(window, nullptr);
+  ImGui_ImplSDL2_InitForOther(window);
 }
