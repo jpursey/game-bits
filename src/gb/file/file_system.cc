@@ -12,6 +12,7 @@
 #include "absl/strings/match.h"
 #include "absl/strings/str_cat.h"
 #include "gb/file/file_protocol.h"
+#include "gb/file/folder_file_protocol.h"
 #include "gb/file/path.h"
 #include "gb/file/raw_file.h"
 
@@ -85,6 +86,18 @@ bool FileSystem::Register(std::unique_ptr<FileProtocol> protocol,
   protocols_.push_back({.protocol = std::move(protocol),
                         .canonical_name = std::move(protocol_names.front())});
   return true;
+}
+
+bool FileSystem::Register(std::string_view folder_path,
+                          std::string_view protocol_name) {
+  if (!IsValidFolder(folder_path)) {
+    return false;
+  }
+  auto [folder, folder_protocol_name, folder_protocol] =
+      GetNormalizedPath(folder_path);
+  return Register(std::make_unique<internal::FolderFileProtocol>(
+                      folder_protocol, folder_protocol_name, folder),
+                  std::string(protocol_name));
 }
 
 bool FileSystem::IsRegistered(const std::string& protocol_name) const {
@@ -237,10 +250,9 @@ bool FileSystem::DeleteFile(std::string_view path) {
 
 bool FileSystem::CopyFolder(std::string_view from_path,
                             std::string_view to_path) {
-  auto [normalized_from_path, from_protocol_name, from_protocol] =
-      GetNormalizedPath(from_path);
-  auto [normalized_to_path, to_protocol_name, to_protocol] =
-      GetNormalizedPath(to_path);
+  auto [from, to] = GetNormalizedPaths(from_path, to_path);
+  auto& [normalized_from_path, from_protocol_name, from_protocol] = from;
+  auto& [normalized_to_path, to_protocol_name, to_protocol] = to;
   if (normalized_from_path.empty() || normalized_to_path.empty()) {
     return false;
   }
@@ -286,10 +298,9 @@ bool FileSystem::CopyFolder(std::string_view from_path,
 
 bool FileSystem::CopyFile(std::string_view from_path,
                           std::string_view to_path) {
-  auto [normalized_from_path, from_protocol_name, from_protocol] =
-      GetNormalizedPath(from_path);
-  auto [normalized_to_path, to_protocol_name, to_protocol] =
-      GetNormalizedPath(to_path);
+  auto [from, to] = GetNormalizedPaths(from_path, to_path);
+  auto& [normalized_from_path, from_protocol_name, from_protocol] = from;
+  auto& [normalized_to_path, to_protocol_name, to_protocol] = to;
   if (normalized_from_path.empty() || normalized_to_path.empty()) {
     return false;
   }
@@ -317,10 +328,9 @@ bool FileSystem::CopyFile(std::string_view from_path,
 
 bool FileSystem::MoveFolder(std::string_view from_path,
                             std::string_view to_path) {
-  auto [normalized_from_path, from_protocol_name, from_protocol] =
-      GetNormalizedPath(from_path);
-  auto [normalized_to_path, to_protocol_name, to_protocol] =
-      GetNormalizedPath(to_path);
+  auto [from, to] = GetNormalizedPaths(from_path, to_path);
+  auto& [normalized_from_path, from_protocol_name, from_protocol] = from;
+  auto& [normalized_to_path, to_protocol_name, to_protocol] = to;
   if (normalized_from_path.empty() || normalized_to_path.empty() ||
       from_protocol != to_protocol ||
       !from_protocol->GetFlags().IsSet(
@@ -345,10 +355,9 @@ bool FileSystem::MoveFolder(std::string_view from_path,
 
 bool FileSystem::MoveFile(std::string_view from_path,
                           std::string_view to_path) {
-  auto [normalized_from_path, from_protocol_name, from_protocol] =
-      GetNormalizedPath(from_path);
-  auto [normalized_to_path, to_protocol_name, to_protocol] =
-      GetNormalizedPath(to_path);
+  auto [from, to] = GetNormalizedPaths(from_path, to_path);
+  auto& [normalized_from_path, from_protocol_name, from_protocol] = from;
+  auto& [normalized_to_path, to_protocol_name, to_protocol] = to;
   if (normalized_from_path.empty() || normalized_to_path.empty() ||
       from_protocol != to_protocol ||
       !from_protocol->GetFlags().IsSet(FileProtocolFlag::kMove)) {
@@ -371,7 +380,8 @@ PathInfo FileSystem::GetPathInfo(std::string_view path) {
 }
 
 std::string FileSystem::GetCanonicalPath(std::string_view path) {
-  auto [normalized_path, protocol_name, protocol] = GetNormalizedPath(path);
+  auto [normalized_path, protocol_name, protocol] =
+      FollowForwardedPaths(GetNormalizedPath(path));
   if (normalized_path.empty()) {
     return {};
   }
@@ -384,6 +394,26 @@ std::string FileSystem::GetCanonicalPath(std::string_view path) {
   return absl::StrCat(
       it->canonical_name, ":",
       protocol->GetCanonicalPath(protocol_name, normalized_path));
+}
+
+FileSystem::NormalizedPath FileSystem::FollowForwardedPaths(
+    NormalizedPath path) {
+  while (!path.path.empty()) {
+    const std::string forwarded_path =
+        path.protocol->GetForwardedPath(path.protocol_name, path.path);
+    if (forwarded_path.empty()) {
+      break;
+    }
+    path = GetNormalizedPath(forwarded_path);
+  }
+  return path;
+}
+
+std::pair<FileSystem::NormalizedPath, FileSystem::NormalizedPath>
+FileSystem::GetNormalizedPaths(std::string_view from_path,
+                               std::string_view to_path) {
+  return {FollowForwardedPaths(GetNormalizedPath(from_path)),
+          FollowForwardedPaths(GetNormalizedPath(to_path))};
 }
 
 bool FileSystem::SetAttributes(std::string_view path, FileAttributes attributes,
@@ -437,8 +467,8 @@ std::unique_ptr<File> FileSystem::OpenFile(std::string_view path,
   return absl::WrapUnique(new File(std::move(raw_file), flags));
 }
 
-std::tuple<std::string, std::string, FileProtocol*>
-FileSystem::GetNormalizedPath(std::string_view path) {
+FileSystem::NormalizedPath FileSystem::GetNormalizedPath(
+    std::string_view path) {
   std::string normalized_path = NormalizePath(path);
   FileProtocol* protocol = nullptr;
   std::string protocol_name;

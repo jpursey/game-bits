@@ -125,6 +125,19 @@ class IgnoreCaseProtocol : public MemoryFileProtocol {
   }
 };
 
+// A protocol whose paths that differ only in case name the same file, which it
+// keeps in lower case.
+class FilesIgnoreCaseProtocol : public FolderPerNameProtocol {
+ public:
+  FilesIgnoreCaseProtocol() : FolderPerNameProtocol({"mem"}) {}
+
+  std::string GetCanonicalPath(std::string_view protocol_name,
+                               std::string_view path) const override {
+    return absl::AsciiStrToLower(
+        FolderPerNameProtocol::GetCanonicalPath(protocol_name, path));
+  }
+};
+
 TEST(FileSystemTest, DefaultConstruct) {
   FileSystem file_system;
   EXPECT_THAT(file_system.GetProtocolNames(), IsEmpty());
@@ -199,7 +212,7 @@ TEST(FileSystemTest, RegisterExplicitName) {
 TEST(FileSystemTest, RegisterNullProtocol) {
   FileSystem file_system;
   EXPECT_FALSE(file_system.Register(nullptr));
-  EXPECT_FALSE(file_system.Register(nullptr, "test"));
+  EXPECT_FALSE(file_system.Register(std::unique_ptr<FileProtocol>(), "test"));
 }
 
 TEST(FileSystemTest, CurrentFolder) {
@@ -412,6 +425,234 @@ TEST(FileSystemTest, GetCanonicalPathOfUnresolvedPaths) {
   EXPECT_EQ(file_system.GetCanonicalPath("other:/a"), "");
   EXPECT_EQ(file_system.GetCanonicalPath("mem:a"), "");
   EXPECT_EQ(file_system.GetCanonicalPath("mem:/a"), "mem:/a");
+}
+
+// Holds a file system with a memory protocol, "mem", which has current
+// folders and moves, a folder in it, "mem:/configs/disks", and a folder
+// protocol for "mem:/configs", "config".
+class FolderProtocolTest : public ::testing::Test {
+ protected:
+  void SetUp() override {
+    ASSERT_TRUE(file_system_.Register(
+        std::make_unique<CurrentPathProtocol>(FileProtocolFlags(
+            {kReadWriteFileProtocolFlags, FileProtocolFlag::kCurrentPath,
+             FileProtocolFlag::kMove})),
+        "mem"));
+    ASSERT_TRUE(file_system_.CreateFolder("mem:/configs/disks",
+                                          FolderMode::kRecursive));
+    ASSERT_TRUE(file_system_.Register("mem:/configs", "config"));
+  }
+
+  FileSystem file_system_;
+};
+
+TEST_F(FolderProtocolTest, PathsAreInTheFolder) {
+  ASSERT_TRUE(file_system_.WriteFile("config:/disks/a.ozd", "a"));
+  ASSERT_TRUE(file_system_.WriteFile("mem:/configs/b.ozd", "b"));
+  std::string contents;
+  EXPECT_TRUE(file_system_.ReadFile("mem:/configs/disks/a.ozd", &contents));
+  EXPECT_EQ(contents, "a");
+  EXPECT_TRUE(file_system_.ReadFile("config:/b.ozd", &contents));
+  EXPECT_EQ(contents, "b");
+  EXPECT_EQ(file_system_.GetPathInfo("config:/").type, PathType::kFolder);
+  EXPECT_TRUE(file_system_.IsValidFolder("config:/disks"));
+
+  // Nothing above the folder can be reached.
+  ASSERT_TRUE(file_system_.WriteFile("mem:/c.ozd", "c"));
+  EXPECT_FALSE(file_system_.IsValidPath("config:/../c.ozd"));
+  EXPECT_TRUE(file_system_.ReadFile("config:/../b.ozd", &contents));
+  EXPECT_EQ(contents, "b");
+  EXPECT_FALSE(file_system_.IsValidPath("config://host/b.ozd"));
+}
+
+TEST_F(FolderProtocolTest, ListsUnderItsOwnName) {
+  ASSERT_TRUE(file_system_.WriteFile("mem:/configs/disks/a.ozd", "a"));
+  ASSERT_TRUE(file_system_.WriteFile("mem:/configs/b.ozd", "b"));
+  EXPECT_THAT(file_system_.List("config:/", FolderMode::kRecursive),
+              UnorderedElementsAre("config:/disks", "config:/disks/a.ozd",
+                                   "config:/b.ozd"));
+  EXPECT_THAT(file_system_.ListFolders("config:/"),
+              ElementsAre("config:/disks"));
+  EXPECT_THAT(
+      file_system_.ListFiles("config:/", "*.ozd", FolderMode::kRecursive),
+      UnorderedElementsAre("config:/disks/a.ozd", "config:/b.ozd"));
+}
+
+TEST_F(FolderProtocolTest, IsRegisteredWithTheFolderProtocolsFlags) {
+  EXPECT_TRUE(file_system_.IsRegistered("config"));
+  EXPECT_THAT(file_system_.GetProtocolNames(),
+              UnorderedElementsAre("mem", "config"));
+  EXPECT_EQ(file_system_.GetFlags("config"), file_system_.GetFlags("mem"));
+  EXPECT_EQ(file_system_.GetAttributeFlags("config"),
+            file_system_.GetAttributeFlags("mem"));
+}
+
+TEST_F(FolderProtocolTest, RootHasNoAttributes) {
+  ASSERT_TRUE(file_system_.SetAttributes("mem:/configs", FileAttribute::kHidden,
+                                         FileAttribute::kHidden));
+  EXPECT_EQ(file_system_.GetPathInfo("config:/").type, PathType::kFolder);
+  EXPECT_TRUE(file_system_.GetPathInfo("config:/").attributes.IsEmpty());
+  EXPECT_TRUE(
+      file_system_.SetAttributes("config:/", {}, FileAttribute::kHidden));
+  EXPECT_FALSE(file_system_.SetAttributes("config:/", FileAttribute::kReadOnly,
+                                          FileAttribute::kReadOnly));
+  EXPECT_TRUE(file_system_.SetAttributes(
+      "config:/disks", FileAttribute::kHidden, FileAttribute::kHidden));
+  EXPECT_TRUE(file_system_.GetPathInfo("mem:/configs/disks")
+                  .attributes.IsSet(FileAttribute::kHidden));
+}
+
+TEST_F(FolderProtocolTest, HasCurrentFolderWhereTheProtocolHasNone) {
+  ASSERT_TRUE(file_system_.Register(
+      std::make_unique<MemoryFileProtocol>(kReadWriteFileProtocolFlags),
+      "plain"));
+  ASSERT_TRUE(
+      file_system_.CreateFolder("plain:/folder/sub", FolderMode::kRecursive));
+  ASSERT_TRUE(file_system_.Register("plain:/folder", "folder"));
+  EXPECT_FALSE(
+      file_system_.GetFlags("plain").IsSet(FileProtocolFlag::kCurrentPath));
+  EXPECT_EQ(file_system_.GetFlags("folder"),
+            file_system_.GetFlags("plain") + FileProtocolFlag::kCurrentPath);
+
+  EXPECT_EQ(file_system_.GetCurrentFolder("folder"), "/");
+  EXPECT_TRUE(file_system_.SetCurrentFolder("folder:sub"));
+  EXPECT_EQ(file_system_.GetCurrentFolder("folder"), "/sub");
+  EXPECT_TRUE(file_system_.WriteFile("folder:file", "x"));
+  EXPECT_TRUE(file_system_.IsValidFile("plain:/folder/sub/file"));
+}
+
+TEST_F(FolderProtocolTest, HasItsOwnCurrentFolder) {
+  ASSERT_TRUE(file_system_.CreateFolder("mem:/other"));
+  ASSERT_TRUE(file_system_.SetCurrentFolder("mem:/other"));
+  EXPECT_EQ(file_system_.GetCurrentFolder("config"), "/");
+
+  EXPECT_TRUE(file_system_.SetCurrentFolder("config:/disks"));
+  EXPECT_EQ(file_system_.GetCurrentFolder("config"), "/disks");
+  EXPECT_EQ(file_system_.GetCurrentFolder("mem"), "/other");
+  ASSERT_TRUE(file_system_.WriteFile("config:a.ozd", "a"));
+  EXPECT_TRUE(file_system_.IsValidFile("mem:/configs/disks/a.ozd"));
+  EXPECT_TRUE(file_system_.IsValidFile("config:../disks/a.ozd"));
+
+  // The current folder must be a folder.
+  EXPECT_FALSE(file_system_.SetCurrentFolder("config:/missing"));
+  EXPECT_FALSE(file_system_.SetCurrentFolder("config:a.ozd"));
+  EXPECT_EQ(file_system_.GetCurrentFolder("config"), "/disks");
+
+  // It is also the default protocol's current folder, when it is the default.
+  ASSERT_TRUE(file_system_.SetDefaultProtocol("config"));
+  EXPECT_TRUE(file_system_.IsValidFile("a.ozd"));
+  EXPECT_TRUE(file_system_.IsValidFile("/disks/a.ozd"));
+  EXPECT_TRUE(file_system_.SetCurrentFolder("/"));
+  EXPECT_EQ(file_system_.GetCurrentFolder("config"), "/");
+}
+
+TEST_F(FolderProtocolTest, HasTheFolderProtocolsCanonicalPaths) {
+  EXPECT_EQ(file_system_.GetCanonicalPath("config:/disks/a.ozd"),
+            "mem:/configs/disks/a.ozd");
+  EXPECT_EQ(file_system_.GetCanonicalPath("config:/"), "mem:/configs");
+}
+
+TEST_F(FolderProtocolTest, CopiesAndMovesWithTheFolderProtocol) {
+  ASSERT_TRUE(file_system_.WriteFile("config:/disks/a.ozd", "a"));
+  EXPECT_TRUE(file_system_.MoveFile("config:/disks/a.ozd", "mem:/a.ozd"));
+  EXPECT_TRUE(file_system_.MoveFile("mem:/a.ozd", "config:/a.ozd"));
+  EXPECT_TRUE(file_system_.IsValidFile("mem:/configs/a.ozd"));
+  EXPECT_TRUE(file_system_.CopyFolder("config:/disks", "mem:/disks"));
+  EXPECT_TRUE(file_system_.IsValidFolder("mem:/disks"));
+
+  // A folder can't be copied or moved into itself, through either name.
+  EXPECT_FALSE(file_system_.CopyFolder("config:/", "mem:/configs/sub"));
+  EXPECT_FALSE(file_system_.CopyFolder("mem:/configs", "config:/sub"));
+  EXPECT_FALSE(
+      file_system_.MoveFolder("config:/disks", "mem:/configs/disks/x"));
+  EXPECT_FALSE(file_system_.IsValidPath("mem:/configs/sub"));
+}
+
+TEST_F(FolderProtocolTest, FolderOfAFolderProtocol) {
+  ASSERT_TRUE(file_system_.Register("config:/disks", "disks"));
+  ASSERT_TRUE(file_system_.WriteFile("disks:/a.ozd", "a"));
+  EXPECT_TRUE(file_system_.IsValidFile("mem:/configs/disks/a.ozd"));
+  EXPECT_EQ(file_system_.GetCanonicalPath("disks:/a.ozd"),
+            "mem:/configs/disks/a.ozd");
+  EXPECT_THAT(file_system_.List("disks:/"), ElementsAre("disks:/a.ozd"));
+
+  // Paths with hosts aren't in either folder, so nothing is copied.
+  EXPECT_FALSE(file_system_.CopyFile("config://host/a.ozd", "disks://host/b"));
+}
+
+TEST_F(FolderProtocolTest, FolderAtTheRoot) {
+  ASSERT_TRUE(file_system_.Register("mem:/", "all"));
+  ASSERT_TRUE(file_system_.WriteFile("all:/configs/b.ozd", "b"));
+  EXPECT_TRUE(file_system_.IsValidFile("config:/b.ozd"));
+  EXPECT_THAT(file_system_.List("all:/"), ElementsAre("all:/configs"));
+  EXPECT_EQ(file_system_.GetCanonicalPath("all:/"), "mem:/");
+}
+
+TEST_F(FolderProtocolTest, PathsFailOnceTheFolderIsGone) {
+  ASSERT_TRUE(file_system_.WriteFile("config:/b.ozd", "b"));
+  ASSERT_TRUE(
+      file_system_.DeleteFolder("mem:/configs", FolderMode::kRecursive));
+  EXPECT_FALSE(file_system_.IsValidPath("config:/"));
+  EXPECT_FALSE(file_system_.WriteFile("config:/b.ozd", "b"));
+  EXPECT_THAT(file_system_.List("config:/"), IsEmpty());
+}
+
+TEST_F(FolderProtocolTest, RegisterFails) {
+  ASSERT_TRUE(file_system_.WriteFile("mem:/file", "x"));
+  EXPECT_FALSE(file_system_.Register("mem:/missing", "missing"));
+  EXPECT_FALSE(file_system_.Register("mem:/file", "file"));
+  EXPECT_FALSE(file_system_.Register("other:/configs", "other"));
+  EXPECT_FALSE(file_system_.Register("mem:/configs", "Not valid"));
+  EXPECT_FALSE(file_system_.Register("mem:/configs", "mem"));
+  EXPECT_FALSE(file_system_.Register("mem:/configs", "config"));
+  EXPECT_FALSE(
+      file_system_.Register(std::make_unique<MemoryFileProtocol>(), "config"));
+  EXPECT_THAT(file_system_.GetProtocolNames(),
+              UnorderedElementsAre("mem", "config"));
+
+  // The folder's protocol must have path information, to see it is a folder.
+  ASSERT_TRUE(file_system_.Register(
+      std::make_unique<MemoryFileProtocol>(FileProtocolFlags(
+          {FileProtocolFlag::kFileRead, FileProtocolFlag::kFileWrite})),
+      "noinfo"));
+  EXPECT_FALSE(file_system_.Register("noinfo:/", "folder"));
+}
+
+TEST(FileSystemTest, FolderProtocolCopiesAndMovesPathsAsGiven) {
+  FileSystem file_system;
+  ASSERT_TRUE(file_system.Register(std::make_unique<IgnoreCaseProtocol>()));
+  ASSERT_TRUE(file_system.CreateFolder("mem:/Configs"));
+  ASSERT_TRUE(file_system.Register("mem:/Configs", "config"));
+  ASSERT_TRUE(file_system.WriteFile("config:/A.ozd", "a"));
+  EXPECT_EQ(file_system.GetCanonicalPath("config:/A.ozd"),
+            "mem:/configs/a.ozd");
+
+  // The folder's protocol keeps names in the case they are given, not the
+  // case of their canonical paths.
+  EXPECT_TRUE(file_system.CopyFile("config:/A.ozd", "mem:/B.ozd"));
+  EXPECT_TRUE(file_system.MoveFile("mem:/B.ozd", "config:/C.ozd"));
+  EXPECT_TRUE(file_system.CopyFolder("config:/", "mem:/Copy"));
+  EXPECT_THAT(file_system.List("mem:/", FolderMode::kRecursive),
+              UnorderedElementsAre("mem:/Configs", "mem:/Configs/A.ozd",
+                                   "mem:/Configs/C.ozd", "mem:/Copy",
+                                   "mem:/Copy/A.ozd", "mem:/Copy/C.ozd"));
+
+  // A folder can't be moved into itself, in any case.
+  EXPECT_FALSE(file_system.MoveFolder("config:/", "mem:/configs/sub"));
+}
+
+TEST(FileSystemTest, FolderProtocolRefusesAFolderIntoItselfInAnyCase) {
+  FileSystem file_system;
+  ASSERT_TRUE(
+      file_system.Register(std::make_unique<FilesIgnoreCaseProtocol>(), "mem"));
+  ASSERT_TRUE(
+      file_system.CreateFolder("mem:/Configs/A", FolderMode::kRecursive));
+  ASSERT_TRUE(file_system.Register("mem:/Configs", "config"));
+  ASSERT_TRUE(file_system.IsValidFolder("config:/a"));
+
+  EXPECT_FALSE(file_system.CopyFolder("config:/A", "config:/a/B"));
+  EXPECT_FALSE(file_system.MoveFolder("config:/A", "config:/a/B"));
+  EXPECT_FALSE(file_system.IsValidPath("config:/A/B"));
 }
 
 TEST(FileSystemTest, GetAttributeFlags) {

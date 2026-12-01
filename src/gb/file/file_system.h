@@ -10,6 +10,7 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "absl/container/flat_hash_map.h"
@@ -62,6 +63,27 @@ class FileSystem final {
   // protocol will be registered.
   bool Register(std::unique_ptr<FileProtocol> protocol,
                 std::vector<std::string> protocol_names);
+
+  // Registers a protocol named `protocol_name` for the folder at `folder_path`,
+  // in whatever protocol it is: after Register("mem:/configs", "config"),
+  // "config:/disks/a.ozd" names "mem:/configs/disks/a.ozd".
+  //
+  // Paths are normalized before the folder is joined onto them, so ".." can't
+  // reach above the folder. The protocol has the flags and attributes of the
+  // folder's protocol, as well as FileProtocolFlag::kCurrentPath: it has a
+  // current folder of its own, which starts at its root and is set and used
+  // apart from the folder protocol's. A path under it has the canonical path of
+  // the same file in the folder's protocol (see GetCanonicalPath()), and the
+  // folder's protocol does each copy and move to or from it, as within itself,
+  // on the paths as given. Listing returns paths under `protocol_name`.
+  //
+  // Its root is the folder itself, so deleting or moving its root deletes or
+  // moves the folder, after which its paths fail as any missing path does.
+  //
+  // This fails if `protocol_name` is invalid or already registered, or if
+  // `folder_path` isn't a folder (which needs its protocol to support
+  // FileProtocolFlag::kInfo).
+  bool Register(std::string_view folder_path, std::string_view protocol_name);
 
   // Returns true if the protocol is registered.
   bool IsRegistered(const std::string& protocol_name) const;
@@ -209,7 +231,8 @@ class FileSystem final {
   // Moves a file to a new path.
   //
   // Both paths must be in the same protocol (which may be under different
-  // names), and the protocol must support FileProtocolFlag::kMove. This fails
+  // names, or be the folder's protocol of a protocol registered for a folder),
+  // and the protocol must support FileProtocolFlag::kMove. This fails
   // if anything is already at `to_path`, or if the folder that would hold it
   // doesn't exist. Moving a file onto itself succeeds without changing it, and
   // a move that only changes case succeeds on a protocol that ignores case.
@@ -256,7 +279,9 @@ class FileSystem final {
   // The canonical path is the path made absolute and normalized, as every call
   // here does, then made canonical by its protocol, with the first name that
   // protocol was registered under (such as "file:/c/src/a" for "c:\src\a" on
-  // Windows, with LocalFileProtocol's default names). It is only for comparing
+  // Windows, with LocalFileProtocol's default names). A protocol that passes
+  // each path on to another protocol, such as one registered for a folder,
+  // gives the canonical path of the path it passes on. It is only for comparing
   // paths: open the path that was given, as a protocol's canonical paths
   // needn't be paths it opens under any one name.
   //
@@ -318,10 +343,30 @@ class FileSystem final {
   using Protocols = std::vector<RegisteredProtocol>;
   using ProtocolMap = absl::flat_hash_map<std::string, FileProtocol*>;
 
+  // A normalized path, with the protocol name it was given with and that
+  // protocol.
+  struct NormalizedPath {
+    std::string path;  // Empty if the path is invalid.
+    std::string protocol_name;
+    FileProtocol* protocol = nullptr;
+  };
+
   // Returns the normalized path, the protocol name, and the protocol for the
   // path. If the path is invalid, the normalized path will be empty.
-  std::tuple<std::string, std::string, FileProtocol*> GetNormalizedPath(
-      std::string_view path);
+  NormalizedPath GetNormalizedPath(std::string_view path);
+
+  // Returns `path` as it is finally passed on, following each protocol that
+  // passes its paths on to another (see FileProtocol::GetForwardedPath()). It
+  // is `path` itself if its protocol holds its own files.
+  NormalizedPath FollowForwardedPaths(NormalizedPath path);
+
+  // Returns the normalized paths of `from_path` and `to_path`, for a copy or
+  // move between them, as they are finally passed on (see
+  // FollowForwardedPaths()). So a copy or move that a protocol passes on, such
+  // as one in or out of a folder protocol, is done by the protocol it is passed
+  // on to, which also refuses a folder copied or moved into itself.
+  std::pair<NormalizedPath, NormalizedPath> GetNormalizedPaths(
+      std::string_view from_path, std::string_view to_path);
 
   // Returns the attributes `protocol` supports, which are none if it doesn't
   // support FileProtocolFlag::kInfo.

@@ -42,6 +42,7 @@ set(gb_file_SOURCE
   file_protocol.cc file_protocol.h
   file_system.cc file_system.h
   file_types.h
+  folder_file_protocol.cc folder_file_protocol.h
   local_file_protocol.cc local_file_protocol.h
   memory_file_protocol.cc memory_file_protocol.h
   path.cc path.h
@@ -68,6 +69,7 @@ set(gb_file_DEPS
   absl::check
   absl::flat_hash_map
   absl::log
+  absl::synchronization
   absl::time
   gb_base
   ${gb_file_internal_DEPS}
