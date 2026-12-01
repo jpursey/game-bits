@@ -135,6 +135,30 @@ session ID in a cloud session, or its name and reference in a local one (see
 [Parallel sessions](#parallel-sessions)). The feature is complete when the user
 says so, and the primary session writes its summary.
 
+### Status page
+
+With several CLs in flight at once, the user follows the feature on a status
+page that the primary session keeps: a private artifact, published with the
+Artifact tool once the first children start, whose link it gives the user. It
+shows, at a glance:
+- **Your move:** what needs the user now, each with its link: a PR to review,
+  a decision to make, or a PR they merge themselves (such as a backlog item in
+  another project).
+- **The CLs:** a card for each CL in the plan, with its PR's link, its state
+  (merged, needs the user, in progress, or not started), and a short note of
+  where it stands.
+- **Waiting on**, and **next**: what the primary session is blocked on, and what
+  it does next.
+- **Other PRs** the feature opened, and where each stands.
+
+The page shows one document from the artifact's own database, live, so the
+primary session updates the status by writing that document rather than
+publishing the page again. It updates it whenever anything changes (a child's
+report, a review, a CI result, a merge, or a decision), before it tells the
+user. The session's messages say what changed, and the page says where
+everything stands. Where the session can't publish an artifact, it keeps the
+same sections in a Markdown file the user can open instead.
+
 ## Backlog
 
 `docs/backlog.md` is the one home for work that isn't being done yet, so ideas
