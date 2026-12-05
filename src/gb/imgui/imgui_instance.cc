@@ -310,10 +310,10 @@ void ImGuiInstance::SetContentScale(float scale) {
     LOG(ERROR) << "Invalid GUI content scale: " << scale;
     return;
   }
-  ImGuiStyle style = base_style_;
+  ImGuiStyle& style = context_.GetPtr<ImGuiContext>()->Style;
+  style = base_style_;
   style.ScaleAllSizes(scale);
   style.FontScaleDpi = scale;
-  context_.GetPtr<ImGuiContext>()->Style = style;
 }
 
 ImTextureID ImGuiInstance::AddTexture(gb::Texture* texture) {
