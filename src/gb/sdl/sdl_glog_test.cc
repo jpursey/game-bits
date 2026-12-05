@@ -54,6 +54,22 @@ TEST(SdlGLogTest, Priorities) {
                   IsMessage(absl::LogSeverity::kError, "SDL(app) error")));
 }
 
+TEST(SdlGLogTest, TraceIsVLogLevelTwo) {
+  LogRecorder log_recorder;
+  const int old_level = absl::SetGlobalVLogLevel(1);
+  SdlToGLog(nullptr, SDL_LOG_CATEGORY_APPLICATION, SDL_LOG_PRIORITY_TRACE,
+            "hidden");
+  EXPECT_THAT(log_recorder.TakeMessages(), IsEmpty());
+
+  absl::SetGlobalVLogLevel(2);
+  SdlToGLog(nullptr, SDL_LOG_CATEGORY_APPLICATION, SDL_LOG_PRIORITY_TRACE,
+            "shown");
+  absl::SetGlobalVLogLevel(old_level);
+  EXPECT_THAT(
+      log_recorder.TakeMessages(),
+      ElementsAre(IsMessage(absl::LogSeverity::kInfo, "SDL(app) shown")));
+}
+
 TEST(SdlGLogTest, VerboseIsVLogLevelOne) {
   LogRecorder log_recorder;
   SdlToGLog(nullptr, SDL_LOG_CATEGORY_APPLICATION, SDL_LOG_PRIORITY_VERBOSE,
@@ -92,8 +108,9 @@ TEST(SdlGLogTest, Categories) {
       SDL_LOG_CATEGORY_ASSERT,      SDL_LOG_CATEGORY_SYSTEM,
       SDL_LOG_CATEGORY_AUDIO,       SDL_LOG_CATEGORY_VIDEO,
       SDL_LOG_CATEGORY_RENDER,      SDL_LOG_CATEGORY_INPUT,
-      SDL_LOG_CATEGORY_TEST,        SDL_LOG_CATEGORY_RESERVED1,
-      SDL_LOG_CATEGORY_CUSTOM,      SDL_LOG_CATEGORY_CUSTOM + 1};
+      SDL_LOG_CATEGORY_TEST,        SDL_LOG_CATEGORY_GPU,
+      SDL_LOG_CATEGORY_RESERVED2,   SDL_LOG_CATEGORY_CUSTOM,
+      SDL_LOG_CATEGORY_CUSTOM + 1};
   LogRecorder log_recorder;
   for (int category : kCategories) {
     SdlToGLog(nullptr, category, SDL_LOG_PRIORITY_INFO, "message");
@@ -104,16 +121,17 @@ TEST(SdlGLogTest, Categories) {
                   IsInfo("SDL(assert) message"), IsInfo("SDL(system) message"),
                   IsInfo("SDL(audio) message"), IsInfo("SDL(video) message"),
                   IsInfo("SDL(render) message"), IsInfo("SDL(input) message"),
-                  IsInfo("SDL(test) message"), IsInfo("SDL(other) message"),
-                  IsInfo("SDL(other) message"), IsInfo("SDL(other) message")));
+                  IsInfo("SDL(test) message"), IsInfo("SDL(gpu) message"),
+                  IsInfo("SDL(other) message"), IsInfo("SDL(other) message"),
+                  IsInfo("SDL(other) message")));
 }
 
 TEST(SdlGLogTest, UnknownPriorityIsIgnored) {
   LogRecorder log_recorder;
-  SdlToGLog(nullptr, SDL_LOG_CATEGORY_APPLICATION, SDL_NUM_LOG_PRIORITIES,
+  SdlToGLog(nullptr, SDL_LOG_CATEGORY_APPLICATION, SDL_LOG_PRIORITY_COUNT,
             "unknown");
-  SdlToGLog(nullptr, SDL_LOG_CATEGORY_APPLICATION,
-            static_cast<SDL_LogPriority>(0), "zero");
+  SdlToGLog(nullptr, SDL_LOG_CATEGORY_APPLICATION, SDL_LOG_PRIORITY_INVALID,
+            "invalid");
   EXPECT_THAT(log_recorder.TakeMessages(), IsEmpty());
 }
 

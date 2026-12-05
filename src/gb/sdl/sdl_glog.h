@@ -6,16 +6,17 @@
 #ifndef GB_SDL_SDL_GLOG_H_
 #define GB_SDL_SDL_GLOG_H_
 
-#include "SDL.h"
+#include "SDL3/SDL.h"
 
 namespace gb {
 
 // SDL log output function which sends SDL logs to Abseil logging. Install it
-// with SDL_LogSetOutputFunction(SdlToGLog, nullptr).
+// with SDL_SetLogOutputFunction(SdlToGLog, nullptr).
 //
 // Each message is prefixed with its SDL category ("SDL(video) ..."). SDL's
-// verbose priority logs as VLOG(1), debug and info as INFO, warn as WARNING,
-// error as ERROR, and critical as DFATAL, which ends a debug build.
+// trace priority logs as VLOG(2), verbose as VLOG(1), debug and info as INFO,
+// warn as WARNING, error as ERROR, and critical as DFATAL, which ends a debug
+// build.
 void SdlToGLog(void* user_data, int category, SDL_LogPriority priority,
                const char* message);
 

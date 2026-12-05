@@ -40,10 +40,16 @@ void SdlToGLog(void* user_data, int category, SDL_LogPriority priority,
     case SDL_LOG_CATEGORY_TEST:
       category_string = "SDL(test) ";
       break;
+    case SDL_LOG_CATEGORY_GPU:
+      category_string = "SDL(gpu) ";
+      break;
     default:
       category_string = "SDL(other) ";
   }
   switch (priority) {
+    case SDL_LOG_PRIORITY_TRACE:
+      VLOG(2) << category_string << message;
+      break;
     case SDL_LOG_PRIORITY_VERBOSE:
       VLOG(1) << category_string << message;
       break;
