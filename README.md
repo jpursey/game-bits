@@ -268,6 +268,16 @@ an `int` error code (0 on success) in SDL 2, so a check written for SDL 2,
 such as `if (SDL_Init(SDL_INIT_VIDEO) != 0)`, still compiles, and fails on
 success.
 
+SDL 3 makes a program on Windows aware of each display's scale, so a window's
+size and every coordinate are in the display's pixels: on a display scaled to
+150%, a window is two thirds of the size it had with SDL 2, and sharp. To keep
+its size, a program creates its window at its size times
+`gb::GetWindowContentScale()` (`gb/sdl/sdl_window.h`), and scales ImGui with
+`ImGuiInstance::SetContentScale()`, again on
+`SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED`. render-check, block-world, and
+`templates/sdl` do so. In a pilot run they use a scale of 1.0, so a script's
+sizes, mouse positions, and saved frames are the same on every display.
+
 ### Vulkan
 
 If you are not using Game Bits for 3D graphics (specifically the render

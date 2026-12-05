@@ -231,6 +231,71 @@ TEST_F(ImGuiInstanceTest, FailedCreateKeepsActiveInstance) {
   EXPECT_EQ(ImGuiInstance::GetActive(), instance.get());
 }
 
+TEST_F(ImGuiInstanceTest, SetContentScaleScalesStyle) {
+  auto instance = CreateInstance();
+  ASSERT_NE(instance, nullptr);
+  const ImGuiStyle base = ImGui::GetStyle();
+  ImGuiStyle expected = base;
+  expected.ScaleAllSizes(2.0f);
+  ASSERT_GT(expected.WindowPadding.x, base.WindowPadding.x);
+
+  instance->SetContentScale(2.0f);
+  const ImGuiStyle& style = ImGui::GetStyle();
+  EXPECT_EQ(style.WindowPadding.x, expected.WindowPadding.x);
+  EXPECT_EQ(style.WindowPadding.y, expected.WindowPadding.y);
+  EXPECT_EQ(style.FramePadding.x, expected.FramePadding.x);
+  EXPECT_EQ(style.ItemSpacing.y, expected.ItemSpacing.y);
+  EXPECT_EQ(style.ScrollbarSize, expected.ScrollbarSize);
+  EXPECT_EQ(style.FontScaleDpi, 2.0f);
+
+  // The font is drawn at twice its size.
+  NewFrame();
+  EXPECT_EQ(ImGui::GetFontSize(), base.FontSizeBase * 2.0f);
+  ImGui::EndFrame();
+}
+
+TEST_F(ImGuiInstanceTest, SetContentScaleDoesNotCompound) {
+  auto instance = CreateInstance();
+  ASSERT_NE(instance, nullptr);
+  const ImGuiStyle base = ImGui::GetStyle();
+  ImGuiStyle expected = base;
+  expected.ScaleAllSizes(1.5f);
+
+  instance->SetContentScale(2.0f);
+  instance->SetContentScale(1.5f);
+  const ImGuiStyle& style = ImGui::GetStyle();
+  EXPECT_EQ(style.WindowPadding.x, expected.WindowPadding.x);
+  EXPECT_EQ(style.ScrollbarSize, expected.ScrollbarSize);
+  EXPECT_EQ(style.FontScaleDpi, 1.5f);
+
+  // Back to 1.0 is the style as it was.
+  instance->SetContentScale(1.0f);
+  EXPECT_EQ(style.WindowPadding.x, base.WindowPadding.x);
+  EXPECT_EQ(style.ScrollbarSize, base.ScrollbarSize);
+  EXPECT_EQ(style.FontScaleDpi, base.FontScaleDpi);
+}
+
+TEST_F(ImGuiInstanceTest, SetContentScaleOfInactiveInstance) {
+  auto first = CreateInstance();
+  ASSERT_NE(first, nullptr);
+  auto second = CreateInstance();
+  ASSERT_NE(second, nullptr);
+
+  first->SetContentScale(2.0f);
+  EXPECT_EQ(ImGui::GetStyle().FontScaleDpi, 1.0f);
+  first->SetActive();
+  EXPECT_EQ(ImGui::GetStyle().FontScaleDpi, 2.0f);
+}
+
+TEST_F(ImGuiInstanceTest, SetContentScaleIgnoresInvalidScale) {
+  auto instance = CreateInstance();
+  ASSERT_NE(instance, nullptr);
+  instance->SetContentScale(2.0f);
+  instance->SetContentScale(0.0f);
+  instance->SetContentScale(-1.0f);
+  EXPECT_EQ(ImGui::GetStyle().FontScaleDpi, 2.0f);
+}
+
 TEST_F(ImGuiInstanceTest, CreateFailsWithoutRenderResources) {
   using State = TestRenderBackend::State;
   for (bool State::* fail :

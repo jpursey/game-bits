@@ -85,6 +85,7 @@ set(render_check_DEPS
   gb_pilot_sdl
   gb_render
   gb_resource
+  gb_sdl
   sdl3
   ${render_check_backend_DEPS}
 )

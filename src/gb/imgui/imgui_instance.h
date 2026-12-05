@@ -132,6 +132,16 @@ class ImGuiInstance final {
   // Returns the context used to construct this instance.
   const ValidatedContext& GetContext() const { return context_; }
 
+  // Scales ImGui's style sizes and its fonts by `scale`, where 1.0 is ImGui's
+  // own size: 1.5 draws it half again as big, for a display scaled to 150%
+  // (see GetWindowContentScale() in gb/sdl/sdl_window.h).
+  //
+  // This replaces the instance's ImGui style with the style it had when the
+  // instance was created, scaled. A program that changes the style itself
+  // makes its changes again after each call. A scale that isn't greater than 0
+  // is logged as an error, and leaves the style as it is.
+  void SetContentScale(float scale);
+
   //----------------------------------------------------------------------------
   // Operations
   //----------------------------------------------------------------------------
@@ -173,6 +183,7 @@ class ImGuiInstance final {
   ImTextureID SetDrawDefaults(DrawList* draw);
 
   ValidatedContext context_;
+  ImGuiStyle base_style_;  // As it was when the instance was created.
   std::unique_ptr<RenderView> view_;
   ResourceSet resources_;
   // Draws nothing itself: every texture's material is of its type, and the

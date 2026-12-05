@@ -32,6 +32,7 @@
 #include "gb/render/shader.h"
 #include "gb/render/texture.h"
 #include "gb/render/texture_array.h"
+#include "gb/sdl/sdl_window.h"
 #include "imgui_impl_sdl3.h"
 
 // Game includes
@@ -288,14 +289,30 @@ bool RenderCheck::InitWindow() {
     LOG(ERROR) << "Unable to initialize SDL: " << SDL_GetError();
     return false;
   }
-  window_ = SDL_CreateWindow(
-      "Render Check", kWindowWidth, kWindowHeight,
-      RenderCheckBackend::GetWindowFlags() | SDL_WINDOW_RESIZABLE);
+
+  // The window is sized for the display it opens on before it is shown.
+  window_ = SDL_CreateWindow("Render Check", kWindowWidth, kWindowHeight,
+                             RenderCheckBackend::GetWindowFlags() |
+                                 SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN);
   if (window_ == nullptr) {
     LOG(ERROR) << "Could not create SDL window: " << SDL_GetError();
     return false;
   }
+  const float scale = GetContentScale();
+  if (scale != 1.0f) {
+    SDL_SetWindowSize(window_, static_cast<int>(kWindowWidth * scale),
+                      static_cast<int>(kWindowHeight * scale));
+  }
+  SDL_ShowWindow(window_);
   return true;
+}
+
+float RenderCheck::GetContentScale() {
+  // A pilot's sizes and positions are in the frame's pixels on any display.
+  if (Context().GetPtr<gb::Pilot>() != nullptr) {
+    return 1.0f;
+  }
+  return gb::GetWindowContentScale(window_);
 }
 
 bool RenderCheck::InitPilot() {
@@ -356,6 +373,7 @@ bool RenderCheck::InitGui() {
     LOG(ERROR) << "Could not load GUI fonts";
     return false;
   }
+  gui_instance_->SetContentScale(GetContentScale());
   return true;
 }
 
@@ -1218,6 +1236,9 @@ bool RenderCheck::ProcessEvents() {
     }
     if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
       OnKeyDown(event.key.key);
+    }
+    if (event.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED) {
+      gui_instance_->SetContentScale(GetContentScale());
     }
     ImGui_ImplSDL3_ProcessEvent(&event);
     backend_->OnEvent(event);

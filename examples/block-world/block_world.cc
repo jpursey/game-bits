@@ -16,6 +16,7 @@
 #include "gb/pilot/pilot.h"
 #include "gb/render/render_system.h"
 #include "gb/resource/resource_system.h"
+#include "gb/sdl/sdl_window.h"
 #include "imgui_impl_sdl3.h"
 
 // Game includes
@@ -26,6 +27,9 @@
 
 namespace {
 namespace fs = std::filesystem;
+
+constexpr int kWindowWidth = 1280;
+constexpr int kWindowHeight = 720;
 }  // namespace
 
 bool BlockWorld::Init(const std::vector<std::string_view>&) {
@@ -34,13 +38,20 @@ bool BlockWorld::Init(const std::vector<std::string_view>&) {
     return false;
   }
 
-  window_ = SDL_CreateWindow(
-      "Block World", 1280, 720,
-      BlockWorldBackend::GetWindowFlags() | SDL_WINDOW_RESIZABLE);
+  // The window is sized for the display it opens on before it is shown.
+  window_ = SDL_CreateWindow("Block World", kWindowWidth, kWindowHeight,
+                             BlockWorldBackend::GetWindowFlags() |
+                                 SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN);
   if (window_ == nullptr) {
     LOG(ERROR) << "Could not create SDL window.";
     return false;
   }
+  const float scale = GetContentScale();
+  if (scale != 1.0f) {
+    SDL_SetWindowSize(window_, static_cast<int>(kWindowWidth * scale),
+                      static_cast<int>(kWindowHeight * scale));
+  }
+  SDL_ShowWindow(window_);
 
   context_ = Contract(gb::Game::Context());
   if (!context_.IsValid() || !context_.SetPtr<BlockWorld>(this) ||
@@ -50,6 +61,14 @@ bool BlockWorld::Init(const std::vector<std::string_view>&) {
   return InitPilot() && InitFileSystem() && InitResourceSystem() &&
          InitMessages() && InitRenderSystem() && InitGui() && InitResources() &&
          InitStates();
+}
+
+float BlockWorld::GetContentScale() {
+  // A pilot's sizes and positions are in the frame's pixels on any display.
+  if (gb::Game::Context().GetPtr<gb::Pilot>() != nullptr) {
+    return 1.0f;
+  }
+  return gb::GetWindowContentScale(window_);
 }
 
 bool BlockWorld::InitPilot() {
@@ -181,6 +200,7 @@ bool BlockWorld::InitGui() {
     LOG(ERROR) << "Failed to load one or more fonts for GUI";
     return false;
   }
+  gui_instance->SetContentScale(GetContentScale());
   gui_instance_ = gui_instance.get();
   context_.SetOwned(std::move(gui_instance));
   context_.SetValue<GuiFonts>(fonts);
@@ -259,6 +279,9 @@ bool BlockWorld::Update(absl::Duration delta_time) {
     if (event.type == SDL_EVENT_QUIT ||
         state_machine_->GetTopState() == nullptr) {
       return false;
+    }
+    if (event.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED) {
+      gui_instance_->SetContentScale(GetContentScale());
     }
     message_system_->Send<SDL_Event>(sdl_channel_, event);
   }
