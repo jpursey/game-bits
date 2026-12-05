@@ -32,7 +32,7 @@
 #include "gb/render/shader.h"
 #include "gb/render/texture.h"
 #include "gb/render/texture_array.h"
-#include "imgui_impl_sdl2.h"
+#include "imgui_impl_sdl3.h"
 
 // Game includes
 #include "shaders/pass_composite_frag.h"
@@ -284,13 +284,12 @@ bool RenderCheck::Init(const std::vector<std::string_view>& args) {
 }
 
 bool RenderCheck::InitWindow() {
-  if (SDL_Init(SDL_INIT_VIDEO) != 0) {
+  if (!SDL_Init(SDL_INIT_VIDEO)) {
     LOG(ERROR) << "Unable to initialize SDL: " << SDL_GetError();
     return false;
   }
   window_ = SDL_CreateWindow(
-      "Render Check", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-      kWindowWidth, kWindowHeight,
+      "Render Check", kWindowWidth, kWindowHeight,
       RenderCheckBackend::GetWindowFlags() | SDL_WINDOW_RESIZABLE);
   if (window_ == nullptr) {
     LOG(ERROR) << "Could not create SDL window: " << SDL_GetError();
@@ -1160,7 +1159,7 @@ void RenderCheck::CleanUp() {
   pool_indirect_instance_.reset();
   view_.reset();
   if (gui_instance_ != nullptr) {
-    ImGui_ImplSDL2_Shutdown();
+    ImGui_ImplSDL3_Shutdown();
     gui_instance_.reset();
   }
   resources_.RemoveAll();
@@ -1193,7 +1192,7 @@ bool RenderCheck::Update(absl::Duration delta_time) {
 }
 
 void RenderCheck::Draw() {
-  ImGui_ImplSDL2_NewFrame();
+  ImGui_ImplSDL3_NewFrame();
   ImGui::NewFrame();
   DrawGui();
 
@@ -1214,13 +1213,13 @@ void RenderCheck::Draw() {
 bool RenderCheck::ProcessEvents() {
   SDL_Event event;
   while (SDL_PollEvent(&event)) {
-    if (event.type == SDL_QUIT) {
+    if (event.type == SDL_EVENT_QUIT) {
       return false;
     }
-    if (event.type == SDL_KEYDOWN && event.key.repeat == 0) {
-      OnKeyDown(event.key.keysym.sym);
+    if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
+      OnKeyDown(event.key.key);
     }
-    ImGui_ImplSDL2_ProcessEvent(&event);
+    ImGui_ImplSDL3_ProcessEvent(&event);
     backend_->OnEvent(event);
   }
   return true;
@@ -1228,7 +1227,7 @@ bool RenderCheck::ProcessEvents() {
 
 void RenderCheck::OnKeyDown(SDL_Keycode key) {
   switch (key) {
-    case SDLK_p:
+    case SDLK_P:
       paint_ = !paint_;
       break;
     case SDLK_1:
@@ -1240,13 +1239,13 @@ void RenderCheck::OnKeyDown(SDL_Keycode key) {
     case SDLK_3:
       UpdatePartOfMipmappedTexture();
       break;
-    case SDLK_m:
+    case SDLK_M:
       replace_shapes_ = !replace_shapes_;
       break;
-    case SDLK_i:
+    case SDLK_I:
       multi_draw_ = !multi_draw_;
       break;
-    case SDLK_s:
+    case SDLK_S:
       show_passes_ = !show_passes_;
       break;
   }

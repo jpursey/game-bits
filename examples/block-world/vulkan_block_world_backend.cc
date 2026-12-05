@@ -7,15 +7,17 @@
 #include <string>
 #include <utility>
 
-#include "SDL.h"
+#include "SDL3/SDL.h"
 #include "absl/log/log.h"
 #include "block_world_backend.h"
 #include "gb/base/context_builder.h"
 #include "gb/render/vulkan/sdl/sdl_vulkan_window.h"
 #include "gb/render/vulkan/vulkan_backend.h"
-#include "imgui_impl_sdl2.h"
+#include "imgui_impl_sdl3.h"
 
-uint32_t BlockWorldBackend::GetWindowFlags() { return SDL_WINDOW_VULKAN; }
+SDL_WindowFlags BlockWorldBackend::GetWindowFlags() {
+  return SDL_WINDOW_VULKAN;
+}
 
 std::unique_ptr<gb::RenderBackend> BlockWorldBackend::Create(
     const gb::ValidatedContext& context) {
@@ -35,5 +37,5 @@ std::unique_ptr<gb::RenderBackend> BlockWorldBackend::Create(
 }
 
 void BlockWorldBackend::InitImGui(SDL_Window* window) {
-  ImGui_ImplSDL2_InitForVulkan(window);
+  ImGui_ImplSDL3_InitForVulkan(window);
 }

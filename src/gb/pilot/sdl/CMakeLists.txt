@@ -16,11 +16,12 @@ set(gb_pilot_sdl_TEST_DEPS
 )
 
 set(gb_pilot_sdl_DEPS
+  absl::algorithm_container
   absl::check
   absl::log
   absl::memory
   gb_pilot
-  sdl2
+  sdl3
 )
 
 gb_add_library(gb_pilot_sdl)

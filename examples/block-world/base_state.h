@@ -6,7 +6,7 @@
 #ifndef BASE_STATE_H_
 #define BASE_STATE_H_
 
-#include "SDL.h"
+#include "SDL3/SDL.h"
 #include "gb/game/game_state.h"
 #include "gb/imgui/imgui_types.h"
 #include "gb/message/message_stack_endpoint.h"

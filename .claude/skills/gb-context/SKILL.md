@@ -240,7 +240,7 @@ Foo::Foo(ValidatedContext context) : context_(std::move(context)) {
 ## Building the context at the top
 
 ```cpp
-SDLMAIN_DECLSPEC int main(int argc, char* argv[]) {
+int main(int argc, char* argv[]) {
   return gb::RunCommandLine(
       gb::ContextBuilder().SetOwned(gb::CreateCliFileSystem()).Build(),
       &kProgram, gb::GetMainArgs(argc, argv));

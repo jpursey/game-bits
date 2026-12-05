@@ -13,7 +13,7 @@
 #include <string_view>
 #include <vector>
 
-#include "SDL.h"
+#include "SDL3/SDL.h"
 #include "absl/base/thread_annotations.h"
 #include "absl/log/log_sink.h"
 #include "absl/synchronization/mutex.h"

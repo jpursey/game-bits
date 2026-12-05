@@ -5,27 +5,31 @@
 
 #include "base_state.h"
 
-#include "SDL.h"
+#include "SDL3/SDL.h"
 #include "absl/log/log.h"
 #include "imgui.h"
-#include "imgui_impl_sdl2.h"
+#include "imgui_impl_sdl3.h"
 
 bool BaseState::ProcessGuiEvent(const SDL_Event& event) {
-  ImGui_ImplSDL2_ProcessEvent(&event);
+  ImGui_ImplSDL3_ProcessEvent(&event);
   if (ImGui::GetIO().WantCaptureKeyboard) {
-    if (event.type == SDL_KEYDOWN || event.type == SDL_KEYUP ||
-        event.type == SDL_TEXTEDITING || event.type == SDL_TEXTINPUT) {
+    if (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP ||
+        event.type == SDL_EVENT_TEXT_EDITING ||
+        event.type == SDL_EVENT_TEXT_INPUT) {
       return true;
     }
   }
   if (ImGui::GetIO().WantCaptureMouse) {
-    if (event.type == SDL_MOUSEMOTION || event.type == SDL_MOUSEBUTTONDOWN ||
-        event.type == SDL_MOUSEBUTTONUP || event.type == SDL_MOUSEWHEEL) {
+    if (event.type == SDL_EVENT_MOUSE_MOTION ||
+        event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+        event.type == SDL_EVENT_MOUSE_BUTTON_UP ||
+        event.type == SDL_EVENT_MOUSE_WHEEL) {
       return true;
     }
   }
   if (ImGui::GetIO().WantTextInput) {
-    if (event.type == SDL_TEXTEDITING || event.type == SDL_TEXTINPUT) {
+    if (event.type == SDL_EVENT_TEXT_EDITING ||
+        event.type == SDL_EVENT_TEXT_INPUT) {
       return true;
     }
   }

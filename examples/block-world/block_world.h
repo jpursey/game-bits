@@ -11,7 +11,7 @@
 #include <string_view>
 #include <vector>
 
-#include "SDL.h"
+#include "SDL3/SDL.h"
 #include "gb/file/file_system.h"
 #include "gb/game/game.h"
 #include "gb/game/game_state_machine.h"

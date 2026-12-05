@@ -589,7 +589,7 @@ function(gb_add_test NAME)
   # SDL's web video driver needs a browser, so a test that resizes a window
   # fails under Node. SDL's dummy video driver serves it instead.
   if (EMSCRIPTEN)
-    set_property(TEST ${NAME}_test APPEND PROPERTY ENVIRONMENT SDL_VIDEODRIVER=dummy)
+    set_property(TEST ${NAME}_test APPEND PROPERTY ENVIRONMENT SDL_VIDEO_DRIVER=dummy)
   endif()
 endfunction()
 

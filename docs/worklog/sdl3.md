@@ -213,13 +213,48 @@ For CL1 to check:
 - Every render-check and block-world script draws the same frames as before,
   on Linux and as a page, and the sdl template's CI runs pass.
 
+Found in CL1:
+- SDL 3.4.22 builds with Emscripten 7.0.1, with and without threads, and every
+  test passes under Node in both, the window-resizing tests among them, with
+  SDL's dummy video driver. SDL 3 spells the hint `SDL_VIDEO_DRIVER`, which
+  ctest now sets (SDL 3 still reads `SDL_VIDEODRIVER` too).
+- SDL 3's `main()` on Emscripten (`SDL_RunApp()`) only copies `SDL_` address
+  parameters to the environment, and passes `argc` and `argv` through, so a
+  page's `arg` parameters still reach `main()`: the template's script, passed
+  that way, runs as a page.
+- SDL 3 still stays in relative mouse mode when the browser ends pointer lock.
+  It only notes the loss, so it asks for the lock again at the next click, and
+  sends the cursor's position as motion until then. So the backlog's
+  *Relative mouse mode ends with pointer lock* stands (updated for SDL 3), and
+  the page's shell still releases buttons held on the canvas. SDL 3 still
+  ignores the real release that follows, as it does any release of a button
+  that isn't down.
+- block-world's look works as before with `SDL_SetWindowRelativeMouseMode()`:
+  a script that holds the right button and moves the mouse in play turns the
+  camera, and draws the same frames as `main`, on Linux and as a page. A pilot
+  page runs headless, so the browser's real pointer lock isn't exercised.
+- Every render-check script and block-world's `walk.txt` draw the same frames
+  as `main`, pixel for pixel, on Linux and as a page, other than block-world's
+  measured CPU time per frame. The sdl template's CI steps pass on Linux and as
+  a page, built and packaged.
+- SDL 3 runs a new event filter over the events already queued, where SDL 2
+  flushed them, so `PilotSdl` still takes the queue out and puts it back when
+  it sets its filter, so no queued event is filtered twice.
+- SDL 3 fails to configure on Linux when a windowing library it uses is
+  missing. Of the packages `tools/install-linux-packages.sh` installs, only
+  XTest's was, which SDL 3 uses only to warp the mouse, falling back to what
+  SDL 2 did, so it is turned off (`SDL_X11_XTEST`) rather than adding a
+  package.
+- SDL 3 also has pinch gesture events, which `PilotSdl` drops as user input
+  with the rest.
+
 For CL2 to check: what `SDL_GetDisplayContentScale()` returns under Xvfb (1.0
 is expected), so CI's frames don't change. The scaled display on Windows is
 for the user to check by hand.
 
 ## CLs
 
-### CL1 [ ] build, sdl, pilot, render, imgui, examples, templates: Move to SDL 3
+### CL1 [x] build, sdl, pilot, render, imgui, examples, templates: Move to SDL 3
 
 Depends on: nothing.
 

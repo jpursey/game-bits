@@ -243,40 +243,42 @@ target_compile_definitions(ccd PUBLIC CCD_STATIC_DEFINE)
 target_compile_options(ccd PRIVATE ${GB_3P_COMPILE_OPTIONS})
 
 ####### SDL
-# A static library, for windowing and input, so its audio and its own renderer
-# are left out. Programs link sdl2, and sdl2_main for SDL's main(). On Linux,
-# SDL can only open windows if the system's windowing headers (X11, Wayland)
-# are installed when it is built (see CLAUDE.md).
+# A static library, for windowing and input, so its audio, its own renderer and
+# GPU API, and its camera, dialogs, and tray are left out. Joystick stays, as
+# ImGui's backend reads gamepads. Programs link sdl3, and the file defining
+# main() includes SDL3/SDL_main.h. On Linux, SDL can only open windows if the
+# system's windowing headers (X11, Wayland) are installed when it is built (see
+# CLAUDE.md). SDL fails to configure if one it uses is missing, so XTest, which
+# it only uses to warp the mouse (falling back to what SDL 2 did), is left out
+# rather than needing another package.
 
-set(SDL_TEST OFF)
+set(SDL_STATIC ON)
+set(SDL_SHARED OFF)
+set(SDL_TEST_LIBRARY OFF)
+set(SDL_EXAMPLES OFF)
 set(SDL_AUDIO OFF)
 set(SDL_RENDER OFF)
-set(SDL2_DISABLE_UNINSTALL ON)
+set(SDL_GPU OFF)
+set(SDL_CAMERA OFF)
+set(SDL_DIALOG OFF)
+set(SDL_TRAY OFF)
+set(SDL_JOYSTICK ON)
+set(SDL_X11_XTEST OFF)
 add_subdirectory("${GB_THIRD_PARTY_DIR}/SDL")
-set_target_properties(SDL2-static SDL2main PROPERTIES FOLDER External/SDL)
-add_library(sdl2 ALIAS SDL2-static)
-add_library(sdl2_main ALIAS SDL2main)
-
-# With clang-cl, SDL_endian.h defines _m_prefetch itself, behind the include
-# guard of clang's own header for it, which C++ rejects where clang has it as a
-# builtin. Defining that guard skips SDL's definition, as the builtin needs none.
-# It skips clang's header too, so _m_prefetchw isn't declared for SDL's users.
-if (MSVC AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-  include(CheckCXXSourceCompiles)
-  check_cxx_source_compiles("
-    #if !__has_builtin(_m_prefetch)
-    #error
-    #endif
-    int main() { return 0; }"
-    GB_HAS_BUILTIN_M_PREFETCH)
-  if (GB_HAS_BUILTIN_M_PREFETCH)
-    target_compile_definitions(SDL2-static INTERFACE __PRFCHWINTRIN_H)
-  endif()
-endif()
-unset(SDL_TEST)
+set_target_properties(SDL3-static PROPERTIES FOLDER External/SDL)
+add_library(sdl3 ALIAS SDL3-static)
+unset(SDL_STATIC)
+unset(SDL_SHARED)
+unset(SDL_TEST_LIBRARY)
+unset(SDL_EXAMPLES)
 unset(SDL_AUDIO)
 unset(SDL_RENDER)
-unset(SDL2_DISABLE_UNINSTALL)
+unset(SDL_GPU)
+unset(SDL_CAMERA)
+unset(SDL_DIALOG)
+unset(SDL_TRAY)
+unset(SDL_JOYSTICK)
+unset(SDL_X11_XTEST)
 
 ###############################################################################
 ## Add Game Bits source

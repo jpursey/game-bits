@@ -7,7 +7,7 @@
 
 #include <utility>
 
-#include "SDL_vulkan.h"
+#include "SDL3/SDL_vulkan.h"
 #include "absl/memory/memory.h"
 #include "gb/message/message_system.h"
 
@@ -45,15 +45,15 @@ SdlVulkanWindow::SdlVulkanWindow(SDL_Window* window,
 }
 
 void SdlVulkanWindow::OnEvent(const SDL_Event& event) {
-  if (event.type != SDL_WINDOWEVENT) {
-    return;
-  }
-  if (event.window.event != SDL_WINDOWEVENT_RESIZED &&
-      event.window.event != SDL_WINDOWEVENT_SIZE_CHANGED &&
-      event.window.event != SDL_WINDOWEVENT_MINIMIZED &&
-      event.window.event != SDL_WINDOWEVENT_MAXIMIZED &&
-      event.window.event != SDL_WINDOWEVENT_RESTORED) {
-    return;
+  switch (event.type) {
+    case SDL_EVENT_WINDOW_RESIZED:
+    case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+    case SDL_EVENT_WINDOW_MINIMIZED:
+    case SDL_EVENT_WINDOW_MAXIMIZED:
+    case SDL_EVENT_WINDOW_RESTORED:
+      break;
+    default:
+      return;
   }
   absl::MutexLock lock(&mutex_);
   if (size_changed_callback_) {
@@ -69,24 +69,22 @@ void SdlVulkanWindow::SetSizeChangedCallback(
 
 bool SdlVulkanWindow::GetExtensions(vk::Instance instance,
                                     std::vector<const char*>* extensions) {
-  unsigned int extension_count;
-  if (!SDL_Vulkan_GetInstanceExtensions(window_, &extension_count, nullptr)) {
+  // SDL owns the array and its names, which last until Vulkan is unloaded.
+  Uint32 extension_count = 0;
+  const char* const* sdl_extensions =
+      SDL_Vulkan_GetInstanceExtensions(&extension_count);
+  if (sdl_extensions == nullptr) {
     extensions->clear();
     return false;
   }
-  extensions->resize(extension_count);
-  if (!SDL_Vulkan_GetInstanceExtensions(window_, &extension_count,
-                                        extensions->data())) {
-    extensions->clear();
-    return false;
-  }
+  extensions->assign(sdl_extensions, sdl_extensions + extension_count);
   return true;
 }
 
 vk::SurfaceKHR SdlVulkanWindow::CreateSurface(vk::Instance instance) {
   VkSurfaceKHR window_surface;
   if (!SDL_Vulkan_CreateSurface(window_, static_cast<VkInstance>(instance),
-                                &window_surface)) {
+                                /*allocator=*/nullptr, &window_surface)) {
     return {};
   }
   return window_surface;
@@ -95,7 +93,9 @@ vk::SurfaceKHR SdlVulkanWindow::CreateSurface(vk::Instance instance) {
 vk::Extent2D SdlVulkanWindow::GetSize() {
   int width;
   int height;
-  SDL_Vulkan_GetDrawableSize(window_, &width, &height);
+  if (!SDL_GetWindowSizeInPixels(window_, &width, &height)) {
+    return {};
+  }
   return {static_cast<uint32_t>(width), static_cast<uint32_t>(height)};
 }
 

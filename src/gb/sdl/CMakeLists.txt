@@ -10,7 +10,7 @@ set(gb_sdl_SOURCE
 set(gb_sdl_DEPS
   absl::check
   absl::log
-  sdl2
+  sdl3
 )
 
 set(gb_sdl_TEST_SOURCE

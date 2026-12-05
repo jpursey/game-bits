@@ -8,7 +8,7 @@
 #include <string_view>
 #include <utility>
 
-#include "SDL.h"
+#include "SDL3/SDL.h"
 #include "absl/log/log.h"
 #include "gb/base/context_builder.h"
 #include "gb/message/message_dispatcher.h"
@@ -16,7 +16,7 @@
 #include "gb/render/vulkan/sdl/sdl_vulkan_window.h"
 #include "gb/render/vulkan/vulkan_allocator.h"
 #include "gb/render/vulkan/vulkan_backend.h"
-#include "imgui_impl_sdl2.h"
+#include "imgui_impl_sdl3.h"
 #include "render_check_backend.h"
 
 namespace {
@@ -33,7 +33,7 @@ class VulkanRenderCheckBackend final : public RenderCheckBackend {
   std::unique_ptr<gb::RenderBackend> TakeRenderBackend() override {
     return std::move(owned_backend_);
   }
-  void InitImGui() override { ImGui_ImplSDL2_InitForVulkan(window_); }
+  void InitImGui() override { ImGui_ImplSDL3_InitForVulkan(window_); }
   void OnEvent(const SDL_Event& event) override {
     message_system_->Send<SDL_Event>(sdl_channel_, event);
   }
@@ -108,7 +108,9 @@ int64_t VulkanRenderCheckBackend::GetGpuBytes() const {
 
 }  // namespace
 
-uint32_t RenderCheckBackend::GetWindowFlags() { return SDL_WINDOW_VULKAN; }
+SDL_WindowFlags RenderCheckBackend::GetWindowFlags() {
+  return SDL_WINDOW_VULKAN;
+}
 
 std::unique_ptr<RenderCheckBackend> RenderCheckBackend::Create(
     SDL_Window* window) {

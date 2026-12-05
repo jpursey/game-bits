@@ -253,12 +253,20 @@ layer implementation. There are no direct dependencies on SDL from any Game
 Bits library, except those that implement required platform abstraction
 interfaces in terms of SDL as a convenience.
 
-SDL 2 is a submodule in `third_party/SDL`, built from source as a static
-library for windowing and input (its audio and its own renderer are left out),
-so programs need no SDL DLL beside them. On Linux, it needs the system's
-windowing headers to open windows (see [CLAUDE.md](CLAUDE.md) for the packages).
-CMake files that use Game Bits can link to it directly with the `sdl2` library
-target, and `sdl2_main` for SDL's `main()`.
+SDL 3 is a submodule in `third_party/SDL`, built from source as a static
+library for windowing and input (its audio, its own renderer and GPU API, and
+its camera, dialogs, and tray are left out), so programs need no SDL DLL beside
+them. On Linux, it needs the system's windowing headers to open windows (see
+[CLAUDE.md](CLAUDE.md) for the packages). CMake files that use Game Bits can
+link to it directly with the `sdl3` library target. The file that defines
+`main()` includes `SDL3/SDL_main.h`, which does what SDL needs before `main()`
+(such as `WinMain` on Windows), and declares a plain
+`int main(int argc, char* argv[])`.
+
+SDL 3 returns `bool` (`true` on success) from most of the calls that returned
+an `int` error code (0 on success) in SDL 2, so a check written for SDL 2,
+such as `if (SDL_Init(SDL_INIT_VIDEO) != 0)`, still compiles, and fails on
+success.
 
 ### Vulkan
 
@@ -545,8 +553,8 @@ What SDL does in a page:
 - Keyboard, text, mouse motion, buttons, and the wheel arrive as events. The
   keyboard reaches the page only while it has focus: in an iframe, only once
   the user has clicked in it.
-- Relative mouse mode (`SDL_SetRelativeMouseMode`) locks the pointer at the
-  next click or key press, as a browser allows it only then.
+- Relative mouse mode (`SDL_SetWindowRelativeMouseMode`) locks the pointer at
+  the next click or key press, as a browser allows it only then.
 - `SDL_HideWindow` marks the window hidden, but the canvas stays on the page.
 - `SDL_Delay` returns to the browser for at least 4 ms.
 
@@ -561,8 +569,8 @@ Its limits:
 - `SDL_WarpMouseInWindow` isn't supported.
 - The window can't be hidden, moved, or made fullscreen except from a user's
   click or key press.
-- High-DPI windows (`SDL_WINDOW_ALLOW_HIGHDPI`) scale the canvas by the device
-  pixel ratio, which nothing checks.
+- High-DPI windows (`SDL_WINDOW_HIGH_PIXEL_DENSITY`) scale the canvas by the
+  device pixel ratio, which nothing checks.
 
 A page draws with WebGPU, through `gb_render_webgpu`'s `WebGpuBackend`, as
 render-check and block-world do (see
