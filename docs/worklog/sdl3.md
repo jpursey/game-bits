@@ -263,7 +263,11 @@ Found in CL2:
   style change made after it is lost at the next call. A program that changes
   ImGui's style makes its change again after each call (none does).
 - Each program creates its window hidden, sizes it for the display SDL put it
-  on, then shows it, so it doesn't open at one size and then grow.
+  on (rounded, and centered there), then shows it, so it doesn't open at one
+  size and then grow. A window a pilot hides is never shown, rather than shown
+  and then hidden, so it never appears on the desktop. Every render-check
+  script and block-world's `walk.txt` draw the same frames as after CL1, pixel
+  for pixel, on Linux and as a page, into a window that was never shown.
 
 ## CLs
 
