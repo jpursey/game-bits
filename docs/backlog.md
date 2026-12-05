@@ -49,44 +49,6 @@ The raw form is used to lend a context for the length of a call:
 This breaks the public API for any project that makes a contract from a
 `Context*`.
 
-## SDL3
-
-- **Layers:** build, sdl, imgui, pilot, render, examples, templates
-- **Size:** medium
-- **Feature workflow:** yes
-- **Depends on:** nothing
-- **Background:** SDL's migration guide (`docs/README-migration.md` in the SDL
-  repository); the SDL section of the root `CMakeLists.txt`
-
-SDL3 is where SDL's development is now (3.4 at the time of writing), and SDL2
-only gets fixes. Moving to it changes the API: many functions and events are
-renamed, and some behavior differs (window and display handling, and how
-events report keyboard and mouse state). Game Bits uses SDL in `gb_sdl`,
-`gb_pilot_sdl`, `gb_render_vulkan_sdl`, and `gb_imgui_sdl`, and directly in
-block-world, render-check, and `templates/sdl`.
-
-ImGui's submodule has both of its SDL backends, so `gb_imgui_sdl` moves from
-`imgui_impl_sdl2` to `imgui_impl_sdl3`. Plan the order of the libraries in the
-worklog.
-
-SDL3 still builds as a static library, `SDL3-static` (also `SDL3::SDL3`), with
-no DLLs or shared libraries to ship: it follows `BUILD_SHARED_LIBS`, which the
-root `CMakeLists.txt` turns off. Set `SDL_STATIC` on and `SDL_SHARED` off
-explicitly anyway, rather than rely on that. SDL3 has no `SDL3main`
-library to replace `SDL2main` (`sdl2_main`): the file that defines `main()`
-includes `<SDL3/SDL_main.h>` instead, which does what `SDL2main` did (such as
-`WinMain` on Windows). So each program changes too, as does each project's.
-
-With clang-cl, SDL2's `SDL_endian.h` (2.32.10, the latest release) defines
-`_m_prefetch` itself, which C++ rejects where clang has it as a builtin (clang
-23 does). The root `CMakeLists.txt` works around it by defining the include
-guard SDL defines it behind (`__PRFCHWINTRIN_H`) for everything that uses SDL.
-SDL 3.4's `SDL_endian.h` defines it only where clang has no builtin, so the move
-to SDL3 removes the workaround.
-
-This changes what projects using `gb_sdl` see wherever they call SDL directly,
-so it needs a follow-up in each of them.
-
 ## Linux threads and fibers
 
 - **Layers:** thread, job
