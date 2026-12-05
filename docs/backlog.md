@@ -246,15 +246,16 @@ API, so its shape is agreed before it is built.
   demos](worklog/web_demos.md); `CMake/GameBitsShell.html`
 
 When the browser ends pointer lock (on Escape), SDL stays in relative mouse
-mode and is told nothing, so the next mouse move is a jump. The page's shell
-releases any mouse button still held on the canvas, which ends a look that
-lasts while a button is held, but a program in relative mode with no button
-held gets moves from the cursor until its next click, and a button held for
-anything else is released though the user didn't. Instead, when the lock ends
-while `SDL_GetRelativeMouseMode()` is on, a web build should leave relative
-mode and tell the program (such as with an event it can handle), in a `web_`
-file in Game Bits' SDL layer, without changing SDL. Worth doing once a program
-uses relative mode without a held button.
+mode, only noting the loss so it can ask for the lock again at the next click,
+and the program is told nothing, so the next mouse move is a jump. The page's
+shell releases any mouse button still held on the canvas, which ends a look
+that lasts while a button is held, but a program in relative mode with no
+button held gets moves from the cursor until its next click, and a button held
+for anything else is released though the user didn't. Instead, when the lock
+ends while `SDL_GetWindowRelativeMouseMode()` is on, a web build should leave
+relative mode and tell the program (such as with an event it can handle), in a
+`web_` file in Game Bits' SDL layer, without changing SDL. Worth doing once a
+program uses relative mode without a held button.
 
 ## Sharp pages on high-DPI displays
 
@@ -269,7 +270,7 @@ In a page, a resizable SDL window is the canvas's CSS size, in CSS pixels, so
 on a display whose device pixel ratio is above 1 (most laptops and phones) the
 browser scales what the program draws up to the screen, and it looks soft. SDL
 sizes the canvas in device pixels instead for a window that asks for high DPI
-(`SDL_WINDOW_ALLOW_HIGHDPI`), which no Game Bits program does, and which
+(`SDL_WINDOW_HIGH_PIXEL_DENSITY`), which no Game Bits program does, and which
 nothing checks. Ask for it in the programs that run in a page, check that
 `WebGpuBackend` draws at the window's size in pixels
 (`SDL_GetWindowSizeInPixels()`) rather than its size, that mouse positions and
@@ -1262,7 +1263,7 @@ size, which `PilotSdl` passes to `SDL_SetWindowSize()` in SDL's coordinates.
 
 A program that polls the mouse (`SDL_GetMouseState()`) rather than reading
 events still sees the real one in a pilot run, as SDL keeps that state itself
-and SDL 2 has no way to set it, short of warping the user's real cursor. Only
+and SDL 3 has no way to set it, short of warping the user's real cursor. Only
 ImGui, through `ImGuiInstance`, reads the pilot's mouse (`Pilot::GetMouse()`).
 Nothing polls yet, so programs read the mouse from events. Once something
 needs to poll, give it a Game Bits call that returns the pilot's mouse in a
