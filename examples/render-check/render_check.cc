@@ -300,10 +300,19 @@ bool RenderCheck::InitWindow() {
   }
   const float scale = GetContentScale();
   if (scale != 1.0f) {
-    SDL_SetWindowSize(window_, static_cast<int>(kWindowWidth * scale),
-                      static_cast<int>(kWindowHeight * scale));
+    const SDL_DisplayID display = SDL_GetDisplayForWindow(window_);
+    SDL_SetWindowSize(window_,
+                      static_cast<int>(std::lround(kWindowWidth * scale)),
+                      static_cast<int>(std::lround(kWindowHeight * scale)));
+    SDL_SetWindowPosition(window_, SDL_WINDOWPOS_CENTERED_DISPLAY(display),
+                          SDL_WINDOWPOS_CENTERED_DISPLAY(display));
   }
-  SDL_ShowWindow(window_);
+
+  // A pilot that hides the window keeps it off the desktop from the start.
+  const gb::Pilot* pilot = Context().GetPtr<gb::Pilot>();
+  if (pilot == nullptr || !pilot->IsWindowHidden()) {
+    SDL_ShowWindow(window_);
+  }
   return true;
 }
 

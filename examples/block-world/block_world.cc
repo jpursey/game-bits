@@ -5,6 +5,7 @@
 
 #include "block_world.h"
 
+#include <cmath>
 #include <filesystem>
 
 #include "absl/log/check.h"
@@ -48,10 +49,19 @@ bool BlockWorld::Init(const std::vector<std::string_view>&) {
   }
   const float scale = GetContentScale();
   if (scale != 1.0f) {
-    SDL_SetWindowSize(window_, static_cast<int>(kWindowWidth * scale),
-                      static_cast<int>(kWindowHeight * scale));
+    const SDL_DisplayID display = SDL_GetDisplayForWindow(window_);
+    SDL_SetWindowSize(window_,
+                      static_cast<int>(std::lround(kWindowWidth * scale)),
+                      static_cast<int>(std::lround(kWindowHeight * scale)));
+    SDL_SetWindowPosition(window_, SDL_WINDOWPOS_CENTERED_DISPLAY(display),
+                          SDL_WINDOWPOS_CENTERED_DISPLAY(display));
   }
-  SDL_ShowWindow(window_);
+
+  // A pilot that hides the window keeps it off the desktop from the start.
+  const gb::Pilot* pilot = gb::Game::Context().GetPtr<gb::Pilot>();
+  if (pilot == nullptr || !pilot->IsWindowHidden()) {
+    SDL_ShowWindow(window_);
+  }
 
   context_ = Contract(gb::Game::Context());
   if (!context_.IsValid() || !context_.SetPtr<BlockWorld>(this) ||

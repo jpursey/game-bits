@@ -1,3 +1,4 @@
+#include <cmath>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -98,17 +99,28 @@ bool SdlTemplate::Init(const std::vector<std::string_view>& args) {
   }
   const float scale = GetContentScale();
   if (scale != 1.0f) {
-    SDL_SetWindowSize(window_, static_cast<int>(kWindowWidth * scale),
-                      static_cast<int>(kWindowHeight * scale));
+    const SDL_DisplayID display = SDL_GetDisplayForWindow(window_);
+    SDL_SetWindowSize(window_,
+                      static_cast<int>(std::lround(kWindowWidth * scale)),
+                      static_cast<int>(std::lround(kWindowHeight * scale)));
+    SDL_SetWindowPosition(window_, SDL_WINDOWPOS_CENTERED_DISPLAY(display),
+                          SDL_WINDOWPOS_CENTERED_DISPLAY(display));
   }
-  SDL_ShowWindow(window_);
+
+  // With a pilot script (--pilot), the pilot gives the game its input. A
+  // pilot that hides the window keeps it off the desktop from the start.
+  gb::Pilot* pilot = Context().GetPtr<gb::Pilot>();
+  if (pilot == nullptr || !pilot->IsWindowHidden()) {
+    SDL_ShowWindow(window_);
+  }
+
+  // Some systems size a window asynchronously.
+  SDL_SyncWindow(window_);
   int width = 0;
   int height = 0;
   SDL_GetWindowSize(window_, &width, &height);
   LOG(INFO) << "Window size: " << width << "x" << height;
 
-  // With a pilot script (--pilot), the pilot gives the game its input.
-  gb::Pilot* pilot = Context().GetPtr<gb::Pilot>();
   if (pilot != nullptr) {
     pilot_sdl_ = gb::PilotSdl::Create(pilot, window_);
     if (pilot_sdl_ == nullptr) {

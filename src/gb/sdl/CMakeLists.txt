@@ -8,6 +8,7 @@ if (EMSCRIPTEN)
   set(gb_sdl_internal_TEST_SOURCE web_sdl_window_test.cc)
 else()
   set(gb_sdl_internal_SOURCE gen_sdl_window.cc)
+  set(gb_sdl_internal_TEST_SOURCE gen_sdl_window_test.cc)
 endif()
 
 set(gb_sdl_SOURCE

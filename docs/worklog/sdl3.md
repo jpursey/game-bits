@@ -305,7 +305,7 @@ pulling) and that it breaks each project that calls SDL directly.
 - Left to the user: running render-check and block-world on Windows, by hand
   and with a script, at 100% display scale.
 
-### CL2 [~] sdl, imgui, examples, templates: Follow the display's scale
+### CL2 [x] sdl, imgui, examples, templates: Follow the display's scale
 
 Depends on: CL1.
 
