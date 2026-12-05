@@ -5,6 +5,7 @@
 
 #include "gb/file/file.h"
 
+#include <algorithm>
 #include <string_view>
 
 #include "absl/log/log.h"
@@ -162,12 +163,19 @@ int64_t File::CalculateRemaining() {
   if (position_ < 0) {
     return -1;
   }
-  int64_t end = file_->SeekEnd();
-  if (end < 0 || file_->SeekTo(position_) < 0) {
+  const int64_t end = file_->SeekEnd();
+  if (end < 0) {
     position_ = -1;
     return -1;
   }
-  return end - position_;
+
+  // Another open file may have changed the file's size since, so the seek back
+  // may stop short of this one's position, and the end may be behind it.
+  position_ = file_->SeekTo(position_);
+  if (position_ < 0) {
+    return -1;
+  }
+  return std::max(end - position_, int64_t{0});
 }
 
 int64_t File::DoWrite(const void* buffer, int64_t size) {

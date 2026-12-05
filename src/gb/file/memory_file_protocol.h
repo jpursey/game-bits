@@ -22,8 +22,14 @@ namespace gb {
 //
 // This class supports all file system operations, allocating memory as needed
 // from the heap. By default, it will register under the "mem" protocol name.
-// Paths are case-sensitive. A file that is open can't be deleted or moved, nor
-// can a folder with an open file in it be moved.
+// Paths are case-sensitive.
+//
+// A file can be open any number of times at once, as on a local file system,
+// and each open file sees what another writes as soon as it reaches the file
+// (File::Flush() ensures it has). Opening a file with FileFlag::kReset empties
+// it for every open file: a read past the new end reads nothing, and a write
+// past it fills the gap with zeros. A file that is open can't be deleted or
+// moved, nor can a folder with an open file in it be moved.
 //
 // Files and folders can be read-only and hidden. A read-only file can't be
 // opened for writing, and ReadOnlyFlags add what else it prevents. A read-only

@@ -5,7 +5,9 @@
 
 #include "gb/file/memory_file_protocol.h"
 
+#include <algorithm>
 #include <atomic>
+#include <cstring>
 #include <vector>
 
 #include "absl/strings/match.h"
@@ -17,8 +19,7 @@
 namespace gb {
 
 struct MemoryFileProtocol::Node final : WeakScope<MemoryFileProtocol::Node> {
-  Node(PathType type)
-      : WeakScope<Node>(this), type(type), open(false), size(0) {}
+  Node(PathType type) : WeakScope<Node>(this), type(type) {}
   ~Node() { InvalidateWeakPtrs(); }
 
   absl::Time GetModifiedTime() const {
@@ -29,10 +30,13 @@ struct MemoryFileProtocol::Node final : WeakScope<MemoryFileProtocol::Node> {
   }
 
   const PathType type;
-  std::atomic<bool> open;
-  std::atomic<int64_t> size;
+  std::atomic<int> open_count = 0;
+  std::atomic<int64_t> size = 0;
   std::atomic<int64_t> modified_time_ns = 0;
-  std::vector<uint8_t> contents;
+
+  // Every open file of the node reads and writes its contents.
+  absl::Mutex mutex;
+  std::vector<uint8_t> contents ABSL_GUARDED_BY(mutex);
 
   // Read and written only under the protocol's lock.
   FileAttributes attributes;
@@ -59,14 +63,14 @@ class MemoryFileProtocol::MemoryFile : public RawFile {
 
 MemoryFileProtocol::MemoryFile::MemoryFile(Node* node, Clock* clock)
     : node_(node), clock_(clock) {
-  node->open = true;
+  ++node->open_count;
 }
 
 MemoryFileProtocol::MemoryFile::~MemoryFile() {
   WeakLock<Node> lock(&node_);
   Node* node = lock.Get();
   if (node != nullptr) {
-    node->open = false;
+    --node->open_count;
   }
 }
 
@@ -76,7 +80,7 @@ int64_t MemoryFileProtocol::MemoryFile::SeekEnd() {
   if (node == nullptr) {
     position_ = -1;
   } else {
-    position_ = static_cast<int64_t>(node->contents.size());
+    position_ = node->size;
   }
   return position_;
 }
@@ -87,8 +91,7 @@ int64_t MemoryFileProtocol::MemoryFile::SeekTo(int64_t position) {
   if (node == nullptr) {
     position_ = -1;
   } else {
-    position_ = std::clamp(position, int64_t{0},
-                           static_cast<int64_t>(node->contents.size()));
+    position_ = std::clamp(position, int64_t{0}, node->size.load());
   }
   return position_;
 }
@@ -101,14 +104,19 @@ int64_t MemoryFileProtocol::MemoryFile::Write(const void* buffer,
     position_ = -1;
     return 0;
   }
+
+  // An empty write changes nothing, even where another open file emptied the
+  // node and left this one's position past the end.
+  if (size <= 0) {
+    return 0;
+  }
+  absl::MutexLock node_lock(&node->mutex);
   if (position_ + size > static_cast<int64_t>(node->contents.size())) {
     node->contents.resize(position_ + size);
     node->size = position_ + size;
   }
   std::memcpy(node->contents.data() + position_, buffer, size);
-  if (size > 0) {
-    node->SetModifiedTime(clock_->Now());
-  }
+  node->SetModifiedTime(clock_->Now());
   position_ += size;
   return size;
 }
@@ -130,8 +138,14 @@ int64_t MemoryFileProtocol::MemoryFile::Read(void* buffer, int64_t size) {
     position_ = -1;
     return -1;
   }
-  if (position_ + size > static_cast<int64_t>(node->contents.size())) {
-    size = static_cast<int64_t>(node->contents.size()) - position_;
+  absl::MutexLock node_lock(&node->mutex);
+
+  // Another open file may have emptied the node, leaving this one's position
+  // past the end.
+  size =
+      std::min(size, static_cast<int64_t>(node->contents.size()) - position_);
+  if (size <= 0) {
+    return 0;
   }
   std::memcpy(buffer, node->contents.data() + position_, size);
   position_ += size;
@@ -232,7 +246,7 @@ bool MemoryFileProtocol::BasicDeleteFile(std::string_view protocol_name,
                                          std::string_view path) {
   auto it = nodes_.find(path);
   Node* node = it->second.get();
-  if (node->open) {
+  if (node->open_count > 0) {
     return false;
   }
   if (read_only_flags_.IsSet(ReadOnlyFlag::kPreventDelete) &&
@@ -253,7 +267,7 @@ bool MemoryFileProtocol::BasicMoveFolder(std::string_view from_protocol_name,
   std::vector<Nodes::iterator> moved = {nodes_.find(from_path)};
   for (auto it = nodes_.lower_bound(prefix);
        it != nodes_.end() && absl::StartsWith(it->first, prefix); ++it) {
-    if (it->second->open) {
+    if (it->second->open_count > 0) {
       return false;
     }
     moved.push_back(it);
@@ -272,7 +286,7 @@ bool MemoryFileProtocol::BasicMoveFile(std::string_view from_protocol_name,
                                        std::string_view to_protocol_name,
                                        std::string_view to_path) {
   auto it = nodes_.find(from_path);
-  if (it->second->open) {
+  if (it->second->open_count > 0) {
     return false;
   }
   auto node = nodes_.extract(it);
@@ -291,14 +305,12 @@ std::unique_ptr<RawFile> MemoryFileProtocol::BasicOpenFile(
   }
 
   Node* node = nodes_.find(path)->second.get();
-  if (node->open) {
-    return nullptr;
-  }
   if (flags.IsSet(FileFlag::kWrite) &&
       node->attributes.IsSet(FileAttribute::kReadOnly)) {
     return nullptr;
   }
   if (flags.IsSet(FileFlag::kReset)) {
+    absl::MutexLock node_lock(&node->mutex);
     node->contents.clear();
     node->size = 0;
     node->SetModifiedTime(clock_->Now());

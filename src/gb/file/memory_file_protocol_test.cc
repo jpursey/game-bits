@@ -6,6 +6,7 @@
 #include "gb/file/memory_file_protocol.h"
 
 #include <optional>
+#include <string>
 
 #include "absl/strings/str_cat.h"
 #include "absl/time/time.h"
@@ -13,6 +14,7 @@
 #include "gb/file/common_protocol_test.h"
 #include "gb/file/file_system.h"
 #include "gb/file/raw_file.h"
+#include "gb/test/thread_tester.h"
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
 
@@ -57,9 +59,13 @@ TEST(MemoryFileProtocolTest, DeleteOpenFile) {
   ASSERT_TRUE(file_system.Register(std::make_unique<MemoryFileProtocol>()));
   auto file = file_system.OpenFile("mem:/file", kNewFileFlags);
   EXPECT_NE(file, nullptr);
+  auto other_file = file_system.OpenFile("mem:/file", kReadFileFlags);
+  EXPECT_NE(other_file, nullptr);
   EXPECT_FALSE(file_system.DeleteFile("mem:/file"));
   EXPECT_EQ(file_system.GetPathInfo("mem:/file").type, PathType::kFile);
   file.reset();
+  EXPECT_FALSE(file_system.DeleteFile("mem:/file"));
+  other_file.reset();
   EXPECT_TRUE(file_system.DeleteFile("mem:/file"));
   EXPECT_EQ(file_system.GetPathInfo("mem:/file").type, PathType::kInvalid);
 }
@@ -70,11 +76,16 @@ TEST(MemoryFileProtocolTest, MoveOpenFile) {
   ASSERT_TRUE(file_system.CreateFolder("mem:/folder"));
   auto file = file_system.OpenFile("mem:/folder/file", kNewFileFlags);
   EXPECT_NE(file, nullptr);
+  auto other_file = file_system.OpenFile("mem:/folder/file", kReadFileFlags);
+  EXPECT_NE(other_file, nullptr);
   EXPECT_FALSE(file_system.MoveFile("mem:/folder/file", "mem:/folder/moved"));
   EXPECT_FALSE(file_system.MoveFolder("mem:/folder", "mem:/moved"));
   EXPECT_EQ(file_system.GetPathInfo("mem:/folder/file").type, PathType::kFile);
   EXPECT_EQ(file_system.GetPathInfo("mem:/moved").type, PathType::kInvalid);
   file.reset();
+  EXPECT_FALSE(file_system.MoveFile("mem:/folder/file", "mem:/folder/moved"));
+  EXPECT_FALSE(file_system.MoveFolder("mem:/folder", "mem:/moved"));
+  other_file.reset();
   EXPECT_TRUE(file_system.MoveFile("mem:/folder/file", "mem:/folder/moved"));
   EXPECT_TRUE(file_system.MoveFolder("mem:/folder", "mem:/moved"));
   EXPECT_EQ(file_system.GetPathInfo("mem:/moved/moved").type, PathType::kFile);
@@ -96,9 +107,108 @@ TEST(MemoryFileProtocolTest, MoveIsCaseSensitive) {
 TEST(MemoryFileProtocolTest, OpenAnOpenFile) {
   FileSystem file_system;
   ASSERT_TRUE(file_system.Register(std::make_unique<MemoryFileProtocol>()));
-  auto file = file_system.OpenFile("mem:/file", kNewFileFlags);
-  EXPECT_NE(file, nullptr);
-  EXPECT_EQ(file_system.OpenFile("mem:/file", kReadFileFlags), nullptr);
+  auto writer = file_system.OpenFile("mem:/file", kNewFileFlags);
+  ASSERT_NE(writer, nullptr);
+  auto reader_1 = file_system.OpenFile("mem:/file", kReadFileFlags);
+  ASSERT_NE(reader_1, nullptr);
+  auto reader_2 = file_system.OpenFile("mem:/file", kReadFileFlags);
+  ASSERT_NE(reader_2, nullptr);
+
+  // Each open file sees what another wrote once it is flushed, and keeps a
+  // position of its own.
+  EXPECT_EQ(writer->WriteString("12345"), 5);
+  EXPECT_TRUE(writer->Flush());
+  EXPECT_EQ(reader_1->ReadString(2), "12");
+  EXPECT_EQ(reader_2->ReadRemainingString(), "12345");
+  EXPECT_EQ(writer->WriteString("67"), 2);
+  EXPECT_TRUE(writer->Flush());
+  EXPECT_EQ(reader_1->ReadRemainingString(), "34567");
+  EXPECT_EQ(reader_2->ReadRemainingString(), "67");
+}
+
+TEST(MemoryFileProtocolTest, ResetAnOpenFile) {
+  FileSystem file_system;
+  ASSERT_TRUE(file_system.Register(std::make_unique<MemoryFileProtocol>()));
+  ASSERT_TRUE(file_system.WriteFile("mem:/file", "1234567890"));
+  auto file = file_system.OpenFile("mem:/file", kReadWriteFileFlags);
+  ASSERT_NE(file, nullptr);
+  EXPECT_EQ(file->ReadString(4), "1234");
+
+  // Opening the file with kReset empties it under the open file, which reads
+  // nothing past the new end, and fills the gap with zeros when it writes.
+  auto reset_file = file_system.OpenFile("mem:/file", kOverwriteFileFlags);
+  ASSERT_NE(reset_file, nullptr);
+  EXPECT_EQ(file_system.GetPathInfo("mem:/file").size, 0);
+  EXPECT_EQ(file->ReadString(2), "");
+  EXPECT_EQ(file->GetPosition(), 4);
+  EXPECT_EQ(file->WriteString("ab"), 2);
+  EXPECT_TRUE(file->Flush());
+  std::string contents;
+  ASSERT_TRUE(file_system.ReadFile("mem:/file", &contents));
+  EXPECT_EQ(contents, std::string("\0\0\0\0ab", 6));
+}
+
+TEST(MemoryFileProtocolTest, ReadRemainingOfAResetFile) {
+  FileSystem file_system;
+  ASSERT_TRUE(file_system.Register(std::make_unique<MemoryFileProtocol>()));
+  ASSERT_TRUE(file_system.WriteFile("mem:/file", "1234567890"));
+  auto file = file_system.OpenFile("mem:/file", kReadWriteFileFlags);
+  ASSERT_NE(file, nullptr);
+  EXPECT_EQ(file->ReadString(4), "1234");
+
+  // Reading the rest of a file another open file emptied reads nothing, and
+  // moves this one to the new end.
+  auto reset_file = file_system.OpenFile("mem:/file", kOverwriteFileFlags);
+  ASSERT_NE(reset_file, nullptr);
+  EXPECT_EQ(file->ReadRemainingString(), "");
+  EXPECT_EQ(file->GetPosition(), 0);
+  EXPECT_EQ(file->WriteString("cd"), 2);
+  EXPECT_TRUE(file->Flush());
+  std::string contents;
+  ASSERT_TRUE(file_system.ReadFile("mem:/file", &contents));
+  EXPECT_EQ(contents, "cd");
+}
+
+TEST(MemoryFileProtocolTest, ReadAndWriteOnSeparateThreads) {
+  GB_SKIP_WITHOUT_THREADS();
+  static constexpr int kWriteCount = 1000;
+  static constexpr std::string_view kChunk = "01234567";
+  FileSystem file_system;
+  ASSERT_TRUE(file_system.Register(std::make_unique<MemoryFileProtocol>()));
+  auto writer = file_system.OpenFile("mem:/file", kNewFileFlags);
+  ASSERT_NE(writer, nullptr);
+  auto reader = file_system.OpenFile("mem:/file", kReadFileFlags);
+  ASSERT_NE(reader, nullptr);
+
+  // Each write is whole when another open file reads it, so the reader only
+  // ever sees whole chunks.
+  ThreadTester tester;
+  tester.Run("writer", [&writer]() {
+    for (int i = 0; i < kWriteCount; ++i) {
+      if (writer->WriteString(kChunk) != static_cast<int64_t>(kChunk.size())) {
+        return false;
+      }
+    }
+    return true;
+  });
+  tester.Run("reader", [&reader]() {
+    for (int i = 0; i < kWriteCount; ++i) {
+      if (reader->SeekBegin() != 0) {
+        return false;
+      }
+      const std::string contents = reader->ReadRemainingString();
+      for (int j = 0; j < static_cast<int>(contents.size());
+           j += static_cast<int>(kChunk.size())) {
+        if (contents.compare(j, kChunk.size(), kChunk) != 0) {
+          return false;
+        }
+      }
+    }
+    return true;
+  });
+  EXPECT_TRUE(tester.Complete()) << tester.GetResultString();
+  EXPECT_EQ(file_system.GetPathInfo("mem:/file").size,
+            kWriteCount * static_cast<int64_t>(kChunk.size()));
 }
 
 TEST(MemoryFileProtocolTest, FileInvalidAfterClose) {
