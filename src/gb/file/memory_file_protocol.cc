@@ -80,8 +80,7 @@ int64_t MemoryFileProtocol::MemoryFile::SeekEnd() {
   if (node == nullptr) {
     position_ = -1;
   } else {
-    absl::MutexLock node_lock(&node->mutex);
-    position_ = static_cast<int64_t>(node->contents.size());
+    position_ = node->size;
   }
   return position_;
 }
@@ -92,9 +91,7 @@ int64_t MemoryFileProtocol::MemoryFile::SeekTo(int64_t position) {
   if (node == nullptr) {
     position_ = -1;
   } else {
-    absl::MutexLock node_lock(&node->mutex);
-    position_ = std::clamp(position, int64_t{0},
-                           static_cast<int64_t>(node->contents.size()));
+    position_ = std::clamp(position, int64_t{0}, node->size.load());
   }
   return position_;
 }

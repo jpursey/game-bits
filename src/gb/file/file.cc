@@ -163,15 +163,17 @@ int64_t File::CalculateRemaining() {
     return -1;
   }
   const int64_t end = file_->SeekEnd();
-  const int64_t position = (end < 0 ? -1 : file_->SeekTo(position_));
-  if (position < 0) {
+  if (end < 0) {
     position_ = -1;
     return -1;
   }
 
   // The file may have shrunk under this one's position, through another open
   // file, and the seek back stopped short of it.
-  position_ = position;
+  position_ = file_->SeekTo(position_);
+  if (position_ < 0) {
+    return -1;
+  }
   return end - position_;
 }
 

@@ -146,15 +146,25 @@ TEST(MemoryFileProtocolTest, ResetAnOpenFile) {
   std::string contents;
   ASSERT_TRUE(file_system.ReadFile("mem:/file", &contents));
   EXPECT_EQ(contents, std::string("\0\0\0\0ab", 6));
+}
 
-  // Reading the rest of the file after it is emptied again leaves the open
-  // file at the new end.
-  reset_file = file_system.OpenFile("mem:/file", kOverwriteFileFlags);
+TEST(MemoryFileProtocolTest, ReadRemainingOfAResetFile) {
+  FileSystem file_system;
+  ASSERT_TRUE(file_system.Register(std::make_unique<MemoryFileProtocol>()));
+  ASSERT_TRUE(file_system.WriteFile("mem:/file", "1234567890"));
+  auto file = file_system.OpenFile("mem:/file", kReadWriteFileFlags);
+  ASSERT_NE(file, nullptr);
+  EXPECT_EQ(file->ReadString(4), "1234");
+
+  // Reading the rest of a file another open file emptied reads nothing, and
+  // moves this one to the new end.
+  auto reset_file = file_system.OpenFile("mem:/file", kOverwriteFileFlags);
   ASSERT_NE(reset_file, nullptr);
   EXPECT_EQ(file->ReadRemainingString(), "");
   EXPECT_EQ(file->GetPosition(), 0);
   EXPECT_EQ(file->WriteString("cd"), 2);
   EXPECT_TRUE(file->Flush());
+  std::string contents;
   ASSERT_TRUE(file_system.ReadFile("mem:/file", &contents));
   EXPECT_EQ(contents, "cd");
 }
