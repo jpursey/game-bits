@@ -9,7 +9,7 @@
 #include <memory>
 #include <vector>
 
-#include "SDL.h"
+#include "SDL3/SDL.h"
 #include "absl/functional/any_invocable.h"
 #include "absl/synchronization/mutex.h"
 #include "gb/base/validated_context.h"
