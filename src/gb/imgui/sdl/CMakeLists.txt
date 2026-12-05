@@ -14,7 +14,7 @@ set(gb_imgui_sdl_INCLUDES
 
 set(gb_imgui_sdl_DEPS
   gb_imgui
-  sdl2
+  sdl3
 )
 
 gb_add_library(gb_imgui_sdl)

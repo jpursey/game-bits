@@ -13,7 +13,7 @@ set(gb_render_vulkan_sdl_DEPS
   absl::log
   absl::synchronization
   gb_render_vulkan
-  sdl2
+  sdl3
 )
 
 set(gb_render_vulkan_sdl_LIBS

@@ -15,8 +15,7 @@ set(sdl_template_DEPS
   gb_pilot
   gb_pilot_script
   gb_pilot_sdl
-  sdl2
-  sdl2_main
+  sdl3
 )
 
 gb_add_win_executable(sdl_template)

@@ -85,8 +85,7 @@ set(render_check_DEPS
   gb_pilot_sdl
   gb_render
   gb_resource
-  sdl2
-  sdl2_main
+  sdl3
   ${render_check_backend_DEPS}
 )
 
