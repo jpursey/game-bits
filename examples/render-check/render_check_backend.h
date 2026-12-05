@@ -10,7 +10,7 @@
 #include <memory>
 #include <string_view>
 
-#include "SDL.h"
+#include "SDL3/SDL.h"
 #include "gb/render/render_backend.h"
 
 //==============================================================================
@@ -23,7 +23,7 @@ class RenderCheckBackend {
  public:
   // Returns the flags SDL_CreateWindow() needs, for the backend to draw into
   // the window.
-  static uint32_t GetWindowFlags();
+  static SDL_WindowFlags GetWindowFlags();
 
   // Creates the backend, drawing into `window`, which must outlive it. Returns
   // null, having logged an error, if it can't.
@@ -38,7 +38,7 @@ class RenderCheckBackend {
   virtual std::unique_ptr<gb::RenderBackend> TakeRenderBackend() = 0;
 
   // Initializes ImGui's SDL support, for drawing with this backend. The caller
-  // shuts it down with ImGui_ImplSDL2_Shutdown(), as for any backend.
+  // shuts it down with ImGui_ImplSDL3_Shutdown(), as for any backend.
   virtual void InitImGui() = 0;
 
   // Gives the backend an SDL event the game read (such as a resize).

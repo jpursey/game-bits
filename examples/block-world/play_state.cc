@@ -177,8 +177,8 @@ void PlayState::DrawGui() {
 }
 
 bool PlayState::OnSdlEvent(const SDL_Event& event) {
-  if (event.type == SDL_KEYDOWN) {
-    switch (event.key.keysym.scancode) {
+  if (event.type == SDL_EVENT_KEY_DOWN) {
+    switch (event.key.scancode) {
       case SDL_SCANCODE_W:
         camera_speed_mod_ = 1.0f;
         return true;
@@ -192,7 +192,7 @@ bool PlayState::OnSdlEvent(const SDL_Event& event) {
         camera_strafe_mod_ = 1.0f;
         return true;
       case SDL_SCANCODE_I:
-        if (event.key.repeat == 0) {
+        if (!event.key.repeat) {
           world_->SetDrawFromPool(!world_->IsDrawingFromPool());
         }
         return true;
@@ -201,9 +201,9 @@ bool PlayState::OnSdlEvent(const SDL_Event& event) {
     }
     return false;
   }
-  if (event.type == SDL_KEYUP) {
+  if (event.type == SDL_EVENT_KEY_UP) {
     auto state = SDL_GetKeyboardState(nullptr);
-    switch (event.key.keysym.scancode) {
+    switch (event.key.scancode) {
       case SDL_SCANCODE_W:
       case SDL_SCANCODE_S:
         if (state[SDL_SCANCODE_W]) {
@@ -230,39 +230,40 @@ bool PlayState::OnSdlEvent(const SDL_Event& event) {
     }
     return false;
   }
-  if (event.type == SDL_MOUSEBUTTONDOWN) {
+  if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
     if (event.button.button == SDL_BUTTON_RIGHT) {
       right_click_down_time_ = absl::ZeroDuration();
       camera_rotating_ = true;
       SDL_GetGlobalMouseState(&mouse_pos_.x, &mouse_pos_.y);
-      SDL_SetRelativeMouseMode(SDL_TRUE);
+      SDL_SetWindowRelativeMouseMode(GetWindow(), true);
       return true;
     }
     if (event.button.button == SDL_BUTTON_LEFT && !camera_rotating_) {
-      AddBlock(event.button.x, event.button.y);
+      AddBlock(static_cast<int>(event.button.x),
+               static_cast<int>(event.button.y));
     }
     return false;
   }
-  if (event.type == SDL_MOUSEBUTTONUP) {
+  if (event.type == SDL_EVENT_MOUSE_BUTTON_UP) {
     if (event.button.button == SDL_BUTTON_RIGHT) {
       if (!camera_rotating_) {
         return false;
       }
       camera_rotating_ = false;
-      SDL_SetRelativeMouseMode(SDL_FALSE);
+      SDL_SetWindowRelativeMouseMode(GetWindow(), false);
       SDL_WarpMouseGlobal(mouse_pos_.x, mouse_pos_.y);
       if (right_click_down_time_ < absl::Seconds(0.25f)) {
-        RemoveBlock(event.button.x, event.button.y);
+        RemoveBlock(static_cast<int>(event.button.x),
+                    static_cast<int>(event.button.y));
       }
       return true;
     }
     return false;
   }
-  if (event.type == SDL_MOUSEMOTION && camera_rotating_) {
-    const float rotation = glm::radians(static_cast<float>(event.motion.xrel)) *
-                           camera_sensitivity_;
-    const float pitch = glm::radians(static_cast<float>(event.motion.yrel)) *
-                        camera_sensitivity_;
+  if (event.type == SDL_EVENT_MOUSE_MOTION && camera_rotating_) {
+    const float rotation =
+        glm::radians(event.motion.xrel) * camera_sensitivity_;
+    const float pitch = glm::radians(event.motion.yrel) * camera_sensitivity_;
     camera_.SetDirection(glm::rotate(
         glm::rotate(camera_.GetDirection(), -pitch, camera_.GetStrafe()),
         -rotation, kUpAxis));

@@ -65,7 +65,7 @@ void TitleState::OnUpdate(absl::Duration delta_time) {
 }
 
 bool TitleState::OnSdlEvent(const SDL_Event& event) {
-  if (event.type == SDL_KEYDOWN) {
+  if (event.type == SDL_EVENT_KEY_DOWN) {
     ChangeState<PlayState>();
     return true;
   }

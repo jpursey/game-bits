@@ -5,14 +5,14 @@
 
 #include <memory>
 
-#include "SDL.h"
+#include "SDL3/SDL.h"
 #include "absl/log/log.h"
 #include "block_world_backend.h"
 #include "gb/base/context_builder.h"
 #include "gb/render/webgpu/webgpu_backend.h"
-#include "imgui_impl_sdl2.h"
+#include "imgui_impl_sdl3.h"
 
-uint32_t BlockWorldBackend::GetWindowFlags() { return 0; }
+SDL_WindowFlags BlockWorldBackend::GetWindowFlags() { return 0; }
 
 std::unique_ptr<gb::RenderBackend> BlockWorldBackend::Create(
     const gb::ValidatedContext& context) {
@@ -27,5 +27,5 @@ std::unique_ptr<gb::RenderBackend> BlockWorldBackend::Create(
 
 // WebGPU is none of the APIs ImGui's SDL support names.
 void BlockWorldBackend::InitImGui(SDL_Window* window) {
-  ImGui_ImplSDL2_InitForOther(window);
+  ImGui_ImplSDL3_InitForOther(window);
 }

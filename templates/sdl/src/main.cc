@@ -5,8 +5,8 @@
 #include <utility>
 #include <vector>
 
-#include "SDL.h"
-#include "SDL_main.h"
+#include "SDL3/SDL.h"
+#include "SDL3/SDL_main.h"
 #include "absl/log/globals.h"
 #include "absl/log/log.h"
 #include "absl/status/statusor.h"
@@ -78,13 +78,12 @@ bool SdlTemplate::Init(const std::vector<std::string_view>& args) {
   if (!InitAssets()) {
     return false;
   }
-  if (SDL_Init(SDL_INIT_VIDEO) != 0) {
+  if (!SDL_Init(SDL_INIT_VIDEO)) {
     LOG(ERROR) << "Unable to initialize SDL: " << SDL_GetError();
     return false;
   }
-  window_ = SDL_CreateWindow("SDL Template", SDL_WINDOWPOS_CENTERED,
-                             SDL_WINDOWPOS_CENTERED, kWindowWidth,
-                             kWindowHeight, SDL_WINDOW_RESIZABLE);
+  window_ = SDL_CreateWindow("SDL Template", kWindowWidth, kWindowHeight,
+                             SDL_WINDOW_RESIZABLE);
   if (window_ == nullptr) {
     LOG(ERROR) << "Could not create SDL window: " << SDL_GetError();
     return false;
@@ -106,7 +105,8 @@ bool SdlTemplate::Init(const std::vector<std::string_view>& args) {
 }
 
 bool SdlTemplate::InitAssets() {
-  char* base_path = SDL_GetBasePath();
+  // SDL owns the path.
+  const char* base_path = SDL_GetBasePath();
   if (base_path == nullptr) {
     LOG(ERROR) << "Could not find the program's folder: " << SDL_GetError();
     return false;
@@ -114,7 +114,6 @@ bool SdlTemplate::InitAssets() {
   // SDL's paths are UTF-8, as are a program's narrow strings on every platform
   // Game Bits supports (see README.md).
   const std::string program_folder = base_path;
-  SDL_free(base_path);
   const std::filesystem::path assets =
       FindFolderAbove(program_folder, "assets");
   if (assets.empty()) {
@@ -159,27 +158,25 @@ bool SdlTemplate::Update(absl::Duration delta_time) {
 
 bool SdlTemplate::HandleEvent(const SDL_Event& event) {
   switch (event.type) {
-    case SDL_QUIT:
+    case SDL_EVENT_QUIT:
       return false;
-    case SDL_KEYDOWN:
+    case SDL_EVENT_KEY_DOWN:
       // A held key repeats, which this skips, so each key down is one press.
-      if (event.key.repeat != 0) {
+      if (event.key.repeat) {
         break;
       }
-      LOG(INFO) << "Key down: " << SDL_GetKeyName(event.key.keysym.sym);
-      if (event.key.keysym.sym == SDLK_ESCAPE) {
+      LOG(INFO) << "Key down: " << SDL_GetKeyName(event.key.key);
+      if (event.key.key == SDLK_ESCAPE) {
         return false;
       }
       break;
-    case SDL_MOUSEBUTTONDOWN:
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
       LOG(INFO) << "Mouse button " << static_cast<int>(event.button.button)
                 << " down at " << event.button.x << "," << event.button.y;
       break;
-    case SDL_WINDOWEVENT:
-      if (event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
-        LOG(INFO) << "Window size: " << event.window.data1 << "x"
-                  << event.window.data2;
-      }
+    case SDL_EVENT_WINDOW_RESIZED:
+      LOG(INFO) << "Window size: " << event.window.data1 << "x"
+                << event.window.data2;
       break;
   }
   return true;
@@ -210,7 +207,7 @@ const gb::CliCommand kProgram = {
 
 }  // namespace
 
-SDLMAIN_DECLSPEC int main(int argc, char* argv[]) {
+int main(int argc, char* argv[]) {
   gb::InitLogging();
   absl::SetStderrThreshold(absl::LogSeverityAtLeast::kInfo);
 

@@ -7,7 +7,7 @@
 #include <string_view>
 #include <utility>
 
-#include "SDL_main.h"
+#include "SDL3/SDL_main.h"
 #include "absl/status/statusor.h"
 #include "gb/base/context.h"
 #include "gb/base/context_builder.h"
@@ -59,7 +59,7 @@ const gb::CliCommand kProgram = {
 
 }  // namespace
 
-SDLMAIN_DECLSPEC int main(int argc, char* argv[]) {
+int main(int argc, char* argv[]) {
   return gb::RunCommandLine(
       gb::ContextBuilder().SetOwned(gb::CreateCliFileSystem()).Build(),
       &kProgram, gb::GetMainArgs(argc, argv));

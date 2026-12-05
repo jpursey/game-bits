@@ -76,7 +76,7 @@ class PlayState final : public BaseState {
   WorldResources* world_resources_ = nullptr;
 
   Camera camera_;
-  glm::ivec2 mouse_pos_ = {0, 0};
+  glm::vec2 mouse_pos_ = {0, 0};
   float camera_speed_ = 20.0f;
   float camera_speed_mod_ = 0.0f;
   float camera_strafe_mod_ = 0.0f;

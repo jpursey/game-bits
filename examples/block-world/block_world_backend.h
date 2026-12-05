@@ -9,7 +9,7 @@
 #include <cstdint>
 #include <memory>
 
-#include "SDL.h"
+#include "SDL3/SDL.h"
 #include "gb/base/validated_context.h"
 #include "gb/render/render_backend.h"
 
@@ -25,7 +25,7 @@ class BlockWorldBackend {
 
   // Returns the flags SDL_CreateWindow() needs, for the backend to draw into
   // the window.
-  static uint32_t GetWindowFlags();
+  static SDL_WindowFlags GetWindowFlags();
 
   // Creates the backend, drawing into the context's SDL_Window, and taking
   // anything else it needs from `context` (Vulkan's takes the message system
@@ -35,7 +35,7 @@ class BlockWorldBackend {
       const gb::ValidatedContext& context);
 
   // Initializes ImGui's SDL support, for drawing with the backend into
-  // `window`. The caller shuts it down with ImGui_ImplSDL2_Shutdown(), as for
+  // `window`. The caller shuts it down with ImGui_ImplSDL3_Shutdown(), as for
   // any backend.
   static void InitImGui(SDL_Window* window);
 };

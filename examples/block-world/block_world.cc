@@ -16,7 +16,7 @@
 #include "gb/pilot/pilot.h"
 #include "gb/render/render_system.h"
 #include "gb/resource/resource_system.h"
-#include "imgui_impl_sdl2.h"
+#include "imgui_impl_sdl3.h"
 
 // Game includes
 #include "block_world_backend.h"
@@ -29,13 +29,13 @@ namespace fs = std::filesystem;
 }  // namespace
 
 bool BlockWorld::Init(const std::vector<std::string_view>&) {
-  if (SDL_Init(SDL_INIT_VIDEO) != 0) {
+  if (!SDL_Init(SDL_INIT_VIDEO)) {
     LOG(ERROR) << "Unable to initialize SDL: " << SDL_GetError();
     return false;
   }
 
   window_ = SDL_CreateWindow(
-      "Block World", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1280, 720,
+      "Block World", 1280, 720,
       BlockWorldBackend::GetWindowFlags() | SDL_WINDOW_RESIZABLE);
   if (window_ == nullptr) {
     LOG(ERROR) << "Could not create SDL window.";
@@ -221,7 +221,7 @@ bool BlockWorld::InitStates() {
 }
 
 void BlockWorld::UpdateStateMachine(absl::Duration delta_time) {
-  ImGui_ImplSDL2_NewFrame();
+  ImGui_ImplSDL3_NewFrame();
   ImGui::NewFrame();
 
   auto render_size = render_system_->GetFrameDimensions();
@@ -256,7 +256,8 @@ void BlockWorld::UpdateStateMachine(absl::Duration delta_time) {
 bool BlockWorld::Update(absl::Duration delta_time) {
   SDL_Event event;
   while (SDL_PollEvent(&event)) {
-    if (event.type == SDL_QUIT || state_machine_->GetTopState() == nullptr) {
+    if (event.type == SDL_EVENT_QUIT ||
+        state_machine_->GetTopState() == nullptr) {
       return false;
     }
     message_system_->Send<SDL_Event>(sdl_channel_, event);
@@ -277,7 +278,7 @@ void BlockWorld::CleanUp() {
   // Clear from context in a determistic order.
   context_.Clear<gb::GameStateMachine>();
   context_.Clear<WorldResources>();
-  ImGui_ImplSDL2_Shutdown();
+  ImGui_ImplSDL3_Shutdown();
   context_.Clear<gb::ImGuiInstance>();
   context_.Clear<gb::RenderSystem>();
   context_.Clear<gb::ResourceSystem>();

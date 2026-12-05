@@ -7,11 +7,11 @@
 #include <string_view>
 #include <utility>
 
-#include "SDL.h"
+#include "SDL3/SDL.h"
 #include "absl/log/log.h"
 #include "gb/base/context_builder.h"
 #include "gb/render/webgpu/webgpu_backend.h"
-#include "imgui_impl_sdl2.h"
+#include "imgui_impl_sdl3.h"
 #include "render_check_backend.h"
 
 namespace {
@@ -30,7 +30,7 @@ class WebGpuRenderCheckBackend final : public RenderCheckBackend {
   }
 
   // WebGPU is none of the APIs ImGui's SDL support names.
-  void InitImGui() override { ImGui_ImplSDL2_InitForOther(window_); }
+  void InitImGui() override { ImGui_ImplSDL3_InitForOther(window_); }
 
   // The backend follows the canvas's size itself.
   void OnEvent(const SDL_Event& event) override {}
@@ -63,7 +63,7 @@ bool WebGpuRenderCheckBackend::Init() {
 
 }  // namespace
 
-uint32_t RenderCheckBackend::GetWindowFlags() { return 0; }
+SDL_WindowFlags RenderCheckBackend::GetWindowFlags() { return 0; }
 
 std::unique_ptr<RenderCheckBackend> RenderCheckBackend::Create(
     SDL_Window* window) {
