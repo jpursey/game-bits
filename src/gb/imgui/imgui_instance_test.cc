@@ -234,6 +234,10 @@ TEST_F(ImGuiInstanceTest, FailedCreateKeepsActiveInstance) {
 TEST_F(ImGuiInstanceTest, SetContentScaleScalesStyle) {
   auto instance = CreateInstance();
   ASSERT_NE(instance, nullptr);
+  NewFrame();
+  const float base_font_size = ImGui::GetFontSize();
+  ImGui::EndFrame();
+  ASSERT_GT(base_font_size, 0.0f);
   const ImGuiStyle base = ImGui::GetStyle();
   ImGuiStyle expected = base;
   expected.ScaleAllSizes(2.0f);
@@ -250,7 +254,7 @@ TEST_F(ImGuiInstanceTest, SetContentScaleScalesStyle) {
 
   // The font is drawn at twice its size.
   NewFrame();
-  EXPECT_EQ(ImGui::GetFontSize(), base.FontSizeBase * 2.0f);
+  EXPECT_EQ(ImGui::GetFontSize(), base_font_size * 2.0f);
   ImGui::EndFrame();
 }
 

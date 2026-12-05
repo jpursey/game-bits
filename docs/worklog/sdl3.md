@@ -173,9 +173,9 @@ void SetContentScale(float scale);
 
 **Brittleness:** a program that forgets to set the scale draws ImGui small on a
 scaled display, which is visible at a glance, not wrong. The base style is
-taken when the instance is created, so a program that changes ImGui's style
-afterwards changes it through the instance (or calls `SetContentScale()`
-after), which `SetContentScale()`'s comment says.
+taken when the instance is created, and each call replaces the style with it,
+scaled, so a program that changes ImGui's style afterwards makes its change
+again after each call, which `SetContentScale()`'s comment says.
 
 ### To confirm
 
@@ -251,6 +251,19 @@ Found in CL1:
 For CL2 to check: what `SDL_GetDisplayContentScale()` returns under Xvfb (1.0
 is expected), so CI's frames don't change. The scaled display on Windows is
 for the user to check by hand.
+
+Found in CL2:
+- Under Xvfb, `SDL_GetDisplayContentScale()` returns 1.0 for the window's
+  display (with SDL's X11 driver, no `Xft.dpi` resource, and no scale in the
+  environment), so CI's frames don't change even outside a pilot run.
+- `FontScaleDpi` scales ImGui's fonts as they are drawn (ImGui 1.92 bakes each
+  size as it is needed), so text is sharp at any scale, without reloading the
+  fonts.
+- `SetContentScale()` replaces the style with the base style, scaled, so a
+  style change made after it is lost at the next call. A program that changes
+  ImGui's style makes its change again after each call (none does).
+- Each program creates its window hidden, sizes it for the display SDL put it
+  on, then shows it, so it doesn't open at one size and then grow.
 
 ## CLs
 
