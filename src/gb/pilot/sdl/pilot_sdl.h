@@ -7,10 +7,12 @@
 #define GB_PILOT_SDL_PILOT_SDL_H_
 
 #include <array>
+#include <deque>
 #include <memory>
+#include <string>
 #include <vector>
 
-#include "SDL.h"
+#include "SDL3/SDL.h"
 #include "gb/pilot/pilot.h"
 
 namespace gb {
@@ -23,17 +25,17 @@ namespace gb {
 //   asks.
 // - As each frame begins, it adds the frame's input to SDL's event queue, as
 //   key, text, mouse motion, mouse button, and mouse wheel events. It resizes
-//   the window with SDL_SetWindowSize(), which queues SDL's own window events,
-//   among the others in order, and logs an error if the window doesn't take
-//   the size (such as when it is fullscreen, or the size is below its
-//   minimum). It also sets the keyboard and modifier state
-//   that SDL_GetKeyboardState() and SDL_GetModState() return to the keys the
-//   pilot holds, with caps lock and num lock off, so a run doesn't depend on
-//   the user's.
+//   the window with SDL_SetWindowSize(), waiting for the window to take the
+//   size (SDL_SyncWindow()), which queues SDL's own window events among the
+//   others in order, and logs an error if the window doesn't take the size
+//   (such as when it is fullscreen, or the size is below its minimum). It also
+//   sets the keyboard and modifier state that SDL_GetKeyboardState() and
+//   SDL_GetModState() return to the keys the pilot holds, with caps lock and
+//   num lock off, so a run doesn't depend on the user's.
 // - While it exists, SDL's event filter drops the user's real keyboard, mouse,
-//   touch, and text input, and the window's keyboard and mouse focus changes,
-//   so the user can't change a run. Everything else still passes (such as
-//   closing the window, which still ends the program).
+//   touch, pen, and text input, and the window's keyboard and mouse focus
+//   changes, so the user can't change a run. Everything else still passes (such
+//   as closing the window, which still ends the program).
 //
 // SDL's own mouse state (SDL_GetMouseState()) is still the user's mouse, so a
 // program reads the mouse from events, or from Pilot::GetMouse().
@@ -45,7 +47,8 @@ namespace gb {
 // and is set again when this is destroyed. Any event filter set while this
 // exists must be removed before it is destroyed. The events already queued when
 // it is created are kept, other than the user's input, and so are those queued
-// when it is destroyed. Destroying it releases the keys the pilot holds.
+// when it is destroyed, other than its own text events, whose text it owns.
+// Destroying it releases the keys the pilot holds.
 //
 // SDL's events subsystem must be initialized while this exists.
 //
@@ -68,8 +71,19 @@ class PilotSdl final {
  private:
   PilotSdl(Pilot* pilot, SDL_Window* window);
 
+  // Which events already queued SetEventFilterKeepingEvents() drops.
+  enum class Drop {
+    kUserInput,  // The user's input (see IsUserInput()).
+    kOwnText,    // The text events this added, as their text goes with it.
+  };
+
+  // Sets SDL's event filter, keeping the events already queued, other than
+  // those `drop` names.
+  void SetEventFilterKeepingEvents(SDL_EventFilter filter, void* userdata,
+                                   Drop drop);
+
   // SDL's event filter, which returns whether to keep the event.
-  static int SDLCALL FilterEvent(void* userdata, SDL_Event* event);
+  static bool SDLCALL FilterEvent(void* userdata, SDL_Event* event);
   bool KeepEvent(SDL_Event* event);
 
   // Adds the frame's input to SDL's event queue, and sets SDL's keyboard state.
@@ -92,6 +106,9 @@ class PilotSdl final {
   void ApplyInput(const PilotResizeEvent& input,
                   std::vector<SDL_Event>* events);
 
+  // Returns whether `event` is a text event this added.
+  bool IsOwnTextEvent(const SDL_Event& event) const;
+
   // Returns the modifier state of the keys the pilot holds.
   SDL_Keymod GetModState() const;
 
@@ -106,11 +123,15 @@ class PilotSdl final {
   PilotHandle frame_listener_;
 
   // Whether the pilot holds each key, by scancode.
-  std::array<Uint8, SDL_NUM_SCANCODES> keys_ = {};
+  std::array<bool, SDL_SCANCODE_COUNT> keys_ = {};
+
+  // The text of each text event this added, which SDL's events point to. A
+  // deque keeps each string where it is as more are added.
+  std::deque<std::string> texts_;
 
   // The mouse as last given to the program.
   PilotPoint mouse_position_;
-  Uint32 mouse_buttons_ = 0;
+  SDL_MouseButtonFlags mouse_buttons_ = 0;
 };
 
 }  // namespace gb
