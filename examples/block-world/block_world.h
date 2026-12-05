@@ -73,6 +73,10 @@ class BlockWorld final : public gb::Game {
   void CleanUp() override;
 
  private:
+  // Returns the scale to draw the window and GUI at: the display's, or 1.0 in
+  // a pilot run.
+  float GetContentScale();
+
   bool InitPilot();
   bool InitFileSystem();
   bool InitResourceSystem();

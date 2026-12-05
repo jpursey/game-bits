@@ -843,9 +843,9 @@ CLAUDE.md's "Run an example" says how a session uses it.
 - `SDL_PeepEvents(SDL_ADDEVENT)` skips the event filter in SDL 2.0.10, and
   writing SDL's key state array works.
 - Mouse coordinates in SDL window pixels match the saved frame's pixels on a
-  display at 100%, as render-check's scripts click items by label. A display
-  scaled above 100% is still to check (backlog: *Pilot clicks on a scaled
-  display*).
+  display at 100%, as render-check's scripts click items by label. On a
+  display scaled above 100%, SDL 3's window coordinates on Windows are its
+  pixels too (see [SDL3](sdl3.md)).
 - The step grammar holds in `gb_parse`, with `wait for` beside `wait`,
   `click`'s optional forms, and `run`'s values stopping at the line break.
 - The pilot sets ImGui's mouse once a frame, so a release followed by another

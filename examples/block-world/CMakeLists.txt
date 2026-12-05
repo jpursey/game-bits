@@ -94,6 +94,7 @@ set(block_world_DEPS
   gb_pilot_sdl
   gb_render
   gb_resource
+  gb_sdl
   sdl3
   stb_perlin
   ${block_world_backend_DEPS}
