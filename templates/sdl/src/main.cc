@@ -1,3 +1,4 @@
+#include <cmath>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -25,6 +26,7 @@
 #include "gb/pilot/pilot.h"
 #include "gb/pilot/script/cli_pilot.h"
 #include "gb/pilot/sdl/pilot_sdl.h"
+#include "gb/sdl/sdl_window.h"
 
 namespace {
 
@@ -66,6 +68,11 @@ class SdlTemplate final : public gb::Game {
   // Makes it the "asset" protocol of file_system_, and reads a file from it.
   bool InitAssets();
 
+  // Returns the scale to draw the window and game at: the display's (1.5 on a
+  // display scaled to 150%), or 1.0 with a pilot script, so its sizes and
+  // positions are the window's pixels on any display.
+  float GetContentScale();
+
   // Handles one event, returning false if the game should quit.
   bool HandleEvent(const SDL_Event& event);
 
@@ -82,19 +89,38 @@ bool SdlTemplate::Init(const std::vector<std::string_view>& args) {
     LOG(ERROR) << "Unable to initialize SDL: " << SDL_GetError();
     return false;
   }
+
+  // The window is sized for the display it opens on before it is shown.
   window_ = SDL_CreateWindow("SDL Template", kWindowWidth, kWindowHeight,
-                             SDL_WINDOW_RESIZABLE);
+                             SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN);
   if (window_ == nullptr) {
     LOG(ERROR) << "Could not create SDL window: " << SDL_GetError();
     return false;
   }
+  const float scale = GetContentScale();
+  if (scale != 1.0f) {
+    const SDL_DisplayID display = SDL_GetDisplayForWindow(window_);
+    SDL_SetWindowSize(window_,
+                      static_cast<int>(std::lround(kWindowWidth * scale)),
+                      static_cast<int>(std::lround(kWindowHeight * scale)));
+    SDL_SetWindowPosition(window_, SDL_WINDOWPOS_CENTERED_DISPLAY(display),
+                          SDL_WINDOWPOS_CENTERED_DISPLAY(display));
+  }
+
+  // With a pilot script (--pilot), the pilot gives the game its input. A
+  // pilot that hides the window keeps it off the desktop from the start.
+  gb::Pilot* pilot = Context().GetPtr<gb::Pilot>();
+  if (pilot == nullptr || !pilot->IsWindowHidden()) {
+    SDL_ShowWindow(window_);
+  }
+
+  // Some systems size a window asynchronously.
+  SDL_SyncWindow(window_);
   int width = 0;
   int height = 0;
   SDL_GetWindowSize(window_, &width, &height);
   LOG(INFO) << "Window size: " << width << "x" << height;
 
-  // With a pilot script (--pilot), the pilot gives the game its input.
-  gb::Pilot* pilot = Context().GetPtr<gb::Pilot>();
   if (pilot != nullptr) {
     pilot_sdl_ = gb::PilotSdl::Create(pilot, window_);
     if (pilot_sdl_ == nullptr) {
@@ -136,6 +162,13 @@ bool SdlTemplate::InitAssets() {
   return true;
 }
 
+float SdlTemplate::GetContentScale() {
+  if (Context().GetPtr<gb::Pilot>() != nullptr) {
+    return 1.0f;
+  }
+  return gb::GetWindowContentScale(window_);
+}
+
 void SdlTemplate::CleanUp() {
   pilot_sdl_.reset();
   if (window_ != nullptr) {
@@ -173,6 +206,12 @@ bool SdlTemplate::HandleEvent(const SDL_Event& event) {
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
       LOG(INFO) << "Mouse button " << static_cast<int>(event.button.button)
                 << " down at " << event.button.x << "," << event.button.y;
+      break;
+    case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
+      // The window moved to a display at another scale, or the display's
+      // scale changed. The window keeps its size, which the user may have
+      // chosen, and what the game draws follows the new scale.
+      LOG(INFO) << "Content scale: " << GetContentScale();
       break;
     case SDL_EVENT_WINDOW_RESIZED:
       LOG(INFO) << "Window size: " << event.window.data1 << "x"

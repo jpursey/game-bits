@@ -15,6 +15,7 @@ set(sdl_template_DEPS
   gb_pilot
   gb_pilot_script
   gb_pilot_sdl
+  gb_sdl
   sdl3
 )
 

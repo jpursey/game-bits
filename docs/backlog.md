@@ -1237,22 +1237,6 @@ and Visual Studio's "UTF-8 with signature"). The error is at line 1, column 1,
 which doesn't say why. Skip a leading byte order mark, as `gb_file` leaves it in
 the text it reads.
 
-## Pilot clicks on a scaled display
-
-- **Layers:** pilot_sdl, imgui
-- **Size:** small
-- **Feature workflow:** no
-- **Depends on:** nothing
-- **Background:** [Scripted runs](worklog/scripted_runs.md)
-
-A pilot's mouse positions are in window pixels, the pixels of its saved frames,
-so a click at a point seen in a frame lands on what is drawn there. That is
-confirmed on a display at 100%, where SDL's window coordinates and the frame's
-pixels are the same. Check it on a display scaled above 100% (render-check's
-scripts click by label, so they show it), and if SDL's coordinates differ
-there, convert between them in `PilotSdl`. The same holds for a `resize` step's
-size, which `PilotSdl` passes to `SDL_SetWindowSize()` in SDL's coordinates.
-
 ## Pilot polled mouse
 
 - **Layers:** pilot_sdl

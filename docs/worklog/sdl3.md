@@ -173,9 +173,9 @@ void SetContentScale(float scale);
 
 **Brittleness:** a program that forgets to set the scale draws ImGui small on a
 scaled display, which is visible at a glance, not wrong. The base style is
-taken when the instance is created, so a program that changes ImGui's style
-afterwards changes it through the instance (or calls `SetContentScale()`
-after), which `SetContentScale()`'s comment says.
+taken when the instance is created, and each call replaces the style with it,
+scaled, so a program that changes ImGui's style afterwards makes its change
+again after each call, which `SetContentScale()`'s comment says.
 
 ### To confirm
 
@@ -252,6 +252,23 @@ For CL2 to check: what `SDL_GetDisplayContentScale()` returns under Xvfb (1.0
 is expected), so CI's frames don't change. The scaled display on Windows is
 for the user to check by hand.
 
+Found in CL2:
+- Under Xvfb, `SDL_GetDisplayContentScale()` returns 1.0 for the window's
+  display (with SDL's X11 driver, no `Xft.dpi` resource, and no scale in the
+  environment), so CI's frames don't change even outside a pilot run.
+- `FontScaleDpi` scales ImGui's fonts as they are drawn (ImGui 1.92 bakes each
+  size as it is needed), so text is sharp at any scale, without reloading the
+  fonts.
+- `SetContentScale()` replaces the style with the base style, scaled, so a
+  style change made after it is lost at the next call. A program that changes
+  ImGui's style makes its change again after each call (none does).
+- Each program creates its window hidden, sizes it for the display SDL put it
+  on (rounded, and centered there), then shows it, so it doesn't open at one
+  size and then grow. A window a pilot hides is never shown, rather than shown
+  and then hidden, so it never appears on the desktop. Every render-check
+  script and block-world's `walk.txt` draw the same frames as after CL1, pixel
+  for pixel, on Linux and as a page, into a window that was never shown.
+
 ## CLs
 
 ### CL1 [x] build, sdl, pilot, render, imgui, examples, templates: Move to SDL 3
@@ -292,7 +309,7 @@ pulling) and that it breaks each project that calls SDL directly.
 - Left to the user: running render-check and block-world on Windows, by hand
   and with a script, at 100% display scale.
 
-### CL2 [ ] sdl, imgui, examples, templates: Follow the display's scale
+### CL2 [x] sdl, imgui, examples, templates: Follow the display's scale
 
 Depends on: CL1.
 

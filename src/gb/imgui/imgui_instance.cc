@@ -30,6 +30,7 @@
 #include "gb/render/sampler_options.h"
 #include "gb/render/texture.h"
 #include "gb/render/texture_array.h"
+#include "imgui_internal.h"
 
 ImFileHandle ImFileOpen(const char* filename, const char* mode) {
   auto* instance = gb::ImGuiInstance::GetActive();
@@ -179,6 +180,7 @@ ImGuiInstance::ImGuiInstance(ValidatedContext context)
   io.BackendRendererName = "gb_imgui";
   io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
   ImGui::GetPlatformIO().DrawCallback_ResetRenderState = &ResetRenderState;
+  base_style_ = ImGui::GetStyle();
 }
 
 ImGuiInstance::~ImGuiInstance() {
@@ -301,6 +303,17 @@ bool ImGuiInstance::Init() {
 
 void ImGuiInstance::SetActive() {
   ImGui::SetCurrentContext(context_.GetPtr<ImGuiContext>());
+}
+
+void ImGuiInstance::SetContentScale(float scale) {
+  if (!(scale > 0.0f)) {
+    LOG(ERROR) << "Invalid GUI content scale: " << scale;
+    return;
+  }
+  ImGuiStyle& style = context_.GetPtr<ImGuiContext>()->Style;
+  style = base_style_;
+  style.ScaleAllSizes(scale);
+  style.FontScaleDpi = scale;
 }
 
 ImTextureID ImGuiInstance::AddTexture(gb::Texture* texture) {

@@ -158,6 +158,10 @@ class RenderCheck final : public gb::Game {
   bool InitPasses();
   bool InitPilot();
 
+  // Returns the scale to draw the window and GUI at: the display's, or 1.0 in
+  // a pilot run.
+  float GetContentScale();
+
   // Creates the world pass and its view, replacing those already created.
   // Returns false if either can't be created, leaving those already created.
   bool CreateWorldPass(bool multisample);
