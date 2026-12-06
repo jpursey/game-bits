@@ -218,12 +218,14 @@ faces it keeps.
 
 ## A render backend for an SDL window
 
-- **Layers:** render (a new library beside `gb_render_vulkan_sdl`)
+- **Layers:** sdl, render (a new library beside `gb_render_vulkan_sdl`)
 - **Size:** small
 - **Feature workflow:** no
 - **Depends on:** nothing
 - **Background:** `examples/render-check/render_check_backend.h`,
-  `examples/block-world/block_world_backend.h`
+  `examples/block-world/block_world_backend.h`, and
+  `RenderCheck::InitWindow()`, `BlockWorld::Init()`, and `templates/sdl`'s
+  `SdlTemplate::Init()`; [SDL3](worklog/sdl3.md)
 
 render-check and block-world each have an interface of their own that picks
 the platform's render backend (`RenderCheckBackend`, `BlockWorldBackend`),
@@ -235,6 +237,15 @@ will write them again. A small library could give them once, picked by the
 build as platform files are, leaving each program only what is its own (as
 render-check's GPU memory count and multi-draw switch are). It adds a public
 API, so its shape is agreed before it is built.
+
+Creating the window itself is written out the same way in render-check,
+block-world, and `templates/sdl`, and would be in every project that opens an
+SDL window: create it hidden, and if its content scale
+(`GetWindowContentScale()`, or 1.0 in a pilot run) isn't 1.0, resize it to its
+size times the scale and center it on its display, then show it unless the
+pilot hides it. A `gb_sdl` call could do this once, given the title, size,
+flags, scale, and whether to show the window, so that a program can't forget
+the scale or the pilot's hidden window.
 
 ## Relative mouse mode ends with pointer lock
 
