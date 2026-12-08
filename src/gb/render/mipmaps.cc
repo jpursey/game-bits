@@ -20,25 +20,45 @@ namespace {
 // are each one byte (any but kRgba4). The color of a four channel format is
 // weighted by its alpha, which isn't premultiplied.
 stbir_pixel_layout GetPixelLayout(TextureFormat format) {
-  switch (GetTexelSize(format)) {
-    case 1:
+  switch (format) {
+    case TextureFormat::kR8:
       return STBIR_1CHANNEL;
-    case 2:
+    case TextureFormat::kRg8:
       return STBIR_2CHANNEL;
     default:
       return STBIR_RGBA;
   }
 }
 
-// Resizes texels in a format whose channels are each one byte (any but kRgba4).
-void ResizeTexels(TextureFormat format, const uint8_t* src, int src_width,
-                  int src_height, int src_stride, uint8_t* dst, int dst_width,
-                  int dst_height, int dst_stride) {
-  stbir_resize(src, src_width, src_height, src_stride, dst, dst_width,
-               dst_height, dst_stride, GetPixelLayout(format),
-               format == TextureFormat::kRgba8Srgb ? STBIR_TYPE_UINT8_SRGB
-                                                   : STBIR_TYPE_UINT8,
-               STBIR_EDGE_CLAMP, STBIR_FILTER_DEFAULT);
+// Resizes each tile of a level to half its size, into the level below it,
+// which is half the level's size. Each tile is resized on its own, so tiles
+// don't blend. The level's size is a multiple of the tile's, and its format's
+// channels are each one byte (any but kRgba4).
+void ResizeTiles(TextureFormat format, const uint8_t* src, int width,
+                 int height, int tile_width, int tile_height, uint8_t* dst) {
+  const int texel_size = GetTexelSize(format);
+  const int src_stride = width * texel_size;
+  const int dst_stride = (width >> 1) * texel_size;
+
+  // Every tile resizes the same way, so what stb_image_resize works out for a
+  // resize is built once, and used for each tile. It clamps at a tile's edges,
+  // with its default filter.
+  STBIR_RESIZE resize;
+  stbir_resize_init(&resize, src, tile_width, tile_height, src_stride, dst,
+                    tile_width >> 1, tile_height >> 1, dst_stride,
+                    GetPixelLayout(format),
+                    format == TextureFormat::kRgba8Srgb ? STBIR_TYPE_UINT8_SRGB
+                                                        : STBIR_TYPE_UINT8);
+  stbir_build_samplers(&resize);
+  for (int y = 0; y < height; y += tile_height) {
+    for (int x = 0; x < width; x += tile_width) {
+      stbir_set_buffer_ptrs(
+          &resize, src + y * src_stride + x * texel_size, src_stride,
+          dst + (y / 2) * dst_stride + (x / 2) * texel_size, dst_stride);
+      stbir_resize_extended(&resize);
+    }
+  }
+  stbir_free_samplers(&resize);
 }
 
 Pixel UnpackRgba4(const uint8_t* texel) {
@@ -108,32 +128,18 @@ void GenerateMipmaps(TextureFormat format, int width, int height,
     return;
   }
 
-  const int texel_size = GetTexelSize(format);
   uint8_t* src = static_cast<uint8_t*>(texels);
   for (int mip = 1; mip < mip_levels; ++mip) {
     uint8_t* const dst = src + GetTextureSizeInBytes(format, width, height);
-    const int dst_width = width >> 1;
-    const int dst_height = height >> 1;
-    const int src_stride = width * texel_size;
-    const int dst_stride = dst_width * texel_size;
     if (tile_size == 0) {
-      ResizeTexels(format, src, width, height, src_stride, dst, dst_width,
-                   dst_height, dst_stride);
+      ResizeTiles(format, src, width, height, width, height, dst);
     } else {
-      const int dst_tile_size = tile_size >> 1;
-      for (int y = 0; y < height; y += tile_size) {
-        for (int x = 0; x < width; x += tile_size) {
-          ResizeTexels(format, src + y * src_stride + x * texel_size, tile_size,
-                       tile_size, src_stride,
-                       dst + (y / 2) * dst_stride + (x / 2) * texel_size,
-                       dst_tile_size, dst_tile_size, dst_stride);
-        }
-      }
-      tile_size = dst_tile_size;
+      ResizeTiles(format, src, width, height, tile_size, tile_size, dst);
+      tile_size >>= 1;
     }
     src = dst;
-    width = dst_width;
-    height = dst_height;
+    width >>= 1;
+    height >>= 1;
   }
 }
 
