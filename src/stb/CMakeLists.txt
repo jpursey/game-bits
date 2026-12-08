@@ -15,12 +15,12 @@ set(stb_image_INCLUDES
 gb_add_library(stb_image)
 
 set(stb_image_resize_SOURCE
-  ${GB_THIRD_PARTY_DIR}/stb/stb_image_resize.h
+  ${GB_THIRD_PARTY_DIR}/stb_image_resize/stb_image_resize2.h
   stb_image_resize.cc
 )
 
 set(stb_image_resize_INCLUDES
-  ${GB_THIRD_PARTY_DIR}/stb
+  ${GB_THIRD_PARTY_DIR}/stb_image_resize
 )
 
 gb_add_library(stb_image_resize)

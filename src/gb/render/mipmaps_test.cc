@@ -102,6 +102,55 @@ TEST(MipmapsTest, TilesDoNotBlend) {
   }
 }
 
+TEST(MipmapsTest, TilesResizeAsTexturesOfTheirOwn) {
+  // An 8x4 texture of two 4x4 tiles, each with different texels, some of them
+  // transparent. Each tile's levels match those of a texture of that tile.
+  constexpr int kTileSize = 4;
+  constexpr int kMipLevels = 3;
+  for (const TextureFormat format : kAllFormats) {
+    SCOPED_TRACE(static_cast<int>(format));
+    const int texel_size = GetTexelSize(format);
+    std::vector<uint8_t> chain =
+        MakeChain(format, 2 * kTileSize, kTileSize, kMipLevels, 0);
+    std::vector<uint8_t> tile_chains[2] = {
+        MakeChain(format, kTileSize, kTileSize, kMipLevels, 0),
+        MakeChain(format, kTileSize, kTileSize, kMipLevels, 0)};
+    for (int y = 0; y < kTileSize; ++y) {
+      for (int x = 0; x < 2 * kTileSize; ++x) {
+        const int tile = x / kTileSize;
+        const Pixel pixel(static_cast<uint8_t>(x * 30),
+                          static_cast<uint8_t>(y * 70),
+                          static_cast<uint8_t>(tile * 200),
+                          static_cast<uint8_t>((x + y) % 3 == 0 ? 0 : 255));
+        const uint32_t texel = PixelToTexel(format, pixel);
+        std::memcpy(chain.data() + (y * 2 * kTileSize + x) * texel_size, &texel,
+                    texel_size);
+        std::memcpy(tile_chains[tile].data() +
+                        (y * kTileSize + x % kTileSize) * texel_size,
+                    &texel, texel_size);
+      }
+    }
+    GenerateMipmaps(format, 2 * kTileSize, kTileSize, kMipLevels, kTileSize,
+                    chain.data());
+    for (std::vector<uint8_t>& tile_chain : tile_chains) {
+      GenerateMipmaps(format, kTileSize, kTileSize, kMipLevels, /*tile_size=*/0,
+                      tile_chain.data());
+    }
+    for (int mip = 1; mip < kMipLevels; ++mip) {
+      const int mip_tile_size = kTileSize >> mip;
+      for (int y = 0; y < mip_tile_size; ++y) {
+        for (int x = 0; x < 2 * mip_tile_size; ++x) {
+          EXPECT_EQ(
+              GetTexel(format, chain, 2 * kTileSize, kTileSize, mip, x, y),
+              GetTexel(format, tile_chains[x / mip_tile_size], kTileSize,
+                       kTileSize, mip, x % mip_tile_size, y))
+              << "mip " << mip << " texel (" << x << ", " << y << ")";
+        }
+      }
+    }
+  }
+}
+
 TEST(MipmapsTest, ChannelsResizeIndependently) {
   // Red is bright on the left half and green on the right, so the level below
   // has more red on the left, and more green on the right.
@@ -118,6 +167,26 @@ TEST(MipmapsTest, ChannelsResizeIndependently) {
   const uint32_t right = GetTexel(format, chain, 4, 4, 1, 1, 0);
   EXPECT_GT(left & 0xFF, right & 0xFF);
   EXPECT_LT(left >> 8, right >> 8);
+}
+
+TEST(MipmapsTest, ColorIsWeightedByAlpha) {
+  // The left half is opaque red and the right half transparent green, so the
+  // texel below is half transparent, and red only.
+  const Pixel row[2] = {Pixel(255, 0, 0, 255), Pixel(0, 255, 0, 0)};
+  for (const TextureFormat format :
+       {TextureFormat::kRgba8Srgb, TextureFormat::kRgba8}) {
+    SCOPED_TRACE(static_cast<int>(format));
+    std::vector<uint8_t> chain = MakeChain(format, 2, 2, 2, 0);
+    for (int y = 0; y < 2; ++y) {
+      std::memcpy(chain.data() + y * sizeof(row), row, sizeof(row));
+    }
+    GenerateMipmaps(format, 2, 2, 2, /*tile_size=*/0, chain.data());
+    const Pixel pixel(GetTexel(format, chain, 2, 2, 1, 0, 0));
+    EXPECT_EQ(pixel.r, 255);
+    EXPECT_EQ(pixel.g, 0);
+    EXPECT_EQ(pixel.b, 0);
+    EXPECT_NEAR(pixel.a, 128, 1);
+  }
 }
 
 }  // namespace
