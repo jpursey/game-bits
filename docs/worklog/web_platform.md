@@ -123,7 +123,7 @@ root `CMakeLists.txt` and `CMake/GameBitsTargetCommands.cmake` do the rest:
   libraries pass it on. Abseil's own targets turn the warning back on, so
   `gb_web_no_deprecated_pragma()` adds it to them again after their own
   options. Without it, about 550 warnings fill each web build's log. It goes
-  with the backlog's *Abseil and GoogleTest update*.
+  with the backlog's *Abseil, GoogleTest, and re2 update*.
 - `gb_external_libraries()` defines no `Vulkan` target, whether or not
   `VULKAN_SDK` is set, so the Vulkan libraries are left out as they are on
   Linux without the SDK. `src/gb/CMakeLists.txt` leaves out `gb_job` and
@@ -287,7 +287,7 @@ browser*, *Web demos*).
   permissions as Linux does.
 - Abseil says "Symbolization unavailable" once in every test program, as the
   pinned copy needs an Emscripten option that was removed in 4.0.14. It is
-  harmless (the backlog's *Abseil and GoogleTest update*).
+  harmless (the backlog's *Abseil, GoogleTest, and re2 update*).
 - `gb_file_test` isn't safe to run as several processes at once, on any
   platform, as its temporary folders' names repeat (the backlog's *Unique
   temporary folders in file tests*). As an ordinary user, two of its tests
