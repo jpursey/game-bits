@@ -9,6 +9,8 @@
 #include <cstring>
 #include <vector>
 
+#include "absl/log/check.h"
+#include "absl/log/log.h"
 #include "gb/image/pixel.h"
 #include "stb_image_resize2.h"
 
@@ -25,9 +27,15 @@ stbir_pixel_layout GetPixelLayout(TextureFormat format) {
       return STBIR_1CHANNEL;
     case TextureFormat::kRg8:
       return STBIR_2CHANNEL;
-    default:
+    case TextureFormat::kRgba8Srgb:
+    case TextureFormat::kRgba8:
       return STBIR_RGBA;
+    case TextureFormat::kRgba4:
+    case TextureFormat::kDepth:
+      break;
   }
+  LOG(FATAL) << "Format has no pixel layout: " << static_cast<int>(format);
+  return STBIR_RGBA;
 }
 
 // Resizes each tile of a level to half its size, into the level below it,
@@ -49,13 +57,13 @@ void ResizeTiles(TextureFormat format, const uint8_t* src, int width,
                     GetPixelLayout(format),
                     format == TextureFormat::kRgba8Srgb ? STBIR_TYPE_UINT8_SRGB
                                                         : STBIR_TYPE_UINT8);
-  stbir_build_samplers(&resize);
+  CHECK(stbir_build_samplers(&resize)) << "Failed to set up a mipmap resize";
   for (int y = 0; y < height; y += tile_height) {
     for (int x = 0; x < width; x += tile_width) {
       stbir_set_buffer_ptrs(
           &resize, src + y * src_stride + x * texel_size, src_stride,
           dst + (y / 2) * dst_stride + (x / 2) * texel_size, dst_stride);
-      stbir_resize_extended(&resize);
+      CHECK(stbir_resize_extended(&resize)) << "Failed to resize a mipmap";
     }
   }
   stbir_free_samplers(&resize);
