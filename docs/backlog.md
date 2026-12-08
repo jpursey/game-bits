@@ -564,7 +564,43 @@ ImGui's window layout is there the next time. That storage is only fast from a
 worker, and its other form answers later, where every write in `gb_file`
 returns at once, so decide how a write reaches it.
 
-## Abseil and GoogleTest update
+## stb update
+
+- **Layers:** third_party, image, render
+- **Size:** small
+- **Feature workflow:** no
+- **Depends on:** nothing
+- **Background:** nothing
+
+stb's submodule is from July 2021. Update it to its current commit (it has no
+releases), for the fixes to `stb_image` since, which decodes the image files
+`gb_image` reads: among them checks of a BMP's size, a GIF's code size, and an
+empty image.
+
+stb no longer keeps `stb_image_resize.h` beside its other headers. It and its
+successor, `stb_image_resize2.h`, which has another API, are both in stb's
+`deprecated/` folder, and are developed in a repository of their own. Decide
+which `gb_render`'s mipmaps (`mipmaps.cc`, the only user) build on: the old
+header from `deprecated/`, which needs only its path changed, the new one from
+there, or the new one from its own repository, which is a new submodule. Check
+the mipmaps it makes in render-check.
+
+## concurrentqueue update
+
+- **Layers:** third_party, job, render
+- **Size:** small
+- **Feature workflow:** no
+- **Depends on:** nothing
+- **Background:** nothing
+
+concurrentqueue's submodule is from August 2021, past its 1.0.3. Update it to
+1.0.5 or later. `FiberJobSystem`'s queues and `gb_render_vulkan`'s mesh pool
+copies enqueue without a producer token, and the queue's fixes since are for
+that case: a use after free and a race as a thread that enqueued exits, slots
+miscounted in its table of producers, and two orderings of a block's reuse
+that weren't guaranteed. The API is unchanged.
+
+## Abseil, GoogleTest, and re2 update
 
 - **Layers:** third_party, build
 - **Size:** medium
@@ -572,8 +608,11 @@ returns at once, so decide how a write reaches it.
 - **Depends on:** nothing
 - **Background:** [Web platform](worklog/web_platform.md)
 
-Abseil's and GoogleTest's submodules are from September 2024. Update both to
-their current releases, and fix what changes for the code that uses them.
+Abseil's and GoogleTest's submodules are from September 2024, and re2's is its
+2024-07-02 release. Update all three to their current releases, and fix what
+changes for the code that uses them. They move together: GoogleTest is built
+on Abseil (`GTEST_HAS_ABSL`), as re2 is, and re2 has since changed for what
+Abseil deprecates.
 - Abseil's headers use Emscripten's old version macros, which Emscripten 7
   deprecates, so a web build turns `-Wno-deprecated-pragma` on for every
   target. Remove that once the headers no longer need it.
@@ -583,6 +622,63 @@ their current releases, and fix what changes for the code that uses them.
 
 This changes the Abseil that projects built on Game Bits see, so it needs a
 follow-up in each of them.
+
+## VulkanMemoryAllocator update
+
+- **Layers:** third_party, render
+- **Size:** small
+- **Feature workflow:** no
+- **Depends on:** nothing
+- **Background:** nothing
+
+VulkanMemoryAllocator's submodule is from August 2021, between its 2.3 and
+3.0. Update it to its current release (3.5.0, as of December 2026), and move
+`gb_render_vulkan` to the API as it is now. Version 3 deprecates the memory
+usages it allocates with (`VMA_MEMORY_USAGE_GPU_ONLY`, `CPU_ONLY`,
+`CPU_TO_GPU`, and `GPU_TO_CPU`) for `VMA_MEMORY_USAGE_AUTO` with flags that
+say how the memory is mapped, so each allocation states what it needs. Check
+what it draws in render-check and block-world, on Windows as well.
+
+## FlatBuffers update
+
+- **Layers:** third_party, build, resource, render
+- **Size:** small
+- **Feature workflow:** no
+- **Depends on:** nothing
+- **Background:** nothing
+
+FlatBuffers' submodule is from September 2024, past its 24.3.25. Update it to
+its current release (25.12.19, as of December 2026). Nothing Game Bits uses is
+known to need it, so this only keeps the submodule from falling far behind.
+The build compiles `flatc` from the submodule, so the code it generates
+matches the runtime either way. Check that files written before the update
+still load.
+
+This changes the FlatBuffers that projects built on Game Bits see, so it needs
+a follow-up in each that has schemas of its own.
+
+## utfcpp update
+
+- **Layers:** third_party, base
+- **Size:** small
+- **Feature workflow:** no
+- **Depends on:** nothing
+- **Background:** nothing
+
+utfcpp's submodule is at 4.0.5, from December 2023. Update it to version 5,
+once that has been out long enough to trust: 5.0.0 is from November 2026, and
+5.0.1 fixed a wrong result in it three weeks later.
+
+Nothing `unicode.cc` uses is wrong at 4.0.5. What version 5 has for it:
+- Its headers build under Clang's `-Wcharacter-conversion` in C++20, which the
+  pinned ones don't (in `utf8::unchecked::next`, under `utf8to16` and
+  `utf8to32`). No compiler Game Bits builds with gives that warning yet. When
+  one does, `gb_base` stops building, as its warnings are errors, and this
+  item can't wait any longer.
+- `utf8::is_valid`, which every conversion from UTF-8 calls first, is two to
+  three times faster with Clang.
+- `utf8::is_valid16` validates UTF-16, which `unicode.cc` does itself
+  (`HasValidSurrogates`). Use it if it checks the same.
 
 ## Profile timelines
 
