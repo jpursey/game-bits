@@ -564,21 +564,6 @@ ImGui's window layout is there the next time. That storage is only fast from a
 worker, and its other form answers later, where every write in `gb_file`
 returns at once, so decide how a write reaches it.
 
-## concurrentqueue update
-
-- **Layers:** third_party, job, render
-- **Size:** small
-- **Feature workflow:** no
-- **Depends on:** nothing
-- **Background:** nothing
-
-concurrentqueue's submodule is from August 2021, past its 1.0.3. Update it to
-1.0.5 or later. `FiberJobSystem`'s queues and `gb_render_vulkan`'s mesh pool
-copies enqueue without a producer token, and the queue's fixes since are for
-that case: a use after free and a race as a thread that enqueued exits, slots
-miscounted in its table of producers, and two orderings of a block's reuse
-that weren't guaranteed. The API is unchanged.
-
 ## Abseil, GoogleTest, and re2 update
 
 - **Layers:** third_party, build
