@@ -35,3 +35,6 @@
 	path = third_party/SDL
 	url = https://github.com/libsdl-org/SDL.git
 	shallow = true
+[submodule "third_party/stb_image_resize"]
+	path = third_party/stb_image_resize
+	url = https://github.com/nothings/stb_image_resize.git

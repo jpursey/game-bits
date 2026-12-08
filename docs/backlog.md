@@ -564,27 +564,6 @@ ImGui's window layout is there the next time. That storage is only fast from a
 worker, and its other form answers later, where every write in `gb_file`
 returns at once, so decide how a write reaches it.
 
-## stb update
-
-- **Layers:** third_party, image, render
-- **Size:** small
-- **Feature workflow:** no
-- **Depends on:** nothing
-- **Background:** nothing
-
-stb's submodule is from July 2021. Update it to its current commit (it has no
-releases), for the fixes to `stb_image` since, which decodes the image files
-`gb_image` reads: among them checks of a BMP's size, a GIF's code size, and an
-empty image.
-
-stb no longer keeps `stb_image_resize.h` beside its other headers. It and its
-successor, `stb_image_resize2.h`, which has another API, are both in stb's
-`deprecated/` folder, and are developed in a repository of their own. Decide
-which `gb_render`'s mipmaps (`mipmaps.cc`, the only user) build on: the old
-header from `deprecated/`, which needs only its path changed, the new one from
-there, or the new one from its own repository, which is a new submodule. Check
-the mipmaps it makes in render-check.
-
 ## concurrentqueue update
 
 - **Layers:** third_party, job, render

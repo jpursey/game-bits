@@ -10,25 +10,35 @@
 #include <vector>
 
 #include "gb/image/pixel.h"
-#include "stb_image_resize.h"
+#include "stb_image_resize2.h"
 
 namespace gb {
 
 namespace {
 
-// Resizes texels in a format whose channels are each one byte (any but kRgba4),
-// so its texel size is its channel count.
+// Returns how stb_image_resize reads the channels of a format whose channels
+// are each one byte (any but kRgba4). The color of a four channel format is
+// weighted by its alpha, which isn't premultiplied.
+stbir_pixel_layout GetPixelLayout(TextureFormat format) {
+  switch (GetTexelSize(format)) {
+    case 1:
+      return STBIR_1CHANNEL;
+    case 2:
+      return STBIR_2CHANNEL;
+    default:
+      return STBIR_RGBA;
+  }
+}
+
+// Resizes texels in a format whose channels are each one byte (any but kRgba4).
 void ResizeTexels(TextureFormat format, const uint8_t* src, int src_width,
                   int src_height, int src_stride, uint8_t* dst, int dst_width,
                   int dst_height, int dst_stride) {
-  const int channels = GetTexelSize(format);
-  stbir_resize_uint8_generic(
-      src, src_width, src_height, src_stride, dst, dst_width, dst_height,
-      dst_stride, channels, channels == 4 ? 3 : STBIR_ALPHA_CHANNEL_NONE, 0,
-      STBIR_EDGE_CLAMP, STBIR_FILTER_DEFAULT,
-      format == TextureFormat::kRgba8Srgb ? STBIR_COLORSPACE_SRGB
-                                          : STBIR_COLORSPACE_LINEAR,
-      nullptr);
+  stbir_resize(src, src_width, src_height, src_stride, dst, dst_width,
+               dst_height, dst_stride, GetPixelLayout(format),
+               format == TextureFormat::kRgba8Srgb ? STBIR_TYPE_UINT8_SRGB
+                                                   : STBIR_TYPE_UINT8,
+               STBIR_EDGE_CLAMP, STBIR_FILTER_DEFAULT);
 }
 
 Pixel UnpackRgba4(const uint8_t* texel) {

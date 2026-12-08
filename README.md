@@ -126,8 +126,9 @@ sub-libraries (organized as subdirectories).
    *  [`stb`](src/stb): Family of libraries that convert the header-only
       [STB](https://github.com/nothings/stb) libraries into actual libraries.
       Libraries are made on an as-needed basis. Currently, the following
-      libraries are available: `stb_image`, `stb_image_resize`, and
-      `stb_perlin`.
+      libraries are available: `stb_image`, `stb_image_resize` (from its own
+      [repository](https://github.com/nothings/stb_image_resize)),
+      `stb_image_write`, and `stb_perlin`.
 
 *  *Tier 1:* These are lower level game components that can generally be taken
    individually. Dependencies between them are minimized, but not forbidden
