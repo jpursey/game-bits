@@ -120,5 +120,25 @@ TEST(MipmapsTest, ChannelsResizeIndependently) {
   EXPECT_LT(left >> 8, right >> 8);
 }
 
+TEST(MipmapsTest, ColorIsWeightedByAlpha) {
+  // The left half is opaque red and the right half transparent green, so the
+  // texel below is half transparent, and red only.
+  for (const TextureFormat format :
+       {TextureFormat::kRgba8Srgb, TextureFormat::kRgba8}) {
+    std::vector<uint8_t> chain = MakeChain(format, 2, 2, 2, 0);
+    for (int y = 0; y < 2; ++y) {
+      const Pixel row[2] = {Pixel(255, 0, 0, 255), Pixel(0, 255, 0, 0)};
+      std::memcpy(chain.data() + y * sizeof(row), row, sizeof(row));
+    }
+    GenerateMipmaps(format, 2, 2, 2, /*tile_size=*/0, chain.data());
+    Pixel pixel;
+    std::memcpy(&pixel, chain.data() + 4 * sizeof(Pixel), sizeof(pixel));
+    EXPECT_EQ(pixel.r, 255) << "format " << static_cast<int>(format);
+    EXPECT_EQ(pixel.g, 0) << "format " << static_cast<int>(format);
+    EXPECT_EQ(pixel.b, 0) << "format " << static_cast<int>(format);
+    EXPECT_NEAR(pixel.a, 128, 1) << "format " << static_cast<int>(format);
+  }
+}
+
 }  // namespace
 }  // namespace gb
