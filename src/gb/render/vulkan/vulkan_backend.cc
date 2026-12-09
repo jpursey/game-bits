@@ -408,10 +408,8 @@ bool VulkanBackend::InitDevice() {
   allocator_create_info.preferredLargeHeapBlockSize = 0;  // Use default
   allocator_create_info.pAllocationCallbacks = NULL;  // Vulkan CPU allocation.
   allocator_create_info.pDeviceMemoryCallbacks = NULL;  // For tracking.
-  allocator_create_info.frameInUseCount = 1;
   allocator_create_info.pHeapSizeLimit = NULL;
   allocator_create_info.pVulkanFunctions = NULL;
-  allocator_create_info.pRecordSettings = NULL;  // Heap trace to file.
   allocator_create_info.instance = instance_;
   allocator_create_info.vulkanApiVersion = VK_API_VERSION_1_2;
   if (vmaCreateAllocator(&allocator_create_info, &allocator_) != VK_SUCCESS) {
@@ -419,6 +417,12 @@ bool VulkanBackend::InitDevice() {
     return false;
   }
   return true;
+}
+
+int64_t VulkanBackend::GetAllocatedBytes() const {
+  VmaTotalStatistics stats = {};
+  vmaCalculateStatistics(allocator_, &stats);
+  return static_cast<int64_t>(stats.total.statistics.allocationBytes);
 }
 
 bool VulkanBackend::InitRenderPass() {
@@ -1931,9 +1935,10 @@ std::unique_ptr<VulkanBuffer> VulkanBackend::CreateReadBuffer() {
   }
   const vk::DeviceSize pixel_count =
       vk::DeviceSize{swap_extent_.width} * swap_extent_.height;
-  auto buffer = VulkanBuffer::Create(
-      this, vk::BufferUsageFlagBits::eTransferDst,
-      pixel_count * vk::DeviceSize{sizeof(Pixel)}, VMA_MEMORY_USAGE_GPU_TO_CPU);
+  auto buffer =
+      VulkanBuffer::Create(this, vk::BufferUsageFlagBits::eTransferDst,
+                           pixel_count * vk::DeviceSize{sizeof(Pixel)},
+                           VulkanMemoryUse::kDeviceToHost);
   if (buffer == nullptr) {
     LOG(ERROR) << "Failed to create a buffer to read the frame into";
   }

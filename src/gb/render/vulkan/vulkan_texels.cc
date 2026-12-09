@@ -481,7 +481,7 @@ std::unique_ptr<VulkanBuffer> VulkanTexels::CreateHostBuffer() {
           .setSize(host_size_)
           .setUsage(vk::BufferUsageFlagBits::eTransferSrc)
           .setSharingMode(vk::SharingMode::eExclusive),
-      VMA_MEMORY_USAGE_CPU_ONLY);
+      VulkanMemoryUse::kHost);
 }
 
 std::unique_ptr<VulkanImage> VulkanTexels::CreateImage() {
