@@ -14,7 +14,6 @@
 #include "gb/message/message_dispatcher.h"
 #include "gb/message/message_system.h"
 #include "gb/render/vulkan/sdl/sdl_vulkan_window.h"
-#include "gb/render/vulkan/vulkan_allocator.h"
 #include "gb/render/vulkan/vulkan_backend.h"
 #include "imgui_impl_sdl3.h"
 #include "render_check_backend.h"
@@ -101,9 +100,7 @@ bool VulkanRenderCheckBackend::Init() {
 }
 
 int64_t VulkanRenderCheckBackend::GetGpuBytes() const {
-  VmaTotalStatistics stats = {};
-  vmaCalculateStatistics(backend_->GetAllocator(), &stats);
-  return static_cast<int64_t>(stats.total.statistics.allocationBytes);
+  return backend_->GetAllocatedBytes();
 }
 
 }  // namespace

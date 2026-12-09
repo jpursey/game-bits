@@ -129,7 +129,7 @@ std::shared_ptr<VulkanBuffer> VulkanMeshPoolBuffers::CreateStagingBlock(
     int64_t size) {
   std::shared_ptr<VulkanBuffer> block =
       VulkanBuffer::Create(backend_, vk::BufferUsageFlagBits::eTransferSrc,
-                           size, VulkanMemoryUse::kHost);
+                           size, VulkanMemoryUse::kHostWrite);
   if (block == nullptr) {
     LOG(ERROR) << "Could not create a mesh pool staging block";
   }

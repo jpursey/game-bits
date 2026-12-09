@@ -140,6 +140,12 @@ class VulkanBackend final : public RenderBackend {
   // Allocator
   VmaAllocator GetAllocator() { return allocator_; }
 
+  // Returns the bytes of memory in the buffers and images the backend holds,
+  // both the GPU's own memory and memory the CPU can map. This changes as they
+  // are made and destroyed, and walks every allocation, so it isn't for
+  // calling every frame.
+  int64_t GetAllocatedBytes() const;
+
   // Returns true if the device can draw many indirect draws in one call.
   bool IsMultiDrawSupported() const { return max_draw_indirect_count_ > 1; }
 

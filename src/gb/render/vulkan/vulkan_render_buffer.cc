@@ -153,7 +153,7 @@ bool VulkanStaticWriteBuffer::PrepForWrite(int offset, int size) {
     return false;
   }
 
-  host_buffer_ = CreateHostBuffer();
+  host_buffer_ = CreateHostBuffer(VulkanMemoryUse::kHostWrite);
   if (host_buffer_ == nullptr) {
     return false;
   }
@@ -615,14 +615,15 @@ std::unique_ptr<VulkanBuffer> VulkanRenderBuffer::CreateDeviceBuffer(
                               memory_use);
 }
 
-std::unique_ptr<VulkanBuffer> VulkanRenderBuffer::CreateHostBuffer() {
+std::unique_ptr<VulkanBuffer> VulkanRenderBuffer::CreateHostBuffer(
+    VulkanMemoryUse memory_use) {
   return VulkanBuffer::Create(
       backend_,
       vk::BufferCreateInfo()
           .setSize(GetCapacity() * align_size_)
           .setUsage(vk::BufferUsageFlagBits::eTransferSrc)
           .setSharingMode(vk::SharingMode::eExclusive),
-      VulkanMemoryUse::kHost);
+      memory_use);
 }
 
 void VulkanRenderBuffer::CopyBuffer(vk::Buffer host_buffer,

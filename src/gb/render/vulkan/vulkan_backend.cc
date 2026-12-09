@@ -419,6 +419,12 @@ bool VulkanBackend::InitDevice() {
   return true;
 }
 
+int64_t VulkanBackend::GetAllocatedBytes() const {
+  VmaTotalStatistics stats = {};
+  vmaCalculateStatistics(allocator_, &stats);
+  return static_cast<int64_t>(stats.total.statistics.allocationBytes);
+}
+
 bool VulkanBackend::InitRenderPass() {
   std::array<vk::AttachmentDescription, 3> attachments;
 

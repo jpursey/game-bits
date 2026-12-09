@@ -20,8 +20,12 @@ VmaAllocationCreateInfo GetAllocationCreateInfo(VulkanMemoryUse memory_use) {
     case VulkanMemoryUse::kDevice:
       break;
     case VulkanMemoryUse::kHost:
-      // Its writes are never flushed, so it must be coherent.
+      // kHost and kHostWrite memory is never flushed, so it must be coherent.
       alloc_info.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT;
+      alloc_info.requiredFlags = VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+      break;
+    case VulkanMemoryUse::kHostWrite:
+      alloc_info.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT;
       alloc_info.requiredFlags = VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
       break;
     case VulkanMemoryUse::kHostToDevice:
@@ -81,7 +85,8 @@ bool VulkanBuffer::Init(VulkanBackend* backend,
   size_ = create_info.size;
   buffer_ = buffer;
 
-  if (memory_use == VulkanMemoryUse::kHost) {
+  if (memory_use == VulkanMemoryUse::kHost ||
+      memory_use == VulkanMemoryUse::kHostWrite) {
     if (vmaMapMemory(backend_->GetAllocator(), allocation_, &data_) !=
         VK_SUCCESS) {
       return false;
@@ -111,7 +116,8 @@ bool VulkanBuffer::MapData() {
 }
 
 void VulkanBuffer::UnmapData() {
-  if (data_ == nullptr || memory_use_ == VulkanMemoryUse::kHost) {
+  if (data_ == nullptr || memory_use_ == VulkanMemoryUse::kHost ||
+      memory_use_ == VulkanMemoryUse::kHostWrite) {
     return;
   }
   vmaFlushAllocation(backend_->GetAllocator(), allocation_, 0, VK_WHOLE_SIZE);

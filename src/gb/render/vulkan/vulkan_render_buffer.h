@@ -89,7 +89,8 @@ class VulkanRenderBuffer : public RenderBuffer {
   // Buffer operations.
   std::unique_ptr<VulkanBuffer> CreateDeviceBuffer(
       VulkanMemoryUse memory_use = VulkanMemoryUse::kDevice);
-  std::unique_ptr<VulkanBuffer> CreateHostBuffer();
+  std::unique_ptr<VulkanBuffer> CreateHostBuffer(
+      VulkanMemoryUse memory_use = VulkanMemoryUse::kHost);
 
   // Copies the values from begin up to end, or GetSize() if that is less,
   // from the host buffer to the device buffer.

@@ -23,6 +23,10 @@ enum class VulkanMemoryUse {
   // writes is visible to the GPU at once.
   kHost,
 
+  // As kHost, but the CPU only writes the memory, in order, as memcpy() does,
+  // and never reads it.
+  kHostWrite,
+
   // The CPU writes the memory between MapData() and UnmapData(), which makes
   // what it wrote visible to the GPU. The CPU doesn't read it.
   kHostToDevice,
@@ -62,7 +66,6 @@ class VulkanBuffer final {
   // These functions are thread-safe.
   vk::Buffer Get() const { return buffer_; }
   vk::DeviceSize GetSize() const { return size_; }
-  VulkanMemoryUse GetMemoryUse() const { return memory_use_; }
 
   //----------------------------------------------------------------------------
   // Data access
@@ -72,7 +75,7 @@ class VulkanBuffer final {
   //
   // When and if this is available depends on the buffer's memory use:
   //  - kDevice: This always returns null.
-  //  - kHost: This always returns a pointer to the memory.
+  //  - kHost and kHostWrite: This always returns a pointer to the memory.
   //  - kHostToDevice and kDeviceToHost: This returns a pointer iff it is mapped
   //    (see MapData/UnmapData).
   void* GetData() { return data_; }
@@ -87,8 +90,8 @@ class VulkanBuffer final {
 
   // Unmaps the data so it is no longer visible to the CPU.
   //
-  // This does nothing if the memory use is kHost, or if the data is already
-  // unmapped.
+  // This does nothing if the memory use is kHost or kHostWrite, or if the data
+  // is already unmapped.
   void UnmapData();
 
  private:
