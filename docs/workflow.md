@@ -395,6 +395,13 @@ Beyond the Google C++ style guide
   and similar statements, even when the body is a single statement. This keeps
   crash callstacks accurate to the line, and lets breakpoints be set on the body
   separately from the condition.
+- A condition (of `if`, `while`, `for`, `?:`, and the like) is a `bool`
+  expression, written out. It is never a declaration or an assignment
+  (`if (auto* x = Find())`, `while ((c = Next()))`), and never a value
+  converted to `bool` implicitly, such as a pointer, a smart pointer, or a
+  `std::optional`: compare it or ask it (`x != nullptr`, `value.has_value()`).
+  Declare the variable on the line above, or in the statement's initializer
+  with the condition after it (`if (auto it = map.find(key); it != map.end())`).
 - Don't use `size_t`. Use `int` for indexing, counts, and arithmetic, or a
   sized signed type like `int64_t` when the range needs it. Unsigned types are
   for opaque IDs and bit patterns. Cast container sizes at the boundary:
