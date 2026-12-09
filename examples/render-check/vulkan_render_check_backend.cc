@@ -101,9 +101,9 @@ bool VulkanRenderCheckBackend::Init() {
 }
 
 int64_t VulkanRenderCheckBackend::GetGpuBytes() const {
-  VmaStats stats = {};
-  vmaCalculateStats(backend_->GetAllocator(), &stats);
-  return static_cast<int64_t>(stats.total.usedBytes);
+  VmaTotalStatistics stats = {};
+  vmaCalculateStatistics(backend_->GetAllocator(), &stats);
+  return static_cast<int64_t>(stats.total.statistics.allocationBytes);
 }
 
 }  // namespace
