@@ -450,7 +450,7 @@ std::unique_ptr<VulkanPerFrameBuffer> VulkanPerFrameBuffer::Create(
 
 bool VulkanPerFrameBuffer::Init() {
   for (auto& buffers : buffers_) {
-    buffers.buffer = CreateDeviceBuffer(VMA_MEMORY_USAGE_CPU_TO_GPU);
+    buffers.buffer = CreateDeviceBuffer(VulkanMemoryUse::kHostToDevice);
     if (buffers.buffer == nullptr) {
       return false;
     }
@@ -589,7 +589,7 @@ void VulkanRenderBuffer::SetValue(int offset, const void* data) {
 }
 
 std::unique_ptr<VulkanBuffer> VulkanRenderBuffer::CreateDeviceBuffer(
-    VmaMemoryUsage memory_usage) {
+    VulkanMemoryUse memory_use) {
   vk::BufferUsageFlags usage = vk::BufferUsageFlagBits::eTransferDst;
   switch (type_) {
     case VulkanBufferType::kUniform:
@@ -612,7 +612,7 @@ std::unique_ptr<VulkanBuffer> VulkanRenderBuffer::CreateDeviceBuffer(
                                   .setSize(GetCapacity() * align_size_)
                                   .setUsage(usage)
                                   .setSharingMode(vk::SharingMode::eExclusive),
-                              memory_usage);
+                              memory_use);
 }
 
 std::unique_ptr<VulkanBuffer> VulkanRenderBuffer::CreateHostBuffer() {
@@ -622,7 +622,7 @@ std::unique_ptr<VulkanBuffer> VulkanRenderBuffer::CreateHostBuffer() {
           .setSize(GetCapacity() * align_size_)
           .setUsage(vk::BufferUsageFlagBits::eTransferSrc)
           .setSharingMode(vk::SharingMode::eExclusive),
-      VMA_MEMORY_USAGE_CPU_ONLY);
+      VulkanMemoryUse::kHost);
 }
 
 void VulkanRenderBuffer::CopyBuffer(vk::Buffer host_buffer,

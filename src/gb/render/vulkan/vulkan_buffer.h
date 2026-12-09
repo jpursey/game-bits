@@ -13,6 +13,25 @@
 
 namespace gb {
 
+// How a VulkanBuffer's memory is used by the CPU (the host) and the GPU (the
+// device), which decides where it is allocated.
+enum class VulkanMemoryUse {
+  // Only the GPU uses the memory, and it is never mapped.
+  kDevice,
+
+  // The CPU reads and writes the memory, which is always mapped, and what it
+  // writes is visible to the GPU at once.
+  kHost,
+
+  // The CPU writes the memory between MapData() and UnmapData(), which makes
+  // what it wrote visible to the GPU. The CPU doesn't read it.
+  kHostToDevice,
+
+  // The GPU writes the memory, and the CPU reads it after MapData(), which
+  // makes what the GPU wrote visible to the CPU.
+  kDeviceToHost,
+};
+
 // This class wraps a vk::Buffer and its associated memory allocation.
 //
 // This class is thread-compatible, except as noted.
@@ -25,10 +44,10 @@ class VulkanBuffer final {
   // The Create functions are thread-safe.
   static std::unique_ptr<VulkanBuffer> Create(
       VulkanBackend* backend, const vk::BufferCreateInfo& create_info,
-      VmaMemoryUsage memory_usage = VMA_MEMORY_USAGE_GPU_ONLY);
+      VulkanMemoryUse memory_use = VulkanMemoryUse::kDevice);
   static std::unique_ptr<VulkanBuffer> Create(
       VulkanBackend* backend, vk::BufferUsageFlags usage, vk::DeviceSize size,
-      VmaMemoryUsage memory_usage = VMA_MEMORY_USAGE_GPU_ONLY);
+      VulkanMemoryUse memory_use = VulkanMemoryUse::kDevice);
 
   VulkanBuffer(const VulkanBuffer&) = delete;
   VulkanBuffer(VulkanBuffer&&) = delete;
@@ -43,7 +62,7 @@ class VulkanBuffer final {
   // These functions are thread-safe.
   vk::Buffer Get() const { return buffer_; }
   vk::DeviceSize GetSize() const { return size_; }
-  VmaMemoryUsage GetMemoryUsage() const { return memory_usage_; }
+  VulkanMemoryUse GetMemoryUse() const { return memory_use_; }
 
   //----------------------------------------------------------------------------
   // Data access
@@ -51,40 +70,35 @@ class VulkanBuffer final {
 
   // Returns a pointer to the CPU accessible data for the buffer.
   //
-  // When and if this is available is dependent on the requested memory usage as
-  // follows:
-  //  - VMA_MEMORY_USAGE_GPU_ONLY: This always returns null.
-  //  - VMA_MEMORY_USAGE_CPU_ONLY: This always returns a pointer to the memory.
-  //    Any changes are also immediately visible to the GPU.
-  //  - VMA_MEMORY_USAGE_CPU_TO_GPU and VMA_MEMORY_USAGE_GPU_TO_CPU: This
-  //    returns a pointer iff it is mapped (see MapData/UnmapData). These types
-  //    of memory usage are not guaranteed to be visible to the GPU while
-  //    mapped.
+  // When and if this is available depends on the buffer's memory use:
+  //  - kDevice: This always returns null.
+  //  - kHost: This always returns a pointer to the memory.
+  //  - kHostToDevice and kDeviceToHost: This returns a pointer iff it is mapped
+  //    (see MapData/UnmapData).
   void* GetData() { return data_; }
   const void* GetData() const { return data_; }
 
   // Maps the data so it is accessible to the CPU.
   //
-  // If mapping fails, or it is not allowed (usage is
-  // VMA_MEMORY_USAGE_GPU_ONLY), this will return false and GetData() will
-  // continue to return null. If the memory is already mapped, this trivially
-  // succeeds.
+  // If mapping fails, or it is not allowed (the memory use is kDevice), this
+  // will return false and GetData() will continue to return null. If the
+  // memory is already mapped, this trivially succeeds.
   bool MapData();
 
   // Unmaps the data so it is no longer visible to the CPU.
   //
-  // This does nothing if the memory usage is VMA_MEMORY_USAGE_CPU_ONLY, or if
-  // the data is already unmapped.
+  // This does nothing if the memory use is kHost, or if the data is already
+  // unmapped.
   void UnmapData();
 
  private:
   VulkanBuffer();
 
   bool Init(VulkanBackend* backend, const vk::BufferCreateInfo& create_info,
-            VmaMemoryUsage memory_usage);
+            VulkanMemoryUse memory_use);
 
   VulkanBackend* backend_ = nullptr;
-  VmaMemoryUsage memory_usage_ = VMA_MEMORY_USAGE_UNKNOWN;
+  VulkanMemoryUse memory_use_ = VulkanMemoryUse::kDevice;
   vk::Buffer buffer_;
   VmaAllocation allocation_ = VK_NULL_HANDLE;
   vk::DeviceSize size_ = 0;

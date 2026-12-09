@@ -88,7 +88,7 @@ class VulkanRenderBuffer : public RenderBuffer {
 
   // Buffer operations.
   std::unique_ptr<VulkanBuffer> CreateDeviceBuffer(
-      VmaMemoryUsage memory_usage = VMA_MEMORY_USAGE_GPU_ONLY);
+      VulkanMemoryUse memory_use = VulkanMemoryUse::kDevice);
   std::unique_ptr<VulkanBuffer> CreateHostBuffer();
 
   // Copies the values from begin up to end, or GetSize() if that is less,

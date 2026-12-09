@@ -77,7 +77,7 @@ std::unique_ptr<VulkanBuffer> VulkanTextureArray::CreateHostBuffer() {
           .setSize(host_layer_size_ * GetCount())
           .setUsage(vk::BufferUsageFlagBits::eTransferSrc)
           .setSharingMode(vk::SharingMode::eExclusive),
-      VMA_MEMORY_USAGE_CPU_ONLY);
+      VulkanMemoryUse::kHost);
 }
 
 bool VulkanTextureArray::EnsureHostBufferIsWritable() {

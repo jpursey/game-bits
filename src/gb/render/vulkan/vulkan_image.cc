@@ -102,7 +102,7 @@ bool VulkanImage::Init(vk::ImageUsageFlags usage, const Options& options) {
   }
 
   VmaAllocationCreateInfo alloc_info = {};
-  alloc_info.usage = VMA_MEMORY_USAGE_GPU_ONLY;
+  alloc_info.usage = VMA_MEMORY_USAGE_AUTO;
   VkImage image = VK_NULL_HANDLE;
   VmaAllocationInfo allocation_info = {};
   if (vmaCreateImage(backend_->GetAllocator(), &(VkImageCreateInfo&)create_info,

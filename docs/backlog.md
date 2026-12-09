@@ -587,22 +587,6 @@ Abseil deprecates.
 This changes the Abseil that projects built on Game Bits see, so it needs a
 follow-up in each of them.
 
-## VulkanMemoryAllocator update
-
-- **Layers:** third_party, render
-- **Size:** small
-- **Feature workflow:** no
-- **Depends on:** nothing
-- **Background:** nothing
-
-VulkanMemoryAllocator's submodule is from August 2021, between its 2.3 and
-3.0. Update it to its current release (3.5.0, as of December 2026), and move
-`gb_render_vulkan` to the API as it is now. Version 3 deprecates the memory
-usages it allocates with (`VMA_MEMORY_USAGE_GPU_ONLY`, `CPU_ONLY`,
-`CPU_TO_GPU`, and `GPU_TO_CPU`) for `VMA_MEMORY_USAGE_AUTO` with flags that
-say how the memory is mapped, so each allocation states what it needs. Check
-what it draws in render-check and block-world, on Windows as well.
-
 ## FlatBuffers update
 
 - **Layers:** third_party, build, resource, render

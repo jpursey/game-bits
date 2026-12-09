@@ -10,20 +10,47 @@
 
 namespace gb {
 
+namespace {
+
+// Returns how VulkanMemoryAllocator is asked for memory for `memory_use`.
+VmaAllocationCreateInfo GetAllocationCreateInfo(VulkanMemoryUse memory_use) {
+  VmaAllocationCreateInfo alloc_info = {};
+  alloc_info.usage = VMA_MEMORY_USAGE_AUTO;
+  switch (memory_use) {
+    case VulkanMemoryUse::kDevice:
+      break;
+    case VulkanMemoryUse::kHost:
+      // Its writes are never flushed, so it must be coherent.
+      alloc_info.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT;
+      alloc_info.requiredFlags = VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+      break;
+    case VulkanMemoryUse::kHostToDevice:
+      alloc_info.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT;
+      break;
+    case VulkanMemoryUse::kDeviceToHost:
+      alloc_info.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT;
+      break;
+  }
+  return alloc_info;
+}
+
+}  // namespace
+
 std::unique_ptr<VulkanBuffer> VulkanBuffer::Create(
     VulkanBackend* backend, const vk::BufferCreateInfo& create_info,
-    VmaMemoryUsage memory_usage) {
+    VulkanMemoryUse memory_use) {
   auto buffer = absl::WrapUnique(new VulkanBuffer);
-  if (!buffer->Init(backend, create_info, memory_usage)) {
+  if (!buffer->Init(backend, create_info, memory_use)) {
     return nullptr;
   }
   return buffer;
 }
 
-std::unique_ptr<VulkanBuffer> VulkanBuffer::Create(
-    VulkanBackend* backend, vk::BufferUsageFlags usage, vk::DeviceSize size,
-    VmaMemoryUsage memory_usage) {
-  return Create(backend, vk::BufferCreateInfo({}, size, usage), memory_usage);
+std::unique_ptr<VulkanBuffer> VulkanBuffer::Create(VulkanBackend* backend,
+                                                   vk::BufferUsageFlags usage,
+                                                   vk::DeviceSize size,
+                                                   VulkanMemoryUse memory_use) {
+  return Create(backend, vk::BufferCreateInfo({}, size, usage), memory_use);
 }
 
 VulkanBuffer::VulkanBuffer() {}
@@ -38,12 +65,12 @@ VulkanBuffer::~VulkanBuffer() {
 
 bool VulkanBuffer::Init(VulkanBackend* backend,
                         const vk::BufferCreateInfo& create_info,
-                        VmaMemoryUsage memory_usage) {
+                        VulkanMemoryUse memory_use) {
   backend_ = backend;
-  memory_usage_ = memory_usage;
+  memory_use_ = memory_use;
 
-  VmaAllocationCreateInfo alloc_info = {};
-  alloc_info.usage = memory_usage;
+  const VmaAllocationCreateInfo alloc_info =
+      GetAllocationCreateInfo(memory_use);
   VkBuffer buffer = VK_NULL_HANDLE;
   VmaAllocationInfo allocation_info = {};
   if (vmaCreateBuffer(backend_->GetAllocator(),
@@ -54,7 +81,7 @@ bool VulkanBuffer::Init(VulkanBackend* backend,
   size_ = create_info.size;
   buffer_ = buffer;
 
-  if (memory_usage == VMA_MEMORY_USAGE_CPU_ONLY) {
+  if (memory_use == VulkanMemoryUse::kHost) {
     if (vmaMapMemory(backend_->GetAllocator(), allocation_, &data_) !=
         VK_SUCCESS) {
       return false;
@@ -67,7 +94,7 @@ bool VulkanBuffer::MapData() {
   if (data_ != nullptr) {
     return true;
   }
-  if (memory_usage_ == VMA_MEMORY_USAGE_GPU_ONLY) {
+  if (memory_use_ == VulkanMemoryUse::kDevice) {
     return false;
   }
   if (vmaMapMemory(backend_->GetAllocator(), allocation_, &data_) !=
@@ -84,7 +111,7 @@ bool VulkanBuffer::MapData() {
 }
 
 void VulkanBuffer::UnmapData() {
-  if (data_ == nullptr || memory_usage_ == VMA_MEMORY_USAGE_CPU_ONLY) {
+  if (data_ == nullptr || memory_use_ == VulkanMemoryUse::kHost) {
     return;
   }
   vmaFlushAllocation(backend_->GetAllocator(), allocation_, 0, VK_WHOLE_SIZE);
