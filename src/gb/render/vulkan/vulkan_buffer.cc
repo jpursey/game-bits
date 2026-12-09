@@ -96,17 +96,15 @@ bool VulkanBuffer::Init(VulkanBackend* backend,
 }
 
 bool VulkanBuffer::MapData() {
-  if (data_ != nullptr) {
-    return true;
-  }
   if (memory_use_ == VulkanMemoryUse::kDevice) {
     return false;
   }
-  if (vmaMapMemory(backend_->GetAllocator(), allocation_, &data_) !=
-      VK_SUCCESS) {
+  if (data_ == nullptr && vmaMapMemory(backend_->GetAllocator(), allocation_,
+                                       &data_) != VK_SUCCESS) {
     return false;
   }
-  if (vmaInvalidateAllocation(backend_->GetAllocator(), allocation_, 0,
+  if (memory_use_ == VulkanMemoryUse::kDeviceToHost &&
+      vmaInvalidateAllocation(backend_->GetAllocator(), allocation_, 0,
                               VK_WHOLE_SIZE) != VK_SUCCESS) {
     vmaUnmapMemory(backend_->GetAllocator(), allocation_);
     data_ = nullptr;
@@ -120,7 +118,9 @@ void VulkanBuffer::UnmapData() {
       memory_use_ == VulkanMemoryUse::kHostWrite) {
     return;
   }
-  vmaFlushAllocation(backend_->GetAllocator(), allocation_, 0, VK_WHOLE_SIZE);
+  if (memory_use_ == VulkanMemoryUse::kHostToDevice) {
+    vmaFlushAllocation(backend_->GetAllocator(), allocation_, 0, VK_WHOLE_SIZE);
+  }
   vmaUnmapMemory(backend_->GetAllocator(), allocation_);
   data_ = nullptr;
 }

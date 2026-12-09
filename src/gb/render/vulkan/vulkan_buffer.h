@@ -23,8 +23,7 @@ enum class VulkanMemoryUse {
   // writes is visible to the GPU at once.
   kHost,
 
-  // As kHost, but the CPU only writes the memory, in order, as memcpy() does,
-  // and never reads it.
+  // As kHost, but the CPU only writes the memory, and never reads it.
   kHostWrite,
 
   // The CPU writes the memory between MapData() and UnmapData(), which makes
@@ -32,7 +31,8 @@ enum class VulkanMemoryUse {
   kHostToDevice,
 
   // The GPU writes the memory, and the CPU reads it after MapData(), which
-  // makes what the GPU wrote visible to the CPU.
+  // makes what the GPU has written visible to the CPU, each time it is
+  // called.
   kDeviceToHost,
 };
 
@@ -85,7 +85,8 @@ class VulkanBuffer final {
   //
   // If mapping fails, or it is not allowed (the memory use is kDevice), this
   // will return false and GetData() will continue to return null. If the
-  // memory is already mapped, this trivially succeeds.
+  // memory is already mapped, this succeeds, and for kDeviceToHost memory,
+  // still makes what the GPU has written since visible.
   bool MapData();
 
   // Unmaps the data so it is no longer visible to the CPU.
