@@ -18,6 +18,12 @@ from whichever project shows the need (see [Game Bits](#game-bits)).
 - Before handing a significant change (real code, not a one-line tweak or a doc
   edit) to the user, run `/simplify` and apply its fixes, then run
   `/code-review` at `medium`, and report what each found.
+- A finding from either review isn't set aside because its fix belongs in
+  another library or CL, or because the change is already big. Where the fix
+  doesn't belong in this change, it is a CL of its own that this one waits for.
+  A finding that is set aside is reported with the reason, so the user (or the
+  primary session, for a child session) decides, not the session that wrote the
+  code.
 - Don't add new dependencies without asking.
 - Don't reformat files you aren't otherwise changing.
 
@@ -59,6 +65,10 @@ changes (CLs):
   sync, ordering assumptions). Prefer designs that enforce it, such as RAII
   handles, private internals, and types that make misuse impossible, and call
   out any remaining brittleness.
+- The self-review also asks what the code costs each time it runs. Code that
+  runs every frame, or once for each of many items, does no work when nothing
+  changed: it reads a change count from what it watches, rather than copying
+  and comparing what it last saw. The hand-off says what such code costs.
 - Build and check the CL, then open its PR, which the user reviews (and tests,
   where the project needs testing by hand), and approves.
 - Each CL is built in a child session of its own (see
