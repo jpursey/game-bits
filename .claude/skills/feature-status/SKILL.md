@@ -120,6 +120,9 @@ same order and by the same rules, in a Markdown file the user can open.
   Change both in the same update.
 - **Each PR's row in `prs` and its station agree**, in the same update: a
   merged PR's station is `merged`, and its row says `Merged as <commit>`.
+- **A change has one row in `prs`.** When its PR opens, the row it had without
+  a link becomes the PR's row, with its number and link, and its station gets
+  the same link as its `pr`. A new row is never added beside the old one.
 - **After a decision from the user, rewrite everything it touches** in the same
   update: each Your move item, each Waiting on and Next line, and each PR's
   state. A line that still says "on hold until ..." after the answer came is

@@ -71,6 +71,25 @@ doc.prs.forEach((pr, i) => {
   }
 });
 
+// A change has one row: a station's PR is among the rows, and a row has no
+// link only while a station that isn't merged has no PR.
+const rowLinks = doc.prs.map((pr) => pr.link).filter(isText);
+let stationsWithoutPr = 0;
+doc.cls.forEach((cl, i) => {
+  if (isText(cl.pr) && !rowLinks.includes(cl.pr)) {
+    errors.push(`cls[${i}] (${cl.id}): its pr has no row in prs`);
+  }
+  if (!isText(cl.pr) && cl.state !== 'merged') {
+    ++stationsWithoutPr;
+  }
+});
+const rowsWithoutLink = doc.prs.length - rowLinks.length;
+if (rowsWithoutLink > stationsWithoutPr) {
+  errors.push(
+    `prs: ${rowsWithoutLink} rows have no link, but only ${stationsWithoutPr} ` +
+      'unmerged stations have no pr; a row left from before its PR opened?');
+}
+
 // A station needs the user exactly when something in Your move is theirs to
 // do, so the two can't be out of step.
 const needsUser = doc.cls.filter((cl) => cl.state === 'needs-user').length;
