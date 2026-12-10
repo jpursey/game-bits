@@ -587,24 +587,6 @@ Abseil deprecates.
 This changes the Abseil that projects built on Game Bits see, so it needs a
 follow-up in each of them.
 
-## FlatBuffers update
-
-- **Layers:** third_party, build, resource, render
-- **Size:** small
-- **Feature workflow:** no
-- **Depends on:** nothing
-- **Background:** nothing
-
-FlatBuffers' submodule is from September 2024, past its 24.3.25. Update it to
-its current release (25.12.19, as of December 2026). Nothing Game Bits uses is
-known to need it, so this only keeps the submodule from falling far behind.
-The build compiles `flatc` from the submodule, so the code it generates
-matches the runtime either way. Check that files written before the update
-still load.
-
-This changes the FlatBuffers that projects built on Game Bits see, so it needs
-a follow-up in each that has schemas of its own.
-
 ## utfcpp update
 
 - **Layers:** third_party, base
