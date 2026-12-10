@@ -145,16 +145,18 @@ or very simple, such as moving files, a rename, or a simple refactor.
 
 With several CLs in flight at once, the user follows the feature on a status
 page that the primary session keeps: a private artifact, published with the
-Artifact tool once the first children start, whose link it gives the user. It
-shows, at a glance:
+Artifact tool once the first children start, whose link it gives the user. Its
+layout is fixed, and the same for every feature. It shows, at a glance:
+- **The title**, which is the feature's name and nothing more, with a count of
+  the CLs in each state: merged, needs the user, in progress, and not started.
+- **A strip** of the CLs that aren't merged, each colored by its state.
 - **Your move:** what needs the user now, each with its link: a PR to review
-  (such as a backlog item in another project), or a decision to make.
-- **The CLs:** a card for each CL in the plan, with its PR's link, its state
-  (merged, needs the user, in progress, or not started), and a short note of
-  where it stands.
+  (such as a backlog item in another project), or a decision to make. A PR is
+  there only once it is ready for them: reviewed by the primary session, with
+  CI green and no conflict.
 - **Waiting on**, and **next**: what the primary session is blocked on, and what
   it does next.
-- **Other PRs** the feature opened, and where each stands.
+- **PRs:** every PR the feature opened, and where each stands.
 
 The page shows one document from the artifact's own database, live, so the
 primary session updates the status by writing that document rather than
@@ -163,6 +165,10 @@ report, a review, a CI result, a merge, or a decision), before it tells the
 user. The session's messages say what changed, and the page says where
 everything stands. Where the session can't publish an artifact, it keeps the
 same sections in a Markdown file the user can open instead.
+
+Game Bits' `feature-status` skill has the page, the document it shows, and the
+rules for keeping it right. The primary session loads it before it publishes
+the page, and follows it at every update.
 
 ## Backlog
 
@@ -211,20 +217,22 @@ beside it, as a sibling directory (`../game-bits`), and finds it through the
   test support, or profiling, belongs in Game Bits rather than in the project.
 - Game Bits code is only written in Game Bits sessions. A session in another
   project may make two kinds of change there, both docs: adding an item to its
-  backlog, and improving this file. Each is a PR of its own in Game Bits.
+  backlog, and improving this file or a skill on part of it (such as
+  `feature-status`). Each is a PR of its own in Game Bits.
 - Projects build against Game Bits' main checkout as it stands, and read this
   file from it. No session changes that checkout, so it holds only what has
   merged, as of the user's last pull (see [Local sessions](#local-sessions)).
 - Game Bits is verified by its own unit tests, never by building the projects
   that use it. A change that breaks a public API says so in its backlog item,
   so each project can add its own follow-up.
-- Game Bits' skills on how to use its libraries live in its
-  `.claude/skills/`, which a session in another project doesn't load. Each
-  project has a stub skill for each of them in its own `.claude/skills/`, with
-  the same `name` and `description` (which decides when it loads), whose body
-  only says to read and follow `../game-bits/.claude/skills/<name>/SKILL.md`.
-  A Game Bits change that adds a skill or changes a description says so in its
-  PR, so each project can add or update its stub.
+- Game Bits' skills, on how to use its libraries and on parts of this
+  workflow, live in its `.claude/skills/`, which a session in another project
+  doesn't load. Each project has a stub skill for each of them in its own
+  `.claude/skills/`, with the same `name` and `description` (which decides when
+  it loads), whose body only says to read and follow
+  `../game-bits/.claude/skills/<name>/SKILL.md`. A Game Bits change that adds a
+  skill or changes a description says so in its PR, so each project can add or
+  update its stub.
 
 ## Pull requests
 

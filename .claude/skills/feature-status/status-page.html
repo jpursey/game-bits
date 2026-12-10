@@ -1,0 +1,107 @@
+<title>Feature Status</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a feature's status board, read at a glance
+   IDEA a build pipeline strip: every CL a station in dependency order
+   PICTURE the strip of the stations still open, coloured by state, under the title and counts
+   COLOUR ice ground, ink, hot pink for what needs the user
+   TYPE Space Grotesk 500/700 + Inter
+   LAYOUT laptop: title and counts, strip full width, then your move | waiting/next, then the PRs; phone: stacked */
+:root{color-scheme:light dark;--bg:light-dark(#dff1f7,#06222e);--ink:light-dark(#06222e,#dff1f7);--card:light-dark(#ffffff,#0c3242);--rule:light-dark(#b7d8e4,#1d4a5c);--mute:light-dark(#4b6b78,#8fb3c2);--pink:#ff2e7e;--wait:light-dark(#9fbfcc,#3d6474)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font:700 clamp(32px,4.4vw,48px)/1.05 "Space Grotesk",sans-serif;letter-spacing:-.02em;margin:0}
+h2{font:700 20px/1.2 "Space Grotesk",sans-serif;margin:0 0 10px}
+.top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px 32px;align-items:end}
+.sub{color:var(--mute);margin:6px 0 0;font-size:15px}
+.counts{display:flex;gap:20px;flex-wrap:wrap}
+.count b{display:block;font:700 34px/1 "Space Grotesk",sans-serif}
+.count span{font-size:13px;color:var(--mute)}
+.count.hot b{color:var(--pink)}
+.strip{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:6px;margin-top:24px}
+.st{display:flex;flex-direction:column;gap:6px;text-decoration:none;color:inherit}
+.st i{display:block;height:44px;border-radius:6px;border:2px solid var(--ink);background:transparent}
+.st.merged i{background:var(--ink)}
+.st.needs-user i{background:var(--pink);border-color:var(--pink)}
+.st.in-progress i{background:repeating-linear-gradient(135deg,var(--ink) 0 3px,transparent 3px 9px)}
+.st.not-started i{border-color:var(--wait);border-style:dashed}
+.st b{font:700 13px/1 "Space Grotesk",sans-serif}
+.st small{font-size:13px;color:var(--mute);line-height:1.2;overflow-wrap:anywhere}
+.legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:12px;font-size:13px;color:var(--mute)}
+.legend span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px;border:2px solid var(--ink)}
+.legend .n::before{background:var(--pink);border-color:var(--pink)}.legend .p::before{background:repeating-linear-gradient(135deg,var(--ink) 0 2px,transparent 2px 5px)}.legend .w::before{border-style:dashed;border-color:var(--wait)}
+.two{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:20px}
+.panel{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:18px 20px}
+.panel.move{border-color:var(--pink);box-shadow:inset 4px 0 0 var(--pink)}
+ul.list{list-style:none;margin:0;padding:0}
+ul.list li{padding:8px 0;border-top:1px solid var(--rule)}
+ul.list li:first-child{border-top:0;padding-top:0}
+.empty{color:var(--mute)}
+a{color:inherit;text-decoration-color:var(--pink);text-underline-offset:3px}
+.meta{font-size:13px;color:var(--mute)}
+.foot{font-size:13px;color:var(--mute)}
+@media(max-width:820px){.two{grid-template-columns:minmax(0,1fr)}.strip{grid-template-columns:repeat(7,minmax(0,1fr))}.top{grid-template-columns:minmax(0,1fr)}}
+</style>
+
+<div class="band"><div class="wrap">
+  <div class="top">
+    <div>
+      <h1 id="headline">Feature status</h1>
+      <p class="sub" id="updated">Loading status…</p>
+    </div>
+    <div class="counts" id="counts"></div>
+  </div>
+  <div class="strip" id="strip"></div>
+  <div class="legend"><span class="n">Needs you</span><span class="p">In progress</span><span class="w">Not started</span></div>
+</div></div>
+
+<div class="band" style="padding-top:0"><div class="wrap two">
+  <section class="panel move"><h2>Your move</h2><ul class="list" id="move"></ul></section>
+  <section class="panel"><h2>Waiting on</h2><ul class="list" id="waiting"></ul><h2 style="margin-top:16px">Next</h2><ul class="list" id="next"></ul></section>
+</div></div>
+
+<div class="band" style="padding-top:0"><div class="wrap">
+  <section class="panel"><h2>PRs</h2><ul class="list" id="other"></ul></section>
+  <p class="foot" id="plan"></p>
+</div></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const safeUrl=u=>typeof u==='string'&&u.startsWith('https://')?u:'';
+const link=(text,url)=>{const u=safeUrl(url);return u?`<a href="${esc(u)}">${esc(text)}</a>`:esc(text)};
+const list=v=>Array.isArray(v)?v:(v?[v]:[]);
+const items=(el,v,fmt)=>{const arr=list(v);el.innerHTML=arr.length?arr.map(x=>`<li>${fmt(x)}</li>`).join(''):'<li class="empty">Nothing</li>'};
+const lead=(label,url,text)=>{const u=safeUrl(url);return u?`<a href="${esc(u)}">${esc(label)}</a> ${esc(text)}`:esc(text)};
+const prRow=(title,url)=>{const t=String(title??'');const m=/^((?:Game Bits )?#\d+)\s+([\s\S]*)$/.exec(t);if(m)return `${link(m[1],url)} ${esc(m[2])}`;const n=/\/pull\/(\d+)$/.exec(safeUrl(url));return n?`${link('#'+n[1],url)} ${esc(t)}`:esc(t)};
+function render(d){
+  const cls=Array.isArray(d.cls)?d.cls:[];
+  const n=s=>cls.filter(c=>c.state===s).length;
+  $('headline').textContent=d.headline||'Feature status';
+  $('updated').textContent=d.updated?('Updated '+d.updated):'';
+  $('counts').innerHTML=[['merged','Merged'],['needs-user','Need you'],['in-progress','In progress'],['not-started','Not started']]
+    .map(([s,l])=>`<div class="count${s==='needs-user'&&n(s)?' hot':''}"><b>${n(s)}</b><span>${l}</span></div>`).join('');
+  $('strip').innerHTML=cls.filter(c=>c.state!=='merged').map(c=>{const u=safeUrl(c.pr);const tag=u?'a':'div';return `<${tag} class="st ${esc(c.state)}"${u?` href="${esc(u)}"`:''} title="${esc(c.id+': '+(c.title||''))}"><i></i><b>${esc(c.id)}</b><small>${esc(c.short||'')}</small></${tag}>`}).join('');
+  items($('move'),d.your_move,x=>lead(x.label||'Open',x.link,x.text));
+  items($('waiting'),d.waiting_on,x=>esc(x));
+  items($('next'),d.next,x=>esc(x));
+  items($('other'),d.prs,x=>prRow(x.title,x.link)+(x.state?` <span class="meta">· ${esc(x.state)}</span>`:''));
+  const planParts=String(d.plan||'').split(' ');
+  const planName=planParts[0].replace(/^.*\/blob\/[^/]+\//,'');
+  $('plan').innerHTML=d.plan?`Plan: ${link(planName,planParts[0])} ${esc(planParts.slice(1).join(' '))}`:'';
+}
+function fail(msg){$('updated').textContent=msg}
+(async()=>{
+  const timer=setTimeout(()=>fail('Status is taking a while to load.'),10000);
+  const db=await claude.use('db');
+  if(!db){clearTimeout(timer);fail('Status is unavailable here: sign in to claude.ai to see it.');return}
+  db.doc('status/current').onSnapshot(s=>{clearTimeout(timer);if(s.exists)render(s.data());else fail('No status yet.')},()=>{clearTimeout(timer);fail('Could not load the status.')});
+})();
+}
+</script>
