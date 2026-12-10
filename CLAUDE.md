@@ -295,7 +295,7 @@ These add to the C++ style in the workflow.
 
 ## Skills
 
-`.claude/skills/` holds skills on how to use parts of Game Bits, for sessions here and in projects built on it: `gb-context` (`Context`, `ValidatedContext`, and contracts) and `gb-parse` (lexers, grammars, and parse results). A change to what one describes updates the skill in the same CL.
+`.claude/skills/` holds skills for sessions here and in projects built on Game Bits. Two are on how to use parts of Game Bits: `gb-context` (`Context`, `ValidatedContext`, and contracts) and `gb-parse` (lexers, grammars, and parse results). A change to what one describes updates the skill in the same CL. One is on part of the workflow: `feature-status` (a feature's status page: the page, the document it shows, and the rules for keeping it right).
 
 ## Don't
 - Don't generate or build Visual Studio solutions; build with Ninja as described above.
