@@ -564,29 +564,6 @@ ImGui's window layout is there the next time. That storage is only fast from a
 worker, and its other form answers later, where every write in `gb_file`
 returns at once, so decide how a write reaches it.
 
-## Abseil, GoogleTest, and re2 update
-
-- **Layers:** third_party, build
-- **Size:** medium
-- **Feature workflow:** no
-- **Depends on:** nothing
-- **Background:** [Web platform](worklog/web_platform.md)
-
-Abseil's and GoogleTest's submodules are from September 2024, and re2's is its
-2024-07-02 release. Update all three to their current releases, and fix what
-changes for the code that uses them. They move together: GoogleTest is built
-on Abseil (`GTEST_HAS_ABSL`), as re2 is, and re2 has since changed for what
-Abseil deprecates.
-- Abseil's headers use Emscripten's old version macros, which Emscripten 7
-  deprecates, so a web build turns `-Wno-deprecated-pragma` on for every
-  target. Remove that once the headers no longer need it.
-- The pinned Abseil can't symbolize a stack trace on the web, and says so once
-  in every test program, as it needs an Emscripten option that no longer
-  exists.
-
-This changes the Abseil that projects built on Game Bits see, so it needs a
-follow-up in each of them.
-
 ## utfcpp update
 
 - **Layers:** third_party, base

@@ -67,15 +67,11 @@ function(gb_set_target_properties NAME)
     endif()
   endif()
 
-  # Abseil's headers use Emscripten's old version macros, which Emscripten 7
-  # deprecates. With threads, whatever uses Game Bits is built with -pthread,
-  # as Game Bits is.
-  if (EMSCRIPTEN)
-    target_compile_options(${NAME} PUBLIC -Wno-deprecated-pragma)
-    if (GB_WEB_THREADS)
-      target_compile_options(${NAME} PUBLIC -pthread)
-      target_link_options(${NAME} PUBLIC -pthread)
-    endif()
+  # With threads, whatever uses Game Bits is built with -pthread, as Game Bits
+  # is.
+  if (EMSCRIPTEN AND GB_WEB_THREADS)
+    target_compile_options(${NAME} PUBLIC -pthread)
+    target_link_options(${NAME} PUBLIC -pthread)
   endif()
 
   if (CMAKE_CXX_COMPILER_ID MATCHES "MSVC")
