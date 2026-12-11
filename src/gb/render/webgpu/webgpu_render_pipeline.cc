@@ -193,7 +193,7 @@ bool WebGpuRenderPipeline::Init(WebGpuBindingLayout* binding_layout,
 }
 
 wgpu::RenderPipeline WebGpuRenderPipeline::Get(const WebGpuPassKind& kind) {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   auto [it, inserted] = pipelines_.try_emplace(kind);
   if (inserted) {
     it->second = CreatePipeline(kind);

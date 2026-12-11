@@ -104,7 +104,7 @@ std::vector<Vertex> TestMeshPoolBuffers::GetVertices(int offset,
                                                      int count) const {
   CHECK_EQ(static_cast<int>(sizeof(Vertex)), vertex_size_);
   std::vector<Vertex> vertices(count);
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   CopyBytes(vertices_, vertex_size_, offset, count, vertices.data());
   return vertices;
 }
@@ -114,7 +114,7 @@ std::vector<Index> TestMeshPoolBuffers::GetIndices(int offset,
                                                    int count) const {
   CHECK_EQ(static_cast<int>(sizeof(Index)), index_size_);
   std::vector<Index> indices(count);
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   CopyBytes(indices_, index_size_, offset, count, indices.data());
   return indices;
 }

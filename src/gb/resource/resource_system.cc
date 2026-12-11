@@ -26,7 +26,7 @@ std::unique_ptr<ResourceSystem> ResourceSystem::Create() {
 ResourceSystem::ResourceSystem() {
   // To minimize the chance of any resource collisions across runs, the initial
   // resource ID is based on both time and randomness.
-  absl::WriterMutexLock lock(&mutex_);
+  absl::WriterMutexLock lock(mutex_);
   uint64_t random_part = std::random_device()();
   uint64_t time_part = absl::ToUnixSeconds(absl::Now());
   next_resource_id_ = ((time_part << 32) | ((random_part & 0xFFFF) << 16)) + 1;
@@ -36,7 +36,7 @@ ResourceSystem::~ResourceSystem() {
   absl::flat_hash_map<TypeKey*, ResourceTypeInfo> types;
   Resources resources;
   {
-    absl::WriterMutexLock lock(&mutex_);
+    absl::WriterMutexLock lock(mutex_);
     types.swap(types_);
     resources.swap(resources_);
   }
@@ -63,7 +63,7 @@ bool ResourceSystem::DoRegister(std::initializer_list<TypeKey*> types,
     return false;
   }
 
-  absl::WriterMutexLock lock(&mutex_);
+  absl::WriterMutexLock lock(mutex_);
 
   // If any of the types are already registered, or their names are used by
   // other types, then fail registration for all types.
@@ -141,7 +141,7 @@ bool ResourceSystem::ReserveResourceName(ResourceInternal, TypeKey* type,
                                          ResourceId id, const std::string& name,
                                          bool* added) {
   *added = false;
-  absl::WriterMutexLock lock(&mutex_);
+  absl::WriterMutexLock lock(mutex_);
   auto type_it = types_.find(type);
   if (type_it == types_.end()) {
     return false;
@@ -154,7 +154,7 @@ bool ResourceSystem::ReserveResourceName(ResourceInternal, TypeKey* type,
 void ResourceSystem::ReleaseResourceName(ResourceInternal, TypeKey* type,
                                          ResourceId id,
                                          const std::string& name) {
-  absl::WriterMutexLock lock(&mutex_);
+  absl::WriterMutexLock lock(mutex_);
   auto type_it = types_.find(type);
   if (type_it == types_.end()) {
     return;
@@ -174,7 +174,7 @@ void ResourceSystem::ReleaseResourceName(ResourceInternal, TypeKey* type,
 
 void ResourceSystem::ApplyResourceName(ResourceInternal, TypeKey* type,
                                        ResourceId id, const std::string& name) {
-  absl::WriterMutexLock lock(&mutex_);
+  absl::WriterMutexLock lock(mutex_);
   auto type_it = types_.find(type);
   if (type_it == types_.end()) {
     return;
@@ -207,7 +207,7 @@ ResourcePtr<Resource> ResourceSystem::DoLoad(TypeKey* type,
 
   // Look up the resource first, to see if it is already loaded.
   {
-    absl::ReaderMutexLock lock(&mutex_);
+    absl::ReaderMutexLock lock(mutex_);
     ResourceId id = DoGetResourceIdFromName(type, name);
     if (id != 0) {
       return DoFind(type, id);
@@ -217,7 +217,7 @@ ResourcePtr<Resource> ResourceSystem::DoLoad(TypeKey* type,
   std::string name_string(name.data(), name.size());
   Loader* loader = nullptr;
   {
-    absl::WriterMutexLock lock(&mutex_);
+    absl::WriterMutexLock lock(mutex_);
     auto it = types_.find(type);
     if (it == types_.end()) {
       return nullptr;
@@ -234,7 +234,7 @@ ResourcePtr<Resource> ResourceSystem::DoLoad(TypeKey* type,
   ResourcePtr<Resource> resource = (*loader)(context.GetContext(), type, name);
 
   {
-    absl::WriterMutexLock lock(&mutex_);
+    absl::WriterMutexLock lock(mutex_);
     auto it = types_.find(type);
     CHECK(it != types_.end())
         << "Resource manager deleted during resource load";
@@ -260,7 +260,7 @@ ResourcePtr<Resource> ResourceSystem::DoLoad(TypeKey* type,
 void ResourceSystem::RemoveManager(ResourceInternal, ResourceManager* manager) {
   std::vector<Resource*> resources;
   {
-    absl::WriterMutexLock lock(&mutex_);
+    absl::WriterMutexLock lock(mutex_);
     resources.reserve(resources_.size());
     absl::flat_hash_set<TypeKey*> types;
     for (const auto& [type, type_info] : types_) {
@@ -290,7 +290,7 @@ void ResourceSystem::RemoveManager(ResourceInternal, ResourceManager* manager) {
                  << " still referenced in ResourceManager destructor.";
 
       // Force the removal anyway, as the manager is gone.
-      absl::WriterMutexLock lock(&mutex_);
+      absl::WriterMutexLock lock(mutex_);
       resources_.erase(
           {resource->GetResourceType(), resource->GetResourceId()});
     }
@@ -298,14 +298,14 @@ void ResourceSystem::RemoveManager(ResourceInternal, ResourceManager* manager) {
 }
 
 void ResourceSystem::AddResource(ResourceInternal, Resource* resource) {
-  absl::WriterMutexLock lock(&mutex_);
+  absl::WriterMutexLock lock(mutex_);
   resources_[{resource->GetResourceType(), resource->GetResourceId()}] =
       resource;
 }
 
 void ResourceSystem::RemoveResource(ResourceInternal, TypeKey* type,
                                     ResourceId id) {
-  absl::WriterMutexLock lock(&mutex_);
+  absl::WriterMutexLock lock(mutex_);
   if (resources_.erase({type, id}) == 0) {
     // This can happen legitimately during system destruction, as the resources
     // are removed explicitly.
@@ -327,7 +327,7 @@ void ResourceSystem::RemoveResource(ResourceInternal, TypeKey* type,
 void ResourceSystem::ReleaseResource(ResourceInternal, Resource* resource) {
   ReleaseHandler* release_handler = nullptr;
   {
-    absl::ReaderMutexLock lock(&mutex_);
+    absl::ReaderMutexLock lock(mutex_);
     auto it = types_.find(resource->GetResourceType());
     if (it == types_.end()) {
       LOG(ERROR)
@@ -343,7 +343,7 @@ void ResourceSystem::ReleaseResource(ResourceInternal, Resource* resource) {
 
 ResourceEntry ResourceSystem::NewResourceEntry(ResourceInternal, TypeKey* type,
                                                ResourceId id) {
-  absl::WriterMutexLock lock(&mutex_);
+  absl::WriterMutexLock lock(mutex_);
   if (id == 0) {
     do {
       id = next_resource_id_++;
@@ -356,7 +356,7 @@ ResourceEntry ResourceSystem::NewResourceEntry(ResourceInternal, TypeKey* type,
 
 std::string_view ResourceSystem::GetResourceName(ResourceInternal,
                                                  TypeKey* type, ResourceId id) {
-  absl::ReaderMutexLock lock(&mutex_);
+  absl::ReaderMutexLock lock(mutex_);
   auto it = types_.find(type);
   if (it == types_.end()) {
     return {};

@@ -31,22 +31,22 @@ TestMeshPoolBuffers::~TestMeshPoolBuffers() {
 }
 
 int TestMeshPoolBuffers::GetVertexCapacity() const {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   return static_cast<int>(vertices_.size() / vertex_size_);
 }
 
 int TestMeshPoolBuffers::GetIndexCapacity() const {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   return static_cast<int>(indices_.size() / index_size_);
 }
 
 int TestMeshPoolBuffers::GetInvalidCallCount() const {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   return invalid_call_count_;
 }
 
 void TestMeshPoolBuffers::CopyWrites() {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   for (const Write& write : writes_) {
     std::vector<uint8_t>& bytes = write.is_vertices ? vertices_ : indices_;
     std::memcpy(bytes.data() + write.offset, write.bytes.data(),
@@ -58,7 +58,7 @@ void TestMeshPoolBuffers::CopyWrites() {
 bool TestMeshPoolBuffers::WriteMesh(int vertex_offset, const void* vertices,
                                     int vertex_count, int index_offset,
                                     const void* indices, int index_count) {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   if (config_->fail_write) {
     return false;
   }
@@ -82,7 +82,7 @@ bool TestMeshPoolBuffers::WriteMesh(int vertex_offset, const void* vertices,
 }
 
 bool TestMeshPoolBuffers::Grow(int vertex_capacity, int index_capacity) {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   if (config_->fail_grow) {
     return false;
   }

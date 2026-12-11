@@ -164,7 +164,7 @@ FiberJobSystem::~FiberJobSystem() {
   const absl::Time deadline = clock_->Now() + shutdown_timeout_;
   while (job_count_.load(std::memory_order_acquire) > 0) {
     if (clock_->Now() >= deadline) {
-      absl::MutexLock lock(&named_jobs_mutex_);
+      absl::MutexLock lock(named_jobs_mutex_);
       LOG(FATAL) << "FiberJobSystem was destroyed with "
                  << job_count_.load(std::memory_order_acquire)
                  << " jobs that did not finish within " << shutdown_timeout_
@@ -470,7 +470,7 @@ void FiberJobSystem::RunJob(Fiber fiber, Job* job) {
 
 void FiberJobSystem::EndJob(Job* job) {
   if (set_fiber_names_) {
-    absl::MutexLock lock(&named_jobs_mutex_);
+    absl::MutexLock lock(named_jobs_mutex_);
     named_jobs_.erase(job);
   }
   job_allocator_.Delete(job);
@@ -505,7 +505,7 @@ bool FiberJobSystem::DoRun(std::string_view name, JobCounter* counter,
   }
   job_count_.fetch_add(1, std::memory_order_relaxed);
   if (set_fiber_names_) {
-    absl::MutexLock lock(&named_jobs_mutex_);
+    absl::MutexLock lock(named_jobs_mutex_);
     named_jobs_.insert(job);
   }
   if (profiler_ != nullptr) {

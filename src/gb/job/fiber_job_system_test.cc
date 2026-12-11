@@ -162,7 +162,7 @@ TEST_P(FiberJobSystemTest, JobThreadsHaveTheirPlacedAffinities) {
   for (int i = 0; i < thread_count; ++i) {
     EXPECT_TRUE(job_system_->Run([&] {
       {
-        absl::MutexLock lock(&mutex);
+        absl::MutexLock lock(mutex);
         affinities.push_back(GetThreadAffinity(GetThisThread()));
         if (static_cast<int>(affinities.size()) == thread_count) {
           all_started.Notify();

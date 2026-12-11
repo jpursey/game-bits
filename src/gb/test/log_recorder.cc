@@ -23,7 +23,7 @@ LogRecorder::~LogRecorder() {
 }
 
 std::vector<LogRecorder::Message> LogRecorder::TakeMessages() {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   return std::exchange(messages_, {});
 }
 
@@ -31,7 +31,7 @@ void LogRecorder::Sink::Send(const absl::LogEntry& entry) {
   if (entry.log_severity() < recorder_->min_severity_) {
     return;
   }
-  absl::MutexLock lock(&recorder_->mutex_);
+  absl::MutexLock lock(recorder_->mutex_);
   recorder_->messages_.push_back({.severity = entry.log_severity(),
                                   .file = std::string(entry.source_filename()),
                                   .line = entry.source_line(),

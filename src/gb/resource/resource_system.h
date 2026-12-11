@@ -231,14 +231,14 @@ inline bool ResourceSystem::Register(ResourceManager* manager) {
 }
 
 inline TypeKey* ResourceSystem::GetResourceType(std::string_view type_name) {
-  absl::ReaderMutexLock lock(&mutex_);
+  absl::ReaderMutexLock lock(mutex_);
   auto it = type_names_.find(type_name);
   return it != type_names_.end() ? it->second : nullptr;
 }
 
 template <typename Type>
 ResourcePtr<Type> ResourceSystem::Get(ResourceId id) {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   Resource* resource = DoGet(TypeKey::Get<Type>(), id);
   return static_cast<Type*>(resource);
 }
@@ -246,9 +246,9 @@ ResourcePtr<Type> ResourceSystem::Get(ResourceId id) {
 template <typename Type>
 Type* ResourceSystem::Get(ResourceSet* set, ResourceId id,
                           bool get_dependencies) {
-  mutex_.Lock();
+  mutex_.lock();
   Type* resource = static_cast<Type*>(DoGet(set, TypeKey::Get<Type>(), id));
-  mutex_.Unlock();
+  mutex_.unlock();
   if (get_dependencies) {
     DoAddDependencies(set, resource);
   }
@@ -257,7 +257,7 @@ Type* ResourceSystem::Get(ResourceSet* set, ResourceId id,
 
 template <typename Type>
 ResourcePtr<Type> ResourceSystem::Get(std::string_view name) {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   TypeKey* type = TypeKey::Get<Type>();
   ResourceId id = DoGetResourceIdFromName(type, name);
   Resource* resource = DoGet(type, id);
@@ -267,11 +267,11 @@ ResourcePtr<Type> ResourceSystem::Get(std::string_view name) {
 template <typename Type>
 Type* ResourceSystem::Get(ResourceSet* set, std::string_view name,
                           bool get_dependencies) {
-  mutex_.Lock();
+  mutex_.lock();
   TypeKey* type = TypeKey::Get<Type>();
   ResourceId id = DoGetResourceIdFromName(type, name);
   Type* resource = static_cast<Type*>(DoGet(set, type, id));
-  mutex_.Unlock();
+  mutex_.unlock();
   if (get_dependencies) {
     DoAddDependencies(set, resource);
   }
@@ -313,21 +313,19 @@ inline Type* ResourceSystem::Load(ResourceSet* set, std::string_view name,
 inline ResourceId ResourceSystem::GetResourceIdFromName(ResourceInternal,
                                                         TypeKey* type,
                                                         std::string_view name) {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   return DoGetResourceIdFromName(type, name);
 }
 
-inline void ResourceSystem::ResourceLock(ResourceInternal) {
-  mutex_.WriterLock();
-}
+inline void ResourceSystem::ResourceLock(ResourceInternal) { mutex_.lock(); }
 
 inline void ResourceSystem::ResourceUnlock(ResourceInternal) {
-  mutex_.WriterUnlock();
+  mutex_.unlock();
 }
 
 inline Resource* ResourceSystem::Find(ResourceInternal, TypeKey* type,
                                       ResourceId id) {
-  absl::ReaderMutexLock lock(&mutex_);
+  absl::ReaderMutexLock lock(mutex_);
   return DoFind(type, id);
 }
 

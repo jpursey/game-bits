@@ -41,7 +41,7 @@ class FileSink final : public absl::LogSink {
         absl::FormatTime("%m%d %H:%M:%E6S", entry.timestamp(), time_zone_),
         entry.tid(), entry.source_basename(), entry.source_line(),
         entry.text_message());
-    absl::MutexLock lock(&mutex_);
+    absl::MutexLock lock(mutex_);
     std::fwrite(line.data(), 1, line.size(), file_);
     std::fflush(file_);
   }

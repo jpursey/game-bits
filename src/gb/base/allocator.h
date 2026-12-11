@@ -95,12 +95,12 @@ class TsAllocator : public BaseAllocator {
 
   using Allocator::Alloc;
   void* Alloc(size_t size, size_t align) override {
-    absl::MutexLock lock(&mutex_);
+    absl::MutexLock lock(mutex_);
     return BaseAllocator::Alloc(size, align);
   }
 
   void Free(void* ptr) override {
-    absl::MutexLock lock(&mutex_);
+    absl::MutexLock lock(mutex_);
     BaseAllocator::Free(ptr);
   }
 

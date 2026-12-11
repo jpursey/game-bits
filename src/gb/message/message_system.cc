@@ -40,7 +40,7 @@ std::unique_ptr<MessageSystem> MessageSystem::DoCreate(
     system->system_dispatcher_ = dispatcher;
   }
 
-  absl::MutexLock lock(&system->mutex_);
+  absl::MutexLock lock(system->mutex_);
   auto& endpoint_info = system->endpoints_[kBroadcastMessageEndpointId];
   endpoint_info = std::make_unique<EndpointInfo>();
   endpoint_info->name = "BroadcastChannel";
@@ -64,7 +64,7 @@ std::unique_ptr<MessageEndpoint> MessageSystem::CreateEndpoint(
     return nullptr;
   }
 
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   auto endpoint_id = next_endpoint_id_++;
   auto endpoint =
       absl::WrapUnique(new MessageEndpoint({}, this, endpoint_id, name));
@@ -80,12 +80,12 @@ std::unique_ptr<MessageEndpoint> MessageSystem::CreateEndpoint(
 }
 
 void MessageSystem::RemoveEndpoint(MessageInternal, MessageEndpoint* endpoint) {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   EraseEndpoint(endpoints_.find(endpoint->GetId()));
 }
 
 MessageEndpointId MessageSystem::AddChannel(std::string_view name) {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   auto endpoint_id = next_endpoint_id_++;
   auto& endpoint_info = endpoints_[endpoint_id];
   endpoint_info = std::make_unique<EndpointInfo>();
@@ -97,7 +97,7 @@ bool MessageSystem::RemoveChannel(MessageEndpointId channel_id) {
   if (channel_id == kBroadcastMessageEndpointId) {
     return false;
   }
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   auto it = endpoints_.find(channel_id);
   if (it == endpoints_.end() || !it->second->is_channel) {
     return false;
@@ -126,7 +126,7 @@ void MessageSystem::EraseEndpoint(Endpoints::iterator it) {
 
 MessageEndpointType MessageSystem::GetEndpointType(
     MessageEndpointId endpoint_id) {
-  absl::ReaderMutexLock lock(&mutex_);
+  absl::ReaderMutexLock lock(mutex_);
   auto it = endpoints_.find(endpoint_id);
   if (it == endpoints_.end()) {
     return MessageEndpointType::kInvalid;
@@ -137,7 +137,7 @@ MessageEndpointType MessageSystem::GetEndpointType(
 
 bool MessageSystem::Subscribe(MessageInternal, MessageEndpointId source,
                               MessageEndpointId subscriber) {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   auto source_it = endpoints_.find(source);
   if (source_it == endpoints_.end()) {
     return false;
@@ -153,7 +153,7 @@ bool MessageSystem::Subscribe(MessageInternal, MessageEndpointId source,
 
 void MessageSystem::Unsubscribe(MessageInternal, MessageEndpointId source,
                                 MessageEndpointId subscriber) {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   auto subscriber_it = endpoints_.find(subscriber);
   if (subscriber_it == endpoints_.end() ||
       subscriber_it->second->subscriptions.erase(source) == 0) {
@@ -166,7 +166,7 @@ void MessageSystem::Unsubscribe(MessageInternal, MessageEndpointId source,
 
 bool MessageSystem::IsSubscribed(MessageInternal, MessageEndpointId source,
                                  MessageEndpointId subscriber) {
-  absl::ReaderMutexLock lock(&mutex_);
+  absl::ReaderMutexLock lock(mutex_);
   auto subscriber_it = endpoints_.find(subscriber);
   return subscriber_it != endpoints_.end() &&
          subscriber_it->second->subscriptions.contains(source);
@@ -185,7 +185,7 @@ bool MessageSystem::DoSend(MessageInternal, MessageEndpointId from,
   absl::InlinedVector<MessageDispatcher*, 2> dispatchers;
   Receivers receivers;
   {
-    absl::ReaderMutexLock lock(&mutex_);
+    absl::ReaderMutexLock lock(mutex_);
     if (!endpoints_.contains(to)) {
       return false;
     }
@@ -212,7 +212,7 @@ void MessageSystem::DoDispatch(MessageInternal, MessageDispatcher* dispatcher,
   // message was sent.
   Receivers receivers;
   {
-    absl::ReaderMutexLock lock(&mutex_);
+    absl::ReaderMutexLock lock(mutex_);
     for (const EndpointInfo* receiver : FindReceivers(to)) {
       if (receiver->dispatcher == dispatcher) {
         receivers.push_back(receiver->endpoint);

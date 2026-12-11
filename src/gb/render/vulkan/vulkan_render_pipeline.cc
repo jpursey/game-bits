@@ -42,7 +42,7 @@ VulkanRenderPipeline::VulkanRenderPipeline(VulkanBackend* backend,
 
 VulkanRenderPipeline::~VulkanRenderPipeline() {
   auto* gc = backend_->GetGarbageCollector();
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   for (const auto& [layout, pipeline] : pipelines_) {
     gc->Dispose(pipeline);
   }
@@ -50,7 +50,7 @@ VulkanRenderPipeline::~VulkanRenderPipeline() {
 }
 
 vk::Pipeline VulkanRenderPipeline::Get(const VulkanRenderPassInfo& pass) {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   auto [it, inserted] = pipelines_.try_emplace(pass.layout);
   if (inserted) {
     it->second = CreatePipeline(pass);

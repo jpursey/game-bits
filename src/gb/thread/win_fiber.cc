@@ -85,7 +85,7 @@ std::string ToString(Fiber fiber) ABSL_LOCKS_EXCLUDED(fiber->mutex) {
   if (fiber == nullptr) {
     return "null";
   }
-  absl::MutexLock lock(&fiber->mutex);
+  absl::MutexLock lock(fiber->mutex);
   return absl::StrFormat("%s(%s:%p)", fiber->name,
                          (fiber->win_fiber != 0 ? "active" : "complete"),
                          fiber->thread_win_fiber);
@@ -107,7 +107,7 @@ void ReleasePrevFiber() {
     return;
   }
   ::TlsSetValue(index, nullptr);
-  absl::MutexLock lock(&fiber->mutex);
+  absl::MutexLock lock(fiber->mutex);
   fiber->thread = nullptr;
   fiber->thread_win_fiber = nullptr;
   if (fiber->exited) {
@@ -136,10 +136,10 @@ void RunFiberMain(Fiber fiber) {
   // we need clean up the fiber state and switch to a thread-based fiber to
   // shutdown (ending the thread).
   GB_FIBER_LOG << "Exiting fiber " << ToString(fiber);
-  fiber->mutex.Lock();
+  fiber->mutex.lock();
   fiber->exited = true;
   WinFiber thread_win_fiber = fiber->thread_win_fiber;
-  fiber->mutex.Unlock();
+  fiber->mutex.unlock();
 
   SetPrevFiber(fiber);
   ::SwitchToFiber(thread_win_fiber);
@@ -159,7 +159,7 @@ void FiberStartRoutineFromThread(void* param) {
 
   // Notify *after* setting the thread to running, so there is no race condition
   // on 'running' being true.
-  fiber->mutex.Lock();
+  fiber->mutex.lock();
   ++g_running_count;
   fiber->thread = GetThisThread();
   fiber->thread_win_fiber = start_info->thread_win_fiber;
@@ -168,7 +168,7 @@ void FiberStartRoutineFromThread(void* param) {
   if (fiber->set_thread_name) {
     SetThreadName(fiber->thread, fiber->name);
   }
-  fiber->mutex.Unlock();
+  fiber->mutex.unlock();
   GB_FIBER_LOG << "Attached thread to fiber " << ToString(fiber);
   start_info->error = ERROR_SUCCESS;
   start_info->started.Notify();  // start_info is deleted after this call.
@@ -194,9 +194,9 @@ void FiberThreadStartRoutine(void* param) {
   // Switch to the fiber specified in the start info.
   Fiber fiber = start_info->fiber;
   WinFiber next_win_fiber;
-  fiber->mutex.Lock();
+  fiber->mutex.lock();
   next_win_fiber = fiber->win_fiber;
-  fiber->mutex.Unlock();
+  fiber->mutex.unlock();
   ::SwitchToFiber(next_win_fiber);
 
   // A fiber exited on this thread. At this point, start_info is long gone and
@@ -266,16 +266,16 @@ std::vector<FiberThread> CreateFiberThreads(
 Fiber CreateFiber(FiberOptions options, uint32_t stack_size, void* user_data,
                   FiberMain fiber_main) {
   Fiber fiber = new FiberType(options, user_data, fiber_main);
-  fiber->mutex.Lock();
+  fiber->mutex.lock();
   fiber->win_fiber = ::CreateFiberEx(stack_size, 0, FIBER_FLAG_FLOAT_SWITCH,
                                      FiberStartRoutine, fiber);
   if (fiber->win_fiber == nullptr) {
-    fiber->mutex.Unlock();
+    fiber->mutex.unlock();
     LOG(ERROR) << "Failed to create fiber: " << GetWindowsError();
     delete fiber;
     return nullptr;
   }
-  fiber->mutex.Unlock();
+  fiber->mutex.unlock();
   GB_FIBER_LOG << "Created fiber " << ToString(fiber);
   return fiber;
 }
@@ -283,13 +283,13 @@ Fiber CreateFiber(FiberOptions options, uint32_t stack_size, void* user_data,
 void DeleteFiber(Fiber fiber) {
   CHECK(fiber != nullptr) << "Cannot delete an invalid fiber";
   GB_FIBER_LOG << "Deleting fiber " << ToString(fiber);
-  fiber->mutex.Lock();
+  fiber->mutex.lock();
   CHECK(fiber->thread_win_fiber == nullptr) << "Cannot delete a running fiber";
   if (fiber->win_fiber != nullptr) {
     ::DeleteFiber(fiber->win_fiber);
     fiber->win_fiber = nullptr;
   }
-  fiber->mutex.Unlock();
+  fiber->mutex.unlock();
   delete fiber;
 }
 
@@ -299,16 +299,16 @@ bool SwitchToFiber(Fiber fiber) {
     return false;
   }
 
-  current_fiber->mutex.Lock();
+  current_fiber->mutex.lock();
   WinFiber thread_win_fiber = current_fiber->thread_win_fiber;
-  current_fiber->mutex.Unlock();
+  current_fiber->mutex.unlock();
 
   WinFiber win_fiber;
-  fiber->mutex.Lock();
+  fiber->mutex.lock();
   win_fiber = fiber->win_fiber;
   if (fiber->exited || fiber->thread_win_fiber != nullptr ||
       win_fiber == nullptr) {
-    fiber->mutex.Unlock();
+    fiber->mutex.unlock();
     return false;
   }
   fiber->thread = GetThisThread();
@@ -316,7 +316,7 @@ bool SwitchToFiber(Fiber fiber) {
   if (fiber->set_thread_name) {
     SetThreadName(GetThisThread(), fiber->name);
   }
-  fiber->mutex.Unlock();
+  fiber->mutex.unlock();
 
   GB_FIBER_LOG << "Switching thread from fiber " << ToString(current_fiber)
                << " to fiber " << ToString(fiber);
@@ -354,7 +354,7 @@ std::string_view GetFiberName(Fiber fiber) {
   if (fiber == nullptr) {
     return "null";
   }
-  absl::MutexLock lock(&fiber->mutex);
+  absl::MutexLock lock(fiber->mutex);
   return fiber->name;
 }
 
@@ -362,7 +362,7 @@ void SetFiberName(Fiber fiber, std::string_view name) {
   if (fiber == nullptr) {
     return;
   }
-  absl::MutexLock lock(&fiber->mutex);
+  absl::MutexLock lock(fiber->mutex);
   const int name_size =
       std::min(static_cast<int>(name.size()), kMaxFiberNameSize - 1);
   std::memcpy(fiber->name, name.data(), name_size);
@@ -404,7 +404,7 @@ FiberState GetFiberState(Fiber fiber) {
   if (fiber == nullptr) {
     return FiberState::kExited;
   }
-  absl::MutexLock lock(&fiber->mutex);
+  absl::MutexLock lock(fiber->mutex);
   if (fiber->thread_win_fiber != nullptr) {
     return FiberState::kRunning;
   }

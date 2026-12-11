@@ -60,7 +60,7 @@ std::string ToString(Thread thread) ABSL_LOCKS_EXCLUDED(thread->mutex) {
   if (thread == nullptr) {
     return "null";
   }
-  absl::MutexLock lock(&thread->mutex);
+  absl::MutexLock lock(thread->mutex);
   return absl::StrFormat(
       "%s(%s)", thread->name,
       (thread->joined
@@ -78,7 +78,7 @@ void ThreadStartRoutine(void* param) {
 
   bool detached = false;
   {
-    absl::MutexLock lock(&thread->mutex);
+    absl::MutexLock lock(thread->mutex);
     detached = !thread->std_thread.joinable() && !thread->joined;
     thread->exited = true;
   }
@@ -107,7 +107,7 @@ Thread CreateThread(uint64_t affinity, uint32_t stack_size, void* user_data,
                     ThreadMain thread_main) {
   Thread thread = new ThreadType(user_data, thread_main);
   {
-    absl::MutexLock lock(&thread->mutex);
+    absl::MutexLock lock(thread->mutex);
     thread->std_thread = std::thread(ThreadStartRoutine, thread);
   }
   return thread;
@@ -117,7 +117,7 @@ void JoinThread(Thread thread) {
   GB_THREAD_LOG << "Joining thread " << ToString(thread);
   std::thread std_thread;
   {
-    absl::MutexLock lock(&thread->mutex);
+    absl::MutexLock lock(thread->mutex);
     if (!thread->std_thread.joinable() || thread->joined) {
       LOG(ERROR)
           << "JoinThread called on thread that was already joined/detached";
@@ -135,7 +135,7 @@ void DetachThread(Thread thread) {
   GB_THREAD_LOG << "Detaching thread " << ToString(thread);
   bool exited = false;
   {
-    absl::MutexLock lock(&thread->mutex);
+    absl::MutexLock lock(thread->mutex);
     if (!thread->std_thread.joinable() || thread->joined) {
       LOG(ERROR)
           << "DetachThread called on thread that was already joined/detached";
@@ -157,7 +157,7 @@ std::string_view GetThreadName(Thread thread) {
   if (thread == nullptr) {
     return "null";
   }
-  absl::MutexLock lock(&thread->mutex);
+  absl::MutexLock lock(thread->mutex);
   return thread->name;
 }
 
@@ -165,7 +165,7 @@ void SetThreadName(Thread thread, std::string_view name) {
   if (thread == nullptr) {
     return;
   }
-  absl::MutexLock lock(&thread->mutex);
+  absl::MutexLock lock(thread->mutex);
   const int name_size =
       std::min(static_cast<int>(name.size()), kMaxThreadNameSize - 1);
   std::memcpy(thread->name, name.data(), name_size);

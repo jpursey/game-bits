@@ -171,7 +171,7 @@ std::unique_ptr<WebGpuBindingData> WebGpuBindingDataFactory::NewBindingData(
 }
 
 WebGpuBindingDataFactory::Slot WebGpuBindingDataFactory::AllocateSlot() {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   if (free_slots_.empty()) {
     const int64_t buffer_size = slot_size_ * slots_per_buffer_;
     wgpu::BufferDescriptor descriptor;
@@ -192,7 +192,7 @@ WebGpuBindingDataFactory::Slot WebGpuBindingDataFactory::AllocateSlot() {
 }
 
 void WebGpuBindingDataFactory::FreeSlot(Slot slot) {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   free_slots_.push_back(std::move(slot));
 }
 

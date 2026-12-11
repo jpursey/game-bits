@@ -204,7 +204,7 @@ void MessageEndpoint::SetHandler(MessageHandler<Message> callback) {
     ClearHandler<Message>();
     return;
   }
-  absl::WriterMutexLock lock(&handler_mutex_);
+  absl::WriterMutexLock lock(handler_mutex_);
   handlers_[TypeKey::Get<Message>()] = std::make_shared<GenericHandler>(
       [callback = std::move(callback)](MessageEndpointId from,
                                        const void* message) mutable {
@@ -214,7 +214,7 @@ void MessageEndpoint::SetHandler(MessageHandler<Message> callback) {
 
 template <typename Message>
 void MessageEndpoint::ClearHandler() {
-  absl::WriterMutexLock lock(&handler_mutex_);
+  absl::WriterMutexLock lock(handler_mutex_);
   handlers_.erase(TypeKey::Get<Message>());
 }
 

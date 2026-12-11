@@ -299,7 +299,7 @@ Profiler::~Profiler() {
     main_->RemoveJoinedThread(joined_index_);
   }
   {
-    absl::MutexLock lock(&joined_mutex_);
+    absl::MutexLock lock(joined_mutex_);
     for (const JoinedThread& thread : joined_threads_) {
       CHECK(thread.profiler == nullptr)
           << "A main Profiler must outlive its joined Profilers, but \""
@@ -312,7 +312,7 @@ Profiler::~Profiler() {
 }
 
 int Profiler::AddJoinedThread(Profiler* profiler, std::string_view name) {
-  absl::MutexLock lock(&joined_mutex_);
+  absl::MutexLock lock(joined_mutex_);
 
   // Numbered entries are added in the order of their numbers, so the first
   // one free has the lowest number free.
@@ -337,7 +337,7 @@ int Profiler::AddJoinedThread(Profiler* profiler, std::string_view name) {
 void Profiler::RemoveJoinedThread(int index) {
   const int point_count = ProfilePoint::GetRegisteredCount();
   const int64_t frame_number = numbers_.frame.Get();
-  absl::MutexLock lock(&joined_mutex_);
+  absl::MutexLock lock(joined_mutex_);
   JoinedThread& thread = joined_threads_[index];
   if (static_cast<int>(thread.folded.size()) < point_count) {
     thread.folded.resize(point_count);
@@ -530,7 +530,7 @@ absl::Duration Profiler::GetPointCost() const {
 }
 
 Profiler::FrameSummary Profiler::GetFrameSummary() const {
-  absl::MutexLock lock(&frame_mutex_);
+  absl::MutexLock lock(frame_mutex_);
   return DoGetFrameSummary(frame_totals_);
 }
 
@@ -627,7 +627,7 @@ void Profiler::Reset() {
   // The joined Profilers' slots are written by their threads, so rather than
   // being cleared, what they hold now is subtracted from them, and their
   // JobStats are cleared by their threads as each is next written.
-  absl::MutexLock lock(&joined_mutex_);
+  absl::MutexLock lock(joined_mutex_);
   numbers_.resets.Add(1);
   for (JoinedThread& thread : joined_threads_) {
     thread.folded.clear();
@@ -645,7 +645,7 @@ void Profiler::ResetOwn() {
   {
     // Only a threadless Profiler can be outside every timed point here while
     // a frame is in progress, on another thread.
-    absl::MutexLock lock(&frame_mutex_);
+    absl::MutexLock lock(frame_mutex_);
     CHECK(numbers_.frame.Get() == 0)
         << "A threadless Profiler can't be reset during a frame";
     frame_totals_ = {};
@@ -693,7 +693,7 @@ void Profiler::EndFrame(Timing& timing) {
 }
 
 void Profiler::OpenFrame(int64_t start_ticks, int start_core) {
-  absl::MutexLock lock(&frame_mutex_);
+  absl::MutexLock lock(frame_mutex_);
   CHECK(numbers_.frame.Get() == 0)
       << "Only one profile frame can be in progress at a time";
   numbers_.frame.Set(++last_frame_number_);
@@ -701,7 +701,7 @@ void Profiler::OpenFrame(int64_t start_ticks, int start_core) {
   current_frame_start_core_ = start_core;
 
   // Busy and idle time before the frame isn't counted.
-  absl::MutexLock joined_lock(&joined_mutex_);
+  absl::MutexLock joined_lock(joined_mutex_);
   for (JoinedThread& thread : joined_threads_) {
     if (thread.profiler != nullptr) {
       GatherThreadTicks(thread, start_ticks, /*in_frame=*/false);
@@ -713,7 +713,7 @@ void Profiler::RecordFrame(int64_t end_ticks, int end_core,
                            int64_t timed_points) {
   std::optional<FrameBreakdown> slow_frame;
   {
-    absl::MutexLock lock(&frame_mutex_);
+    absl::MutexLock lock(frame_mutex_);
 
     // A frame that ended on another thread is timed across two threads'
     // ticks, which may disagree by a little, so it is never less than zero.
@@ -760,7 +760,7 @@ Profiler::FrameBreakdown Profiler::CaptureFrame(int64_t ticks, int core,
   frame.points.resize(ProfilePoint::GetRegisteredCount());
   AddOwnFramePoints(frame_number, absl::MakeSpan(frame.points));
   {
-    absl::MutexLock lock(&joined_mutex_);
+    absl::MutexLock lock(joined_mutex_);
     frame.has_joined = !joined_threads_.empty();
     for (const JoinedThread& thread : joined_threads_) {
       if (thread.profiler != nullptr) {
@@ -881,7 +881,7 @@ int64_t Profiler::GatherThreadTicks(JoinedThread& thread, int64_t now_ticks,
 }
 
 void Profiler::AddFrameThreadTicks(int64_t end_ticks) {
-  absl::MutexLock lock(&joined_mutex_);
+  absl::MutexLock lock(joined_mutex_);
   for (JoinedThread& thread : joined_threads_) {
     int64_t ticks = thread.left_busy_ticks;
     thread.left_busy_ticks = 0;
@@ -907,7 +907,7 @@ std::string Profiler::GetReport() const {
   });
   FrameTotals frames;
   {
-    absl::MutexLock lock(&frame_mutex_);
+    absl::MutexLock lock(frame_mutex_);
     frames = frame_totals_;
   }
   std::string report;
@@ -1004,7 +1004,7 @@ void Profiler::AppendThreads(std::string& report,
   };
   std::vector<ThreadBusy> threads;
   {
-    absl::MutexLock lock(&joined_mutex_);
+    absl::MutexLock lock(joined_mutex_);
     if (joined_threads_.empty()) {
       return;
     }
@@ -1281,7 +1281,7 @@ int Profiler::FindIndex(std::string_view name,
 
 std::vector<Profiler::PointTotals> Profiler::GatherPointTotals() const {
   std::vector<PointTotals> totals = GatherOwnTotals();
-  absl::MutexLock lock(&joined_mutex_);
+  absl::MutexLock lock(joined_mutex_);
   for (const JoinedThread& thread : joined_threads_) {
     // Points may be registered while this runs, so the totals of threads that
     // have left can cover more points than `totals` does, or fewer.
@@ -1338,7 +1338,7 @@ void Profiler::AddPointTotals(PointTotals& totals, const PointTotals& thread) {
 
 std::vector<Profiler::JobTotals> Profiler::GatherJobTotals() const {
   std::vector<JobTotals> totals(ProfilePoint::GetRegisteredCount());
-  absl::MutexLock lock(&joined_mutex_);
+  absl::MutexLock lock(joined_mutex_);
   const int64_t resets = frame_profiler_->numbers_.resets.Get();
   AddOwnJobTotals(resets, absl::MakeSpan(totals));
   for (const JoinedThread& thread : joined_threads_) {
@@ -1416,7 +1416,7 @@ Profiler::PointTotals Profiler::FindPointTotals(
 Profiler::FrameBreakdown::Point Profiler::FindSlowestFramePoint(
     std::string_view name, absl::Span<const ProfilePoint::Kind> kinds) const {
   const int index = FindIndex(name, kinds);
-  absl::MutexLock lock(&frame_mutex_);
+  absl::MutexLock lock(frame_mutex_);
   for (const FrameBreakdown::Point& point : frame_totals_.slowest.points) {
     if (point.index == index) {
       return point;

@@ -81,7 +81,7 @@ std::string QuotePilotText(std::string_view text) {
 //==============================================================================
 
 std::vector<std::string> StepPilot::ErrorLog::TakeErrors() {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   return std::exchange(errors_, {});
 }
 
@@ -90,7 +90,7 @@ void StepPilot::ErrorLog::Send(const absl::LogEntry& entry) {
     return;
   }
   std::string error(entry.text_message());
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   errors_.push_back(std::move(error));
 }
 

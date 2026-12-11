@@ -114,7 +114,7 @@ wgpu::Buffer WebGpuMeshPoolBuffers::CreateBuffer(wgpu::BufferUsage usage,
 bool WebGpuMeshPoolBuffers::WriteMesh(int vertex_offset, const void* vertices,
                                       int vertex_count, int index_offset,
                                       const void* indices, int index_count) {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   if (vertex_offset < 0 || vertex_count < 0 ||
       vertex_offset > vertex_capacity_ - vertex_count || index_offset < 0 ||
       index_count < 0 || index_offset > index_capacity_ - index_count) {
@@ -149,7 +149,7 @@ bool WebGpuMeshPoolBuffers::Grow(int vertex_capacity, int index_capacity) {
 
   // The buffers are made as the frame ends, so this only takes the
   // capacities. The bigger capacities are kept.
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   vertex_capacity_ = std::max(vertex_capacity_, vertex_capacity);
   index_capacity_ = std::max(index_capacity_, index_capacity);
   const int64_t index_bytes = GetIndexBytes(index_capacity_);
@@ -171,7 +171,7 @@ bool WebGpuMeshPoolBuffers::CanReuse(uint64_t ticket) const {
 }
 
 void WebGpuMeshPoolBuffers::WritePending(const wgpu::Queue& queue) {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   ApplyGrowth(queue);
   for (const VertexWrite& write : vertex_writes_) {
     queue.WriteBuffer(buffers_->vertices, static_cast<uint64_t>(write.offset),

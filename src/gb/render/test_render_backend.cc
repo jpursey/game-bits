@@ -24,12 +24,12 @@ void TestRenderBackend::State::ResetState() {
 }
 
 void TestRenderBackend::AddMeshPoolBuffers(TestMeshPoolBuffers* buffers) {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   mesh_pool_buffers_.push_back(buffers);
 }
 
 void TestRenderBackend::RemoveMeshPoolBuffers(TestMeshPoolBuffers* buffers) {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   std::erase(mesh_pool_buffers_, buffers);
 }
 
@@ -267,7 +267,7 @@ void TestRenderBackend::EndFrame(RenderInternal) {
   }
   state_->rendering = false;
   {
-    absl::MutexLock lock(&mutex_);
+    absl::MutexLock lock(mutex_);
     for (TestMeshPoolBuffers* buffers : mesh_pool_buffers_) {
       buffers->CopyWrites();
     }

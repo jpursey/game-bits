@@ -19,8 +19,8 @@ Context& Context::operator=(Context&& other) {
     return *this;
   }
   {
-    absl::WriterMutexLock other_lock(&other.mutex_);
-    absl::WriterMutexLock this_lock(&mutex_);
+    absl::WriterMutexLock other_lock(other.mutex_);
+    absl::WriterMutexLock this_lock(mutex_);
     parent_ = std::exchange(other.parent_, nullptr);
     std::swap(values_, other.values_);
     std::swap(names_, other.names_);
@@ -39,7 +39,7 @@ void Context::SetImpl(std::string_view name, TypeInfo* type, void* new_value,
   auto key = std::make_tuple(name, type->Key());
   Value* stored_value = nullptr;
 
-  mutex_.WriterLock();
+  mutex_.lock();
   auto it = values_.find(key);
   if (it != values_.end()) {
     // The value already exists. If we are replacing with null, then we erase
@@ -55,7 +55,7 @@ void Context::SetImpl(std::string_view name, TypeInfo* type, void* new_value,
       }
       values_.erase(it);
 
-      mutex_.WriterUnlock();
+      mutex_.unlock();
       if (delete_value != nullptr) {
         delete_type->Destroy(delete_value);
       }
@@ -67,12 +67,12 @@ void Context::SetImpl(std::string_view name, TypeInfo* type, void* new_value,
     if (!name.empty()) {
       auto name_it = names_.find(name);
       if (name_it != names_.end()) {
-        mutex_.WriterUnlock();
+        mutex_.unlock();
         SetImpl(name, name_it->second, nullptr, false);
         return;
       }
     }
-    mutex_.WriterUnlock();
+    mutex_.unlock();
     return;
   } else {
     // We are adding a new value!
@@ -82,7 +82,7 @@ void Context::SetImpl(std::string_view name, TypeInfo* type, void* new_value,
       // same name.
       auto name_it = names_.find(name);
       if (name_it != names_.end()) {
-        mutex_.WriterUnlock();
+        mutex_.unlock();
         SetImpl(name, name_it->second, nullptr, false);
         SetImpl(name, type, new_value, owned);
         return;
@@ -106,7 +106,7 @@ void Context::SetImpl(std::string_view name, TypeInfo* type, void* new_value,
   stored_value->value = new_value;
   stored_value->owned = owned;
 
-  mutex_.WriterUnlock();
+  mutex_.unlock();
   if (delete_value != nullptr) {
     delete_type->Destroy(delete_value);
   }
@@ -128,7 +128,7 @@ void* Context::ReleaseImpl(std::string_view name, TypeInfo* type) {
 void Context::Reset() {
   Values old_values;
   {
-    absl::WriterMutexLock lock(&mutex_);
+    absl::WriterMutexLock lock(mutex_);
     names_.clear();
     old_values = std::exchange(values_, {});
   }

@@ -137,7 +137,7 @@ std::unique_ptr<RawFile> FolderFileProtocol::DoOpenFile(
 
 std::string FolderFileProtocol::DoGetCurrentPath(
     std::string_view protocol_name) {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   return current_path_;
 }
 
@@ -146,7 +146,7 @@ bool FolderFileProtocol::DoSetCurrentPath(std::string_view protocol_name,
   if (DoGetPathInfo(protocol_name, path).type != PathType::kFolder) {
     return false;
   }
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   current_path_ = path;
   return true;
 }

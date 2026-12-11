@@ -110,7 +110,7 @@ int64_t MemoryFileProtocol::MemoryFile::Write(const void* buffer,
   if (size <= 0) {
     return 0;
   }
-  absl::MutexLock node_lock(&node->mutex);
+  absl::MutexLock node_lock(node->mutex);
   if (position_ + size > static_cast<int64_t>(node->contents.size())) {
     node->contents.resize(position_ + size);
     node->size = position_ + size;
@@ -138,7 +138,7 @@ int64_t MemoryFileProtocol::MemoryFile::Read(void* buffer, int64_t size) {
     position_ = -1;
     return -1;
   }
-  absl::MutexLock node_lock(&node->mutex);
+  absl::MutexLock node_lock(node->mutex);
 
   // Another open file may have emptied the node, leaving this one's position
   // past the end.
@@ -173,17 +173,17 @@ std::vector<std::string> MemoryFileProtocol::GetDefaultNames() const {
 
 void MemoryFileProtocol::Lock(LockType type) ABSL_NO_THREAD_SAFETY_ANALYSIS {
   if (type == LockType::kQuery) {
-    mutex_.ReaderLock();
+    mutex_.lock_shared();
   } else {
-    mutex_.WriterLock();
+    mutex_.lock();
   }
 }
 
 void MemoryFileProtocol::Unlock(LockType type) ABSL_NO_THREAD_SAFETY_ANALYSIS {
   if (type == LockType::kQuery) {
-    mutex_.ReaderUnlock();
+    mutex_.unlock_shared();
   } else {
-    mutex_.WriterUnlock();
+    mutex_.unlock();
   }
 }
 
@@ -310,7 +310,7 @@ std::unique_ptr<RawFile> MemoryFileProtocol::BasicOpenFile(
     return nullptr;
   }
   if (flags.IsSet(FileFlag::kReset)) {
-    absl::MutexLock node_lock(&node->mutex);
+    absl::MutexLock node_lock(node->mutex);
     node->contents.clear();
     node->size = 0;
     node->SetModifiedTime(clock_->Now());

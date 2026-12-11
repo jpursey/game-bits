@@ -249,7 +249,7 @@ void LogCounter::Send(const absl::LogEntry& entry) {
   if (entry.log_severity() < absl::LogSeverity::kWarning) {
     return;
   }
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   if (entry.log_severity() == absl::LogSeverity::kWarning) {
     ++counts_.warnings;
   } else {
@@ -263,12 +263,12 @@ void LogCounter::Send(const absl::LogEntry& entry) {
 }
 
 LogCounter::Counts LogCounter::GetCounts() const {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   return counts_;
 }
 
 void LogCounter::Reset() {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   counts_ = {};
 }
 

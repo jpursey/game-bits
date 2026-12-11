@@ -19,7 +19,7 @@ MessageEndpoint::MessageEndpoint(MessageInternal, MessageSystem* system,
 
 MessageEndpoint::~MessageEndpoint() {
   {
-    absl::MutexLock lock(&handler_mutex_);
+    absl::MutexLock lock(handler_mutex_);
     CHECK(!calling_handler_ || calling_thread_ != std::this_thread::get_id())
         << "Deleting endpoint within its own handler.";
   }
@@ -60,7 +60,7 @@ bool MessageEndpoint::IsSubscribed(MessageEndpointId endpoint) const {
 
 void MessageEndpoint::Receive(MessageInternal, MessageEndpointId from,
                               TypeInfo* type, const void* message) {
-  absl::WriterMutexLock lock(&handler_mutex_);
+  absl::WriterMutexLock lock(handler_mutex_);
   if (calling_handler_) {
     queued_messages_.emplace_back(from, type, type->Clone(message));
     return;
@@ -91,10 +91,10 @@ void MessageEndpoint::CallHandler(MessageEndpointId from, TypeInfo* type,
   // lock is taken again.
   std::shared_ptr<GenericHandler> handler = it->second;
   calling_handler_ = true;
-  handler_mutex_.Unlock();
+  handler_mutex_.unlock();
   (*handler)(from, message);
   handler.reset();
-  handler_mutex_.Lock();
+  handler_mutex_.lock();
   calling_handler_ = false;
 }
 
