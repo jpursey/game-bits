@@ -2070,6 +2070,10 @@ TEST_F(GameStateMachineTest, NullTraceHandlersAreIgnored) {
   state_machine_->AddTraceHandler(nullptr);
   state_machine_->Update(absl::Milliseconds(1));
   EXPECT_EQ(trace_count, 1);
+
+  // The state machine traces as it is destroyed, and its handler counts in
+  // trace_count, so it is destroyed while trace_count is still in scope.
+  state_machine_.reset();
 }
 
 TEST_F(GameStateMachineTest, StatesShutDownCleanlyAtStateMachineDestruction) {
