@@ -403,6 +403,10 @@ Beyond the Google C++ style guide
   and similar statements, even when the body is a single statement. This keeps
   crash callstacks accurate to the line, and lets breakpoints be set on the body
   separately from the condition.
+- Outside tests, don't use a macro that returns from the function using it,
+  such as `ABSL_RETURN_IF_ERROR` or `ASSIGN_OR_RETURN`. Write the check and the
+  `return` out, so the early exit is visible and a breakpoint can be set on it.
+  In a test, such a macro only ends the test, so it may be used there.
 - A condition (of `if`, `while`, `for`, `?:`, and the like) is a `bool`
   expression, written out. It is never a declaration or an assignment
   (`if (auto* x = Find())`, `while ((c = Next()))`), and never a value
