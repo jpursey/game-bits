@@ -55,7 +55,7 @@ void SdlVulkanWindow::OnEvent(const SDL_Event& event) {
     default:
       return;
   }
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   if (size_changed_callback_) {
     size_changed_callback_();
   }
@@ -63,7 +63,7 @@ void SdlVulkanWindow::OnEvent(const SDL_Event& event) {
 
 void SdlVulkanWindow::SetSizeChangedCallback(
     absl::AnyInvocable<void()> size_changed_callback) {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   size_changed_callback_ = std::move(size_changed_callback);
 }
 

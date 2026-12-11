@@ -167,7 +167,7 @@ class MessageStackEndpoint final {
   // other classes that are part of the system.
   template <typename Message>
   void RegisterMessage(MessageInternal) ABSL_LOCKS_EXCLUDED(mutex_) {
-    absl::MutexLock lock(&mutex_);
+    absl::MutexLock lock(mutex_);
     GetMessageInfo<Message>();
   }
 
@@ -207,7 +207,7 @@ class MessageStackEndpoint final {
 //------------------------------------------------------------------------------
 
 inline MessageStackEndpoint* MessageStackHandlers::GetStack() const {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   return stack_;
 }
 
@@ -217,7 +217,7 @@ void MessageStackHandlers::SetHandler(MessageStackHandler<Message> callback) {
     ClearHandler<Message>();
     return;
   }
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   auto& handler_info = handlers_[TypeKey::Get<Message>()];
   handler_info.callback = std::make_shared<Callback>(
       [callback = std::move(callback)](MessageEndpointId from,
@@ -234,13 +234,13 @@ void MessageStackHandlers::SetHandler(MessageStackHandler<Message> callback) {
 
 template <typename Message>
 void MessageStackHandlers::ClearHandler() {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   handlers_.erase(TypeKey::Get<Message>());
 }
 
 template <typename Message>
 void MessageStackEndpoint::SetOrder(MessageStackOrder order) {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   GetMessageInfo<Message>()->second = order;
 }
 

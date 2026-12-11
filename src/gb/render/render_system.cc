@@ -801,7 +801,7 @@ bool RenderSystem::InitDefaultBindings() {
 
 RenderSystem::~RenderSystem() {
   {
-    absl::MutexLock lock(&passes_mutex_);
+    absl::MutexLock lock(passes_mutex_);
     CHECK(passes_.empty())
         << "Render passes must be destroyed before the render system";
   }
@@ -1132,7 +1132,7 @@ std::unique_ptr<RenderPass> RenderSystem::CreatePass(
 
   // Passes of the same order are drawn in the order they were created.
   pass->system_ = this;
-  absl::MutexLock lock(&passes_mutex_);
+  absl::MutexLock lock(passes_mutex_);
   auto it = absl::c_upper_bound(passes_, pass_order,
                                 [](int order, const RenderPass* other) {
                                   return order < other->GetOrder();
@@ -1142,7 +1142,7 @@ std::unique_ptr<RenderPass> RenderSystem::CreatePass(
 }
 
 void RenderSystem::RemovePass(RenderInternal, RenderPass* pass) {
-  absl::MutexLock lock(&passes_mutex_);
+  absl::MutexLock lock(passes_mutex_);
   CHECK(!pass->in_frame_)
       << "Render pass destroyed between BeginFrame() and EndFrame()";
   std::erase(passes_, pass);
@@ -2260,14 +2260,14 @@ RenderTarget* RenderSystem::DoCreateRenderTarget(
   // A target created at an older frame size is resized in the next
   // BeginFrame(), before it is drawn into.
   if (size.follows_frame) {
-    absl::MutexLock lock(&frame_targets_mutex_);
+    absl::MutexLock lock(frame_targets_mutex_);
     frame_targets_.insert(render_target);
   }
   return render_target;
 }
 
 void RenderSystem::ReleaseRenderTarget(RenderTarget* render_target) {
-  absl::MutexLock lock(&frame_targets_mutex_);
+  absl::MutexLock lock(frame_targets_mutex_);
   if (resource_manager_->MaybeDeleteResource(render_target)) {
     frame_targets_.erase(render_target);
   }
@@ -2275,7 +2275,7 @@ void RenderSystem::ReleaseRenderTarget(RenderTarget* render_target) {
 
 void RenderSystem::ResizeFrameTargets() {
   const FrameDimensions frame = backend_->GetFrameDimensions({});
-  absl::MutexLock lock(&frame_targets_mutex_);
+  absl::MutexLock lock(frame_targets_mutex_);
   for (RenderTarget* render_target : frame_targets_) {
     const auto [width, height] =
         GetFrameTargetSize(frame, render_target->GetSize().scale);
@@ -2400,7 +2400,7 @@ bool RenderSystem::BeginFrame() {
   }
 
   {
-    absl::MutexLock lock(&passes_mutex_);
+    absl::MutexLock lock(passes_mutex_);
     frame_passes_ = passes_;
     for (RenderPass* pass : frame_passes_) {
       pass->in_frame_ = true;
@@ -2464,7 +2464,7 @@ void RenderSystem::EndFrame() {
 }
 
 void RenderSystem::ClearFramePasses() {
-  absl::MutexLock lock(&passes_mutex_);
+  absl::MutexLock lock(passes_mutex_);
   for (RenderPass* pass : frame_passes_) {
     pass->in_frame_ = false;
   }

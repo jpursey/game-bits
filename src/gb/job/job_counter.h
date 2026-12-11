@@ -44,13 +44,13 @@ class JobCounter {
 
   // Returns true if the counter is zero.
   bool IsDone(JobInternal) const {
-    absl::ReaderMutexLock lock(&mutex_);
+    absl::ReaderMutexLock lock(mutex_);
     return counter_ == 0;
   }
 
   // Increments the counter.
   void Increment(JobInternal) {
-    absl::WriterMutexLock lock(&mutex_);
+    absl::WriterMutexLock lock(mutex_);
     ++counter_;
   }
 
@@ -58,7 +58,7 @@ class JobCounter {
   //
   // Returns true if waiters were returned.
   bool Decrement(JobInternal, Waiters& waiters) {
-    absl::WriterMutexLock lock(&mutex_);
+    absl::WriterMutexLock lock(mutex_);
     if (--counter_ > 0) {
       return false;
     }
@@ -75,7 +75,7 @@ class JobCounter {
   // Returns true if the waiter was added (otherwise the counter is already at
   // zero).
   bool AddWaiter(JobInternal, void* waiter) {
-    absl::WriterMutexLock lock(&mutex_);
+    absl::WriterMutexLock lock(mutex_);
     if (counter_ == 0) {
       return false;
     }

@@ -17,14 +17,14 @@ thread_local FakeJobSystem::Job* FakeJobSystem::s_current_job = nullptr;
 FakeJobSystem::~FakeJobSystem() { RunPendingJobs(); }
 
 void FakeJobSystem::SetImmediateJobs(absl::Span<const std::string_view> names) {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   immediate_jobs_.clear();
   immediate_jobs_.insert(names.begin(), names.end());
 }
 
 void FakeJobSystem::RunPendingJobs() {
   {
-    absl::MutexLock lock(&mutex_);
+    absl::MutexLock lock(mutex_);
     if (pending_jobs_.empty()) {
       return;
     }
@@ -49,7 +49,7 @@ void FakeJobSystem::RunOnJobThread(absl::AnyInvocable<void()> callback) {
 }
 
 std::unique_ptr<FakeJobSystem::Job> FakeJobSystem::PopPendingJob() {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   if (pending_jobs_.empty()) {
     return nullptr;
   }
@@ -96,7 +96,7 @@ bool FakeJobSystem::DoRun(std::string_view name, JobCounter* counter,
     counter->Increment({});
   }
   {
-    absl::MutexLock lock(&mutex_);
+    absl::MutexLock lock(mutex_);
     if (!immediate_jobs_.contains(name)) {
       pending_jobs_.push_back(std::move(job));
       return true;

@@ -176,7 +176,7 @@ const char* TypeInfoName(Type* stub, const char* new_name = nullptr,
                 "Invalid type for TypeInfo. It is likely const, a function "
                 "reference (instead of a pointer), or an array.");
   ABSL_CONST_INIT static absl::Mutex mutex(absl::kConstInit);
-  absl::MutexLock lock(&mutex);
+  absl::MutexLock lock(mutex);
 
   // Stub is typed to force a new instance of the functon per type, to prevent
   // linker optimizations that could collapse the functions. Note: This is pure

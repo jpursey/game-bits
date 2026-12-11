@@ -51,7 +51,7 @@ void MessageDispatcher::Dispatch(const Message& message) {
 PollingMessageDispatcher::~PollingMessageDispatcher() {
   std::vector<Message> messages;
   {
-    absl::MutexLock lock(&mutex_);
+    absl::MutexLock lock(mutex_);
     messages.swap(messages_);
   }
   for (const auto& message : messages) {
@@ -61,20 +61,20 @@ PollingMessageDispatcher::~PollingMessageDispatcher() {
 
 void PollingMessageDispatcher::AddMessage(MessageInternal,
                                           const Message& message) {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   messages_.emplace_back(message);
 }
 
 void PollingMessageDispatcher::Update() {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   while (!messages_.empty()) {
     std::vector<Message> messages;
     messages.swap(messages_);
-    mutex_.Unlock();
+    mutex_.unlock();
     for (const auto& message : messages) {
       Dispatch(message);
     }
-    mutex_.Lock();
+    mutex_.lock();
   }
 }
 
@@ -92,7 +92,7 @@ ThreadMessageDispatcher::ThreadMessageDispatcher() {
 ThreadMessageDispatcher::~ThreadMessageDispatcher() {
   {
     WeakLock<MessageSystem> system(&GetSystem());
-    absl::MutexLock lock(&thread_mutex_);
+    absl::MutexLock lock(thread_mutex_);
     LOG_IF(WARNING, system != nullptr && !exit_thread_)
         << "ThreadMessageDispatcher was still running and associated with a "
            "MessageSystem at destruction. If messages are queued for "
@@ -106,7 +106,7 @@ void ThreadMessageDispatcher::Cancel() {
   CHECK(std::this_thread::get_id() != thread_.get_id())
       << "Cannot cancel ThreadDispatcher from within its own handlers.";
   {
-    absl::MutexLock lock(&thread_mutex_);
+    absl::MutexLock lock(thread_mutex_);
     if (exit_thread_) {
       return;
     }
@@ -115,7 +115,7 @@ void ThreadMessageDispatcher::Cancel() {
   thread_.join();
   std::vector<Message> messages;
   {
-    absl::MutexLock lock(&thread_mutex_);
+    absl::MutexLock lock(thread_mutex_);
     messages.swap(messages_);
   }
   for (const auto& message : messages) {
@@ -125,7 +125,7 @@ void ThreadMessageDispatcher::Cancel() {
 
 void ThreadMessageDispatcher::AddMessage(MessageInternal,
                                          const Message& message) {
-  absl::MutexLock lock(&thread_mutex_);
+  absl::MutexLock lock(thread_mutex_);
   if (exit_thread_) {
     message.type->Destroy(message.message);
     return;
@@ -138,7 +138,7 @@ bool ThreadMessageDispatcher::ProcessMessagesReady() {
 }
 
 void ThreadMessageDispatcher::ProcessMessages() {
-  absl::MutexLock lock(&thread_mutex_);
+  absl::MutexLock lock(thread_mutex_);
   while (!exit_thread_) {
     thread_mutex_.Await(
         absl::Condition(this, &ThreadMessageDispatcher::ProcessMessagesReady));
@@ -146,11 +146,11 @@ void ThreadMessageDispatcher::ProcessMessages() {
     std::vector<Message> messages;
     messages.swap(messages_);
 
-    thread_mutex_.Unlock();
+    thread_mutex_.unlock();
     for (const auto& message : messages) {
       Dispatch(message);
     }
-    thread_mutex_.Lock();
+    thread_mutex_.lock();
   }
 }
 

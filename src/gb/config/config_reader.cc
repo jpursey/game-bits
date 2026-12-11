@@ -34,12 +34,12 @@ ConfigReader::ConfigReader(std::shared_ptr<State> state, const Config* config,
       location_(location) {}
 
 absl::Status ConfigReader::GetStatus() const {
-  absl::MutexLock lock(&state_->mutex);
+  absl::MutexLock lock(state_->mutex);
   return state_->status;
 }
 
 void ConfigReader::Reject(std::string_view message) const {
-  absl::MutexLock lock(&state_->mutex);
+  absl::MutexLock lock(state_->mutex);
   if (!state_->status.ok()) {
     return;
   }

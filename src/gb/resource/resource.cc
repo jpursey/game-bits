@@ -27,7 +27,7 @@ Resource::~Resource() {
 }
 
 void Resource::SetResourceVisible(bool visible) {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   if (visible && state_ == State::kNew) {
     state_ = State::kActive;
   }
@@ -39,7 +39,7 @@ bool Resource::MaybeDelete(ResourceInternal) {
   // in order to synchronize with any resource lookups that could be happening
   // at the same time.
   entry_.GetSystem()->ResourceLock({});
-  mutex_.Lock();
+  mutex_.lock();
   const bool in_release =
       (flags_.IsSet(ResourceFlag::kAutoRelease) && state_ == State::kReleasing);
   int expected = (in_release ? 2 : 1);
@@ -47,7 +47,7 @@ bool Resource::MaybeDelete(ResourceInternal) {
   if (can_delete) {
     state_ = State::kDeleting;
   }
-  mutex_.Unlock();
+  mutex_.unlock();
   entry_.GetSystem()->ResourceUnlock({});
 
   // If we are in a release method, we need to defer the deletion until this
@@ -61,7 +61,7 @@ bool Resource::MaybeDelete(ResourceInternal) {
 void Resource::DoAutoVisible() {
   ++ref_count_;
 
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   if (state_ == State::kNew) {
     state_ = State::kActive;
     visible_ = true;
@@ -69,36 +69,36 @@ void Resource::DoAutoVisible() {
 }
 
 void Resource::Release() {
-  mutex_.Lock();
+  mutex_.lock();
   state_ = State::kReleasing;
 
   // Trigger any registered release behavior.
-  mutex_.Unlock();
+  mutex_.unlock();
   entry_.GetSystem()->ReleaseResource({}, this);
-  mutex_.Lock();
+  mutex_.lock();
 
   // If the reference count is zero, then MaybeDelete was successfully called
   // inside the release callback, so we need to delete ourselves.
   if (state_ == State::kDeleting) {
-    mutex_.Unlock();
+    mutex_.unlock();
     delete this;
     return;
   }
 
   --ref_count_;
   state_ = State::kActive;
-  mutex_.Unlock();
+  mutex_.unlock();
 }
 
 void Resource::Delete() {
-  mutex_.Lock();
+  mutex_.lock();
   CHECK(state_ == State::kNew) << "Resource was visible in resource system "
                                   "and cannot be force deleted.";
   int expected = 1;
   CHECK(ref_count_.compare_exchange_strong(expected, 0))
       << "Resource is referenced already and cannot be force deleted.";
   state_ = State::kDeleting;
-  mutex_.Unlock();
+  mutex_.unlock();
   delete this;
 }
 

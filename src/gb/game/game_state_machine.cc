@@ -97,7 +97,7 @@ GameStateMachine::GameStateMachine(ValidatedContext context)
 
 GameStateMachine::~GameStateMachine() {
   // Make sure we are not in the middle of an Update(), that would be dire!
-  CHECK(update_mutex_.TryLock())
+  CHECK(update_mutex_.try_lock())
       << "GameStateMachine is being destructed while Update is still running.";
 
   // Make sure there is no top level state
@@ -108,7 +108,7 @@ GameStateMachine::~GameStateMachine() {
   States old_states;
   {
     // Lock order here is deliberate.
-    absl::MutexLock lock(&mutex_);
+    absl::MutexLock lock(mutex_);
     CHECK(!transition_)
         << "Transition was queued while GameStateMachine was being destructed.";
     old_states = std::move(states_);
@@ -121,7 +121,7 @@ GameStateMachine::~GameStateMachine() {
   }
   old_states.clear();
 
-  update_mutex_.Unlock();
+  update_mutex_.unlock();
 }
 
 void GameStateMachine::LogTrace(const GameStateTrace& trace) {
@@ -149,7 +149,7 @@ GameStateInfo* GameStateMachine::GetStateInfo(GameStateId id) {
 }
 
 GameStateId GameStateMachine::GetRegisteredId(std::string_view name) const {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   for (const auto& it : states_) {
     if (GetGameStateName(it.first) == name) {
       return it.first;
@@ -159,18 +159,18 @@ GameStateId GameStateMachine::GetRegisteredId(std::string_view name) const {
 }
 
 bool GameStateMachine::IsRegistered(GameStateId state) const {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   return GetStateInfo(state) != nullptr;
 }
 
 bool GameStateMachine::IsActive(GameStateId state) const {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   auto state_info = GetStateInfo(state);
   return state_info != nullptr ? state_info->active : false;
 }
 
 GameState* GameStateMachine::GetState(GameStateId state) const {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   auto state_info = GetStateInfo(state);
   if (state_info == nullptr) {
     return nullptr;
@@ -179,13 +179,13 @@ GameState* GameStateMachine::GetState(GameStateId state) const {
 }
 
 bool GameStateMachine::ChangeState(GameStateId parent, GameStateId state) {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   return DoChangeState(parent, state);
 }
 
 bool GameStateMachine::ChangeStateFrom(const GameStateInfo* from,
                                        GameStateId state) {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   if (!from->active) {
     if (trace_level_ >= GameStateTraceLevel::kError) {
       trace_handler_({GameStateTraceType::kInvalidChangeSibling, kNoGameStateId,
@@ -304,19 +304,19 @@ bool GameStateMachine::DoChangeState(GameStateId parent, GameStateId state) {
 }
 
 void GameStateMachine::Update(absl::Duration delta_time) {
-  if (!update_mutex_.TryLock()) {
+  if (!update_mutex_.try_lock()) {
     LOG_IF(WARNING, enable_logging_)
         << "Update called recursively, ignoring request.";
     return;
   }
   DoUpdate(delta_time);
-  update_mutex_.Unlock();
+  update_mutex_.unlock();
 }
 
 void GameStateMachine::DoUpdate(absl::Duration delta_time) {
   const int64_t update_id = ++update_id_;
 
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   bool needs_update = false;
   do {
     needs_update = false;
@@ -338,9 +338,9 @@ void GameStateMachine::DoUpdate(absl::Duration delta_time) {
                                                   kNoGameStateId))});
         }
         state_info->update_id = update_id;
-        mutex_.Unlock();
+        mutex_.unlock();
         state_info->instance->OnUpdate(delta_time);
-        mutex_.Lock();
+        mutex_.lock();
       }
       if (transition_) {
         needs_update = true;
@@ -390,7 +390,7 @@ void GameStateMachine::ProcessTransition() {
     }
     exit_info->update_id = 0;
 
-    mutex_.Unlock();
+    mutex_.unlock();
     exit_info->instance->OnExit();
     if (!exit_info->instance->context_.Assign(ValidatedContext{})) {
       if (trace_level_ >= GameStateTraceLevel::kError) {
@@ -399,12 +399,12 @@ void GameStateMachine::ProcessTransition() {
                         "exit context could not complete"});
       }
     }
-    mutex_.Lock();
+    mutex_.lock();
 
     if (exit_info->lifetime == GameStateLifetime::Type::kActive) {
-      mutex_.Unlock();
+      mutex_.unlock();
       exit_info->instance.reset();
-      mutex_.Lock();
+      mutex_.lock();
     }
 
     // Now notify the parent that the child exited.
@@ -416,9 +416,9 @@ void GameStateMachine::ProcessTransition() {
              absl::StrCat("path=", GetStatePath(GetGameStateId(exit_info),
                                                 kNoGameStateId))});
       }
-      mutex_.Unlock();
+      mutex_.unlock();
       exit_parent->instance->OnChildExit(exit_info->id);
-      mutex_.Lock();
+      mutex_.lock();
     }
 
     // If a new transition was queued, start over.
@@ -445,9 +445,9 @@ void GameStateMachine::ProcessTransition() {
   }
 
   // Validate the context for the new state.
-  mutex_.Unlock();
+  mutex_.unlock();
   ValidatedContext new_context(context_, new_state_info->constraints);
-  mutex_.Lock();
+  mutex_.lock();
   if (!new_context.IsValid()) {
     if (trace_level_ >= GameStateTraceLevel::kError) {
       trace_handler_({GameStateTraceType::kConstraintFailure, kNoGameStateId,
@@ -476,9 +476,9 @@ void GameStateMachine::ProcessTransition() {
                         GetStatePath(GetGameStateId(parent_info),
                                      GetGameStateId(new_state_info)))});
     }
-    mutex_.Unlock();
+    mutex_.unlock();
     parent_info->instance->OnChildEnter(new_state_info->id);
-    mutex_.Lock();
+    mutex_.lock();
   }
 
   // Update the state info.
@@ -490,9 +490,9 @@ void GameStateMachine::ProcessTransition() {
     top_state_ = new_state_info;
   }
   if (new_state_info->lifetime == GameStateLifetime::Type::kActive) {
-    mutex_.Unlock();
+    mutex_.unlock();
     CreateInstance(new_state_info);
-    mutex_.Lock();
+    mutex_.lock();
   }
   new_state_info->instance->context_ = std::move(new_context);
 
@@ -504,9 +504,9 @@ void GameStateMachine::ProcessTransition() {
          absl::StrCat("path=", GetStatePath(GetGameStateId(new_state_info),
                                             kNoGameStateId))});
   }
-  mutex_.Unlock();
+  mutex_.unlock();
   new_state_info->instance->OnEnter();
-  mutex_.Lock();
+  mutex_.lock();
 
   // Reset transition if we are done.
   if (transition_parent_ == parent_info &&
@@ -539,7 +539,7 @@ void GameStateMachine::DoRegister(
     absl::AnyInvocable<std::unique_ptr<GameState>()> factory) {
   GameStateInfo* state_info = nullptr;
   {
-    absl::MutexLock lock(&mutex_);
+    absl::MutexLock lock(mutex_);
     if (states_.find(id) != states_.end()) {
       LOG_IF(WARNING, enable_logging_)
           << "State " << GetGameStateName(id) << " already registered.";

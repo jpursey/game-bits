@@ -368,14 +368,14 @@ std::vector<SwitchCall> g_switch_calls ABSL_GUARDED_BY(g_switch_calls_mutex);
 int g_suspend_count ABSL_GUARDED_BY(g_switch_calls_mutex) = 0;
 
 void ClearSwitchCalls() {
-  absl::MutexLock lock(&g_switch_calls_mutex);
+  absl::MutexLock lock(g_switch_calls_mutex);
   g_switch_calls.clear();
   g_suspend_count = 0;
 }
 
 // Returns the number of the suspend, counting from 1, as the state.
 void* RecordSuspend() {
-  absl::MutexLock lock(&g_switch_calls_mutex);
+  absl::MutexLock lock(g_switch_calls_mutex);
   const int number = ++g_suspend_count;
   g_switch_calls.push_back(
       {absl::StrCat("suspend ", GetFiberName(GetThisFiber()), " ", number),
@@ -384,7 +384,7 @@ void* RecordSuspend() {
 }
 
 void RecordResume(void* state) {
-  absl::MutexLock lock(&g_switch_calls_mutex);
+  absl::MutexLock lock(g_switch_calls_mutex);
   g_switch_calls.push_back(
       {absl::StrCat("resume ", GetFiberName(GetThisFiber()), " ",
                     reinterpret_cast<intptr_t>(state)),
@@ -397,7 +397,7 @@ constexpr FiberSwitchCallbacks kRecordSwitches = {
 };
 
 std::vector<std::string> GetSwitchCallTexts() {
-  absl::MutexLock lock(&g_switch_calls_mutex);
+  absl::MutexLock lock(g_switch_calls_mutex);
   std::vector<std::string> texts;
   for (const SwitchCall& call : g_switch_calls) {
     texts.push_back(call.text);
@@ -455,7 +455,7 @@ TEST_F(FiberSwitchCallbacksTest, ResumesWithStateOnAnotherThread) {
       GetSwitchCallTexts(),
       ElementsAre("suspend T1 1", "suspend M 2", "resume T1 1", "suspend T2 3",
                   "resume M 2", "suspend M 4", "resume T2 3"));
-  absl::MutexLock lock(&g_switch_calls_mutex);
+  absl::MutexLock lock(g_switch_calls_mutex);
   ASSERT_EQ(g_switch_calls.size(), 7);
   EXPECT_EQ(g_switch_calls[1].thread, move.threads[0]);
   EXPECT_EQ(g_switch_calls[4].thread, move.threads[1]);
@@ -694,13 +694,13 @@ TEST_F(FiberTest, ThreadAbuse) {
         Fiber fiber = CreateFiber(FiberOption::kSetThreadName, 4096, &state,
                                   state.callback);
         EXPECT_NE(fiber, nullptr);
-        state.mutex.Lock();
+        state.mutex.lock();
         state.all_fibers.push_back(fiber);
         state.idle_fibers.push(fiber);
-        state.mutex.Unlock();
+        state.mutex.unlock();
       }
       while (true) {
-        state.mutex.Lock();
+        state.mutex.lock();
         if (state.fibers_to_idle.empty()) {
           break;
         }
@@ -713,7 +713,7 @@ TEST_F(FiberTest, ThreadAbuse) {
             break;
           }
         }
-        state.mutex.Unlock();
+        state.mutex.unlock();
       }
       Fiber next_fiber = nullptr;
       if (!done) {
@@ -726,7 +726,7 @@ TEST_F(FiberTest, ThreadAbuse) {
         state.idle_fibers.pop();
       }
       state.fibers_to_idle.push(GetThisFiber());
-      state.mutex.Unlock();
+      state.mutex.unlock();
 
       if (next_fiber != nullptr) {
         SwitchToFiber(next_fiber);
@@ -739,7 +739,7 @@ TEST_F(FiberTest, ThreadAbuse) {
   const int num_threads = std::max(4, GetMaxConcurrency());
   const ThreadPlacement placement = PlaceThreads({.thread_count = num_threads});
 
-  state.mutex.Lock();
+  state.mutex.lock();
   auto fiber_threads =
       CreateFiberThreads(placement.threads, FiberOption::kSetThreadName, 4096,
                          &state, state.callback);
@@ -752,13 +752,13 @@ TEST_F(FiberTest, ThreadAbuse) {
     state.all_fibers.push_back(fiber);
     state.idle_fibers.push(fiber);
   }
-  state.mutex.Unlock();
+  state.mutex.unlock();
 
   while (GetRunningFiberCount() > 0) {
     std::this_thread::yield();
   }
 
-  state.mutex.Lock();
+  state.mutex.lock();
   EXPECT_EQ(state.counter, 200 + num_threads);
   for (const auto& fiber_thread : fiber_threads) {
     JoinThread(fiber_thread.thread);
@@ -766,7 +766,7 @@ TEST_F(FiberTest, ThreadAbuse) {
   for (auto fiber : state.all_fibers) {
     DeleteFiber(fiber);
   }
-  state.mutex.Unlock();
+  state.mutex.unlock();
 }
 
 // Switches between fibers on many threads as fast as possible, so a fiber is

@@ -184,7 +184,7 @@ class JobSystem {
 
 template <typename Type>
 JobDataHandle JobSystem::AllocDataHandle() {
-  absl::WriterMutexLock lock(&job_data_mutex_);
+  absl::WriterMutexLock lock(job_data_mutex_);
   if (job_data_types_.size() == kMaxJobDataHandles) {
     return kInvalidJobDataHandle;
   }
@@ -195,7 +195,7 @@ JobDataHandle JobSystem::AllocDataHandle() {
 
 template <typename Type>
 JobDataHandle JobSystem::AllocDataHandle(absl::AnyInvocable<Type*()> create) {
-  absl::WriterMutexLock lock(&job_data_mutex_);
+  absl::WriterMutexLock lock(job_data_mutex_);
   if (job_data_types_.size() == kMaxJobDataHandles) {
     return kInvalidJobDataHandle;
   }
@@ -262,7 +262,7 @@ Type* JobSystem::GetData(JobDataHandle handle) {
   }
   absl::AnyInvocable<void*()>* alloc;
   {
-    absl::ReaderMutexLock lock(&self->job_data_mutex_);
+    absl::ReaderMutexLock lock(self->job_data_mutex_);
     DCHECK(handle <= self->job_data_types_.size() &&
            self->job_data_types_[index].type == TypeInfo::Get<Type>());
     alloc = &self->job_data_types_[index].alloc;

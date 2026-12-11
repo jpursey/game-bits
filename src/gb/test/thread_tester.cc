@@ -23,7 +23,7 @@ absl::Notification* ThreadTester::GetNotification(int signal_id) {
 void ThreadTester::RunFunction(const std::string& name,
                                const TestFunction& func) {
   const bool success = func();
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   auto& result_info = results_[name];
   result_info.success = result_info.success && success;
   result_info.running -= 1;
@@ -38,7 +38,7 @@ ThreadTester::ThreadTester() {
 
 ThreadTester::~ThreadTester() {
   {
-    absl::MutexLock lock(&mutex_);
+    absl::MutexLock lock(mutex_);
     if (threads_.empty()) {
       return;
     }
@@ -49,7 +49,7 @@ ThreadTester::~ThreadTester() {
 
 void ThreadTester::Run(const std::string& name, TestFunction func,
                        int thread_count) {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   results_[name].running += thread_count;
   for (int i = 0; i < thread_count; ++i) {
     threads_.emplace_back(std::make_unique<std::thread>(
@@ -59,7 +59,7 @@ void ThreadTester::Run(const std::string& name, TestFunction func,
 
 void ThreadTester::RunThenSignal(int signal_id, const std::string& name,
                                  TestFunction func) {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   results_[name].running += 1;
   threads_.emplace_back(
       std::make_unique<std::thread>([this, signal_id, name, func]() {
@@ -73,7 +73,7 @@ void ThreadTester::RunLoop(int signal_id, const std::string& name,
   absl::Notification* notification = nullptr;
   LoopCount* loop_count = nullptr;
   {
-    absl::MutexLock lock(&mutex_);
+    absl::MutexLock lock(mutex_);
     notification = GetNotification(signal_id);
     auto& loop_count_ptr = loop_counts_[name];
     if (loop_count_ptr == nullptr) {
@@ -99,13 +99,13 @@ void ThreadTester::CountLoop(LoopCount* loop_count) {
   if (count >= loop_count->wake_count.load(std::memory_order_relaxed)) {
     // Releasing the mutex makes waiting WaitForLoopCount() calls check the
     // count again.
-    absl::MutexLock lock(&mutex_);
+    absl::MutexLock lock(mutex_);
   }
 }
 
 bool ThreadTester::WaitForLoopCount(const std::string& name, int count,
                                     absl::Duration timeout) {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   auto it = loop_counts_.find(name);
   if (it == loop_counts_.end()) {
     LOG(ERROR) << "Requested count of non-existent loop: \"" << name << "\"";
@@ -130,14 +130,14 @@ bool ThreadTester::WaitForLoopCount(const std::string& name, int count,
 bool ThreadTester::Wait(int signal_id, absl::Duration timeout) {
   absl::Notification* notification = nullptr;
   {
-    absl::MutexLock lock(&mutex_);
+    absl::MutexLock lock(mutex_);
     notification = GetNotification(signal_id);
   }
   return notification->WaitForNotificationWithTimeout(timeout);
 }
 
 void ThreadTester::Signal(int signal_id) {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   auto* notification = GetNotification(signal_id);
   if (!notification->HasBeenNotified()) {
     notification->Notify();
@@ -147,7 +147,7 @@ void ThreadTester::Signal(int signal_id) {
 bool ThreadTester::Complete() {
   Threads threads;
   {
-    absl::MutexLock lock(&mutex_);
+    absl::MutexLock lock(mutex_);
     for (const auto& signal : signals_) {
       if (!signal.second->HasBeenNotified()) {
         signal.second->Notify();
@@ -160,12 +160,12 @@ bool ThreadTester::Complete() {
     thread->join();
   }
 
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   return success_;
 }
 
 ThreadTester::Result ThreadTester::GetRunResult(const std::string& name) const {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   auto it = results_.find(name);
   if (it == results_.end()) {
     LOG(ERROR) << "Requested non-existent run result: \"" << name << "\"";
@@ -182,7 +182,7 @@ ThreadTester::Result ThreadTester::GetRunResult(const std::string& name) const {
 }
 
 std::string ThreadTester::GetResultString() const {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   std::vector<std::string> results;
   for (const auto& info : results_) {
     if (!info.second.success) {

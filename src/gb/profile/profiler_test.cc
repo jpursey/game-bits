@@ -158,7 +158,7 @@ class ProfiledThread {
   // Destroys the thread's Profiler, and waits for the thread to end.
   ~ProfiledThread() {
     {
-      absl::MutexLock lock(&mutex_);
+      absl::MutexLock lock(mutex_);
       stop_ = true;
     }
     thread_.join();
@@ -166,7 +166,7 @@ class ProfiledThread {
 
   // Runs `task` on the thread, and waits for it to finish.
   void Run(Task task) {
-    absl::MutexLock lock(&mutex_);
+    absl::MutexLock lock(mutex_);
     task_ = std::move(task);
     mutex_.Await(absl::Condition(this, &ProfiledThread::IsIdle));
   }
@@ -182,7 +182,7 @@ class ProfiledThread {
   void RunThread(Profiler* main, std::string name) {
     FakeProfilerCpu ticks;
     Profiler profiler({.fake_cpu = &ticks, .main = main, .name = name});
-    absl::MutexLock lock(&mutex_);
+    absl::MutexLock lock(mutex_);
     while (true) {
       mutex_.Await(absl::Condition(this, &ProfiledThread::HasWork));
       if (task_ == nullptr) {
@@ -2007,17 +2007,17 @@ TEST(ProfilerMutexContentionTest, ContendedLockIsRecorded) {
        ++attempt) {
     absl::Mutex mutex;
     std::atomic<bool> locking = false;
-    mutex.Lock();
+    mutex.lock();
     std::thread waiter([&] {
       locking.store(true);
-      mutex.Lock();
-      mutex.Unlock();
+      mutex.lock();
+      mutex.unlock();
     });
     while (!locking.load()) {
       std::this_thread::yield();
     }
     SpinTicks(hold_ticks);
-    mutex.Unlock();
+    mutex.unlock();
     waiter.join();
   }
   EXPECT_GT(profiler.GetCount("absl::Mutex"), 0);

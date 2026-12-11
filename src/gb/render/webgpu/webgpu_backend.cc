@@ -424,12 +424,12 @@ void WebGpuBackend::ReleaseAfterFrame(absl::AnyInvocable<void() &&> release) {
 }
 
 void WebGpuBackend::RegisterMeshPool(WebGpuMeshPoolBuffers* buffers) {
-  absl::MutexLock lock(&mesh_pools_mutex_);
+  absl::MutexLock lock(mesh_pools_mutex_);
   mesh_pools_.insert(buffers);
 }
 
 void WebGpuBackend::UnregisterMeshPool(WebGpuMeshPoolBuffers* buffers) {
-  absl::MutexLock lock(&mesh_pools_mutex_);
+  absl::MutexLock lock(mesh_pools_mutex_);
   mesh_pools_.erase(buffers);
 }
 
@@ -458,7 +458,7 @@ void WebGpuBackend::WritePending(const wgpu::CommandEncoder& encoder) {
     write->WritePending(queue_, encoder);
   }
   pending_writes_.clear();
-  absl::MutexLock lock(&mesh_pools_mutex_);
+  absl::MutexLock lock(mesh_pools_mutex_);
   for (WebGpuMeshPoolBuffers* mesh_pool : mesh_pools_) {
     mesh_pool->WritePending(queue_);
   }
@@ -473,7 +473,7 @@ FrameDimensions WebGpuBackend::GetFrameDimensions(RenderInternal) const {
 }
 
 FrameDimensions WebGpuBackend::DoGetFrameDimensions() const {
-  absl::MutexLock lock(&frame_mutex_);
+  absl::MutexLock lock(frame_mutex_);
   return frame_dimensions_;
 }
 
@@ -684,7 +684,7 @@ bool WebGpuBackend::UpdateFrameSize() {
   }
   bool resized = false;
   {
-    absl::MutexLock lock(&frame_mutex_);
+    absl::MutexLock lock(frame_mutex_);
     if (frame_dimensions_.width != width ||
         frame_dimensions_.height != height) {
       frame_dimensions_ = {width, height};
@@ -1011,7 +1011,7 @@ void WebGpuBackend::DoEndFrame(const wgpu::Buffer& read_buffer,
                << static_cast<int>(canvas.status) << ")";
 
     // The next frame configures the canvas again.
-    absl::MutexLock lock(&frame_mutex_);
+    absl::MutexLock lock(frame_mutex_);
     frame_dimensions_ = {0, 0};
   }
   if (read_buffer != nullptr) {

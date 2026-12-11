@@ -92,12 +92,12 @@ MeshPool::MeshPool(RenderInternal, ResourceEntry entry,
       waiting_meshes_(256, 256) {}
 
 MeshPool::~MeshPool() {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   CHECK_EQ(mesh_count_, 0) << "Mesh pool deleted while pooled meshes remain";
 }
 
 MeshPoolStats MeshPool::GetStats() const {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   MeshPoolStats stats;
   stats.mesh_count = mesh_count_;
   stats.vertices = GetSpace(vertices_);
@@ -155,7 +155,7 @@ std::unique_ptr<PooledMesh> MeshPool::DoCreateMesh(
 
 std::optional<MeshPool::MeshOffsets> MeshPool::PlaceMesh(int vertex_count,
                                                          int triangle_count) {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   FreeWaitingMeshes();
   if (vertices_.GetLargestGap() < vertex_count ||
       triangles_.GetLargestGap() < triangle_count) {
@@ -207,7 +207,7 @@ void MeshPool::FreeWaitingMeshes() {
 }
 
 void MeshPool::ReleaseMesh(const PooledMesh& mesh) {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   waiting_meshes_.push({buffers_->GetReuseTicket(), mesh.vertex_offset_,
                         mesh.vertex_count_, mesh.triangle_offset_,
                         mesh.triangle_count_});

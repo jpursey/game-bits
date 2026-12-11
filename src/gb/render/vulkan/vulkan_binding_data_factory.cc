@@ -90,7 +90,7 @@ std::unique_ptr<VulkanBindingData> VulkanBindingDataFactory::NewBindingData(
     RenderPipeline* pipeline, BindingSet set) {
   // The lock is held while the binding data copies its binding group's data,
   // as another call may add a binding group and move the existing ones.
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   if (free_index_ == -1) {
     if (!AddBindingGroup()) {
       return nullptr;
@@ -134,7 +134,7 @@ std::unique_ptr<VulkanBindingData> VulkanBindingDataFactory::NewBindingData(
 
 void VulkanBindingDataFactory::DisposeBindingData(
     int index, int offset, absl::Span<vk::DescriptorSet> descriptor_sets) {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   if (buffer_count_ > 0) {
     binding_groups_[index].buffer_free[offset] = free_index_;
     free_index_ = index * buffer_slots_ + offset;

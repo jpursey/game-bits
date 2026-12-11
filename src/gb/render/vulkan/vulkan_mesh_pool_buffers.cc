@@ -90,7 +90,7 @@ bool VulkanMeshPoolBuffers::ReserveStaging(int64_t size, Copy* copy) {
   }
 
   {
-    absl::MutexLock lock(&staging_mutex_);
+    absl::MutexLock lock(staging_mutex_);
     if (TakeStaging(size, copy)) {
       return true;
     }
@@ -103,7 +103,7 @@ bool VulkanMeshPoolBuffers::ReserveStaging(int64_t size, Copy* copy) {
   if (block == nullptr) {
     return false;
   }
-  absl::MutexLock lock(&staging_mutex_);
+  absl::MutexLock lock(staging_mutex_);
   if (TakeStaging(size, copy)) {
     return true;
   }
@@ -143,7 +143,7 @@ bool VulkanMeshPoolBuffers::Grow(int vertex_capacity, int index_capacity) {
   int old_vertex_capacity;
   int old_index_capacity;
   {
-    absl::MutexLock lock(&growth_mutex_);
+    absl::MutexLock lock(growth_mutex_);
     old_vertex_capacity = vertex_capacity_;
     old_index_capacity = index_capacity_;
   }
@@ -166,7 +166,7 @@ bool VulkanMeshPoolBuffers::Grow(int vertex_capacity, int index_capacity) {
 
   // Buffers from an earlier call that OnRender() hasn't applied are replaced,
   // as these are bigger.
-  absl::MutexLock lock(&growth_mutex_);
+  absl::MutexLock lock(growth_mutex_);
   if (vertex_buffer != nullptr && vertex_capacity > vertex_capacity_) {
     grown_vertex_buffer_ = std::move(vertex_buffer);
     vertex_capacity_ = vertex_capacity;
@@ -235,7 +235,7 @@ void VulkanMeshPoolBuffers::ApplyGrowth(vk::CommandBuffer commands) {
   std::unique_ptr<VulkanBuffer> vertex_buffer;
   std::unique_ptr<VulkanBuffer> index_buffer;
   {
-    absl::MutexLock lock(&growth_mutex_);
+    absl::MutexLock lock(growth_mutex_);
     vertex_buffer = std::move(grown_vertex_buffer_);
     index_buffer = std::move(grown_index_buffer_);
   }

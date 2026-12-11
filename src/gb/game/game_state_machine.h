@@ -146,27 +146,27 @@ class GameStateInfo {
   GameStateMachine* GetStateMachine() const { return state_machine; }
   GameStateId GetId() const { return id; }
   GameState* GetState() const {
-    absl::MutexLock lock(mutex);
+    absl::MutexLock lock(*mutex);
     return instance.get();
   }
   bool IsActive() const {
-    absl::MutexLock lock(mutex);
+    absl::MutexLock lock(*mutex);
     return active;
   }
   GameStateId GetParentId() const {
-    absl::MutexLock lock(mutex);
+    absl::MutexLock lock(*mutex);
     return parent != nullptr ? parent->id : kNoGameStateId;
   }
   GameState* GetParent() const {
-    absl::MutexLock lock(mutex);
+    absl::MutexLock lock(*mutex);
     return parent != nullptr ? parent->instance.get() : nullptr;
   }
   GameStateId GetChildId() const {
-    absl::MutexLock lock(mutex);
+    absl::MutexLock lock(*mutex);
     return child != nullptr ? child->id : kNoGameStateId;
   }
   GameState* GetChild() const {
-    absl::MutexLock lock(mutex);
+    absl::MutexLock lock(*mutex);
     return child != nullptr ? child->instance.get() : nullptr;
   }
 
@@ -329,7 +329,7 @@ class GameStateMachine final {
 
   // Returns the top state, or null if no states are active.
   GameState* GetTopState() const {
-    absl::MutexLock lock(&mutex_);
+    absl::MutexLock lock(mutex_);
     return top_state_ != nullptr ? top_state_->instance.get() : nullptr;
   }
 

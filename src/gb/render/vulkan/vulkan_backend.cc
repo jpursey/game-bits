@@ -524,7 +524,7 @@ bool VulkanBackend::InitSwapChain() {
                    capabilities.maxImageExtent.height);
   }
   {
-    absl::MutexLock frame_dimensions_lock(&frame_dimensions_mutex_);
+    absl::MutexLock frame_dimensions_lock(frame_dimensions_mutex_);
     frame_dimensions_ = {static_cast<int>(swap_extent_.width),
                          static_cast<int>(swap_extent_.height)};
   }
@@ -675,7 +675,7 @@ void VulkanBackend::CleanUp() {
     device_.destroyRenderPass(render_pass_);
   }
   {
-    absl::MutexLock lock(&samplers_mutex_);
+    absl::MutexLock lock(samplers_mutex_);
     for (const auto& it : samplers_) {
       device_.destroySampler(it.second);
     }
@@ -833,7 +833,7 @@ vk::Sampler VulkanBackend::GetSampler(SamplerOptions options, int width,
     options.tile_size = 0;
   }
 
-  absl::MutexLock lock(&samplers_mutex_);
+  absl::MutexLock lock(samplers_mutex_);
   auto it = samplers_.find(options);
   if (it != samplers_.end()) {
     return it->second;
@@ -920,7 +920,7 @@ void VulkanBackend::SetDefaultBindings(RenderInternal,
 }
 
 FrameDimensions VulkanBackend::GetFrameDimensions(RenderInternal) const {
-  absl::MutexLock lock(&frame_dimensions_mutex_);
+  absl::MutexLock lock(frame_dimensions_mutex_);
   return frame_dimensions_;
 }
 
@@ -961,13 +961,13 @@ void VulkanBackend::AddFrameCallback(RenderStage stage,
 
 void VulkanBackend::RegisterMeshPool(VulkanInternal,
                                      VulkanMeshPoolBuffers* buffers) {
-  absl::MutexLock lock(&mesh_pools_mutex_);
+  absl::MutexLock lock(mesh_pools_mutex_);
   mesh_pools_.insert(buffers);
 }
 
 void VulkanBackend::UnregisterMeshPool(VulkanInternal,
                                        VulkanMeshPoolBuffers* buffers) {
-  absl::MutexLock lock(&mesh_pools_mutex_);
+  absl::MutexLock lock(mesh_pools_mutex_);
   mesh_pools_.erase(buffers);
 }
 
@@ -1305,7 +1305,7 @@ void VulkanBackend::EndFrameProcessUpdates() {
   // Every mesh pool copies its writes, whether or not this frame draws it, so
   // a write is never more than a frame late.
   {
-    absl::MutexLock lock(&mesh_pools_mutex_);
+    absl::MutexLock lock(mesh_pools_mutex_);
     for (VulkanMeshPoolBuffers* mesh_pool : mesh_pools_) {
       mesh_pool->OnRender(frames_[frame_index_].commands, &render_state_);
     }

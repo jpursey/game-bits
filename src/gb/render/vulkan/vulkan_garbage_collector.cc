@@ -11,7 +11,7 @@ void VulkanGarbageCollector::Collect(vk::Device device,
                                      VmaAllocator allocator) {
   std::vector<Item> garbage;
   {
-    absl::MutexLock lock(&mutex_);
+    absl::MutexLock lock(mutex_);
     garbage.reserve(garbage_.size());
     garbage.swap(garbage_);
   }

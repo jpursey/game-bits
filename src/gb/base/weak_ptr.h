@@ -284,14 +284,14 @@ class WeakScope {
 // Implementation
 
 inline void internal::WeakPtrData::Invalidate() {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   ptr_ = nullptr;
   mutex_.Await(
       absl::Condition(+[](int* count) { return *count == 0; }, &count_));
 }
 
 inline void* internal::WeakPtrData::ReaderLock() {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   if (ptr_ != nullptr) {
     ++count_;
   }
@@ -299,7 +299,7 @@ inline void* internal::WeakPtrData::ReaderLock() {
 }
 
 inline void internal::WeakPtrData::ReaderUnlock() {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   --count_;
 }
 

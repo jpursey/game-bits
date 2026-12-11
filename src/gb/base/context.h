@@ -51,19 +51,19 @@ class Context final : public WeakScope<Context> {
   // Similarly, clearing a value in this context will simply unhide the
   // corresponding value in the parent context.
   void SetParent(WeakPtr<const Context> parent) {
-    absl::WriterMutexLock lock(&mutex_);
+    absl::WriterMutexLock lock(mutex_);
     parent_ = parent;
   }
 
   // Returns the parent context for this context.
   WeakPtr<const Context> GetParent() const {
-    absl::ReaderMutexLock lock(&mutex_);
+    absl::ReaderMutexLock lock(mutex_);
     return parent_;
   }
 
   // Returns true if there are no values stored in the context.
   bool Empty() const {
-    absl::ReaderMutexLock lock(&mutex_);
+    absl::ReaderMutexLock lock(mutex_);
     return values_.empty();
   }
 
@@ -142,9 +142,9 @@ class Context final : public WeakScope<Context> {
       std::enable_if_t<std::is_assignable<std::decay_t<Type>, OtherType>::value,
                        int> = 0>
   void SetValue(OtherType&& value) {
-    mutex_.ReaderLock();
+    mutex_.lock_shared();
     Type* old_value = Lookup<Type>();
-    mutex_.ReaderUnlock();
+    mutex_.unlock_shared();
     if (old_value != nullptr) {
       *old_value = std::forward<OtherType>(value);
     } else {
@@ -157,9 +157,9 @@ class Context final : public WeakScope<Context> {
       std::enable_if_t<std::is_assignable<std::decay_t<Type>, OtherType>::value,
                        int> = 0>
   void SetValue(std::string_view name, OtherType&& value) {
-    mutex_.ReaderLock();
+    mutex_.lock_shared();
     Type* old_value = Lookup<Type>(name);
-    mutex_.ReaderUnlock();
+    mutex_.unlock_shared();
     if (old_value != nullptr) {
       *old_value = std::forward<OtherType>(value);
     } else {
@@ -249,7 +249,7 @@ class Context final : public WeakScope<Context> {
   bool Exists(std::string_view name, TypeKey* key) const {
     WeakLock<const Context> parent;
     {
-      absl::ReaderMutexLock lock(&mutex_);
+      absl::ReaderMutexLock lock(mutex_);
       if (values_.find({name, key}) != values_.end()) {
         return true;
       }
@@ -264,7 +264,7 @@ class Context final : public WeakScope<Context> {
   bool NameExists(std::string_view name) const {
     WeakLock<const Context> parent;
     {
-      absl::ReaderMutexLock lock(&mutex_);
+      absl::ReaderMutexLock lock(mutex_);
       if (names_.find(name) != names_.end()) {
         return true;
       }
@@ -277,7 +277,7 @@ class Context final : public WeakScope<Context> {
   // is owned by the context.
   template <typename Type>
   bool Owned(std::string_view name = {}) const {
-    absl::ReaderMutexLock lock(&mutex_);
+    absl::ReaderMutexLock lock(mutex_);
     auto it = values_.find({name, TypeKey::Get<Type>()});
     return it != values_.end() && it->second.owned;
   }
@@ -288,7 +288,7 @@ class Context final : public WeakScope<Context> {
   // false), then this will return null.
   template <typename Type>
   std::unique_ptr<Type> Release(std::string_view name = {}) {
-    absl::WriterMutexLock lock(&mutex_);
+    absl::WriterMutexLock lock(mutex_);
     return std::unique_ptr<Type>(
         static_cast<Type*>(ReleaseImpl(name, TypeInfo::Get<Type>())));
   }
@@ -311,12 +311,12 @@ class Context final : public WeakScope<Context> {
   void ClearName(std::string_view name) {
     TypeInfo* type = nullptr;
 
-    mutex_.ReaderLock();
+    mutex_.lock_shared();
     auto name_it = names_.find(name);
     if (name_it != names_.end()) {
       type = name_it->second;
     }
-    mutex_.ReaderUnlock();
+    mutex_.unlock_shared();
 
     if (type != nullptr) {
       SetImpl(name, type, nullptr, false);
@@ -352,7 +352,7 @@ class Context final : public WeakScope<Context> {
     Type* result = nullptr;
     WeakLock<const Context> parent;
     {
-      absl::ReaderMutexLock lock(&mutex_);
+      absl::ReaderMutexLock lock(mutex_);
       result = Lookup<Type>(name);
       if (result != nullptr) {
         return result;

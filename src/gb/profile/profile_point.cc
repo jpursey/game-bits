@@ -44,7 +44,7 @@ Registry& GetRegistry() {
 
 ProfilePoint::ProfilePoint(Kind kind, std::string_view name) {
   Registry& registry = GetRegistry();
-  absl::MutexLock lock(&registry.mutex);
+  absl::MutexLock lock(registry.mutex);
   auto it = registry.indices.find(name);
   if (it == registry.indices.end()) {
     CHECK(registry.count < kMaxProfilePoints)
@@ -65,7 +65,7 @@ ProfilePoint::ProfilePoint(Kind kind, std::string_view name) {
 
 std::optional<ProfilePoint> ProfilePoint::Find(std::string_view name) {
   Registry& registry = GetRegistry();
-  absl::MutexLock lock(&registry.mutex);
+  absl::MutexLock lock(registry.mutex);
   auto it = registry.indices.find(name);
   if (it == registry.indices.end()) {
     return std::nullopt;
@@ -76,13 +76,13 @@ std::optional<ProfilePoint> ProfilePoint::Find(std::string_view name) {
 
 int ProfilePoint::GetRegisteredCount() {
   Registry& registry = GetRegistry();
-  absl::MutexLock lock(&registry.mutex);
+  absl::MutexLock lock(registry.mutex);
   return registry.count;
 }
 
 std::vector<ProfilePoint> ProfilePoint::GetRegisteredPoints() {
   Registry& registry = GetRegistry();
-  absl::MutexLock lock(&registry.mutex);
+  absl::MutexLock lock(registry.mutex);
   std::vector<ProfilePoint> points;
   points.reserve(registry.count);
   for (int i = 0; i < registry.count; ++i) {

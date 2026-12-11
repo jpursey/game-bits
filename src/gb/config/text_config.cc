@@ -365,7 +365,7 @@ std::shared_ptr<ParserProgram> GetParserProgram(TextConfigFlags flags) {
   // Clear flags that only affect writing.
   flags.Clear({TextConfigFlag::kRootless, TextConfigFlag::kCompact});
 
-  absl::MutexLock lock(&s_parser_programs->mutex);
+  absl::MutexLock lock(s_parser_programs->mutex);
   auto& programs = s_parser_programs->programs;
   if (auto it = programs.find(flags.GetMask()); it != programs.end()) {
     return it->second;

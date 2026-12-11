@@ -15,7 +15,7 @@ namespace gb {
 bool MessageStackHandlers::SetStack(MessageInternal,
                                     MessageStackEndpoint* old_stack,
                                     MessageStackEndpoint* new_stack) {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   if (stack_ != old_stack) {
     return false;
   }
@@ -30,7 +30,7 @@ bool MessageStackHandlers::SetStack(MessageInternal,
 
 bool MessageStackHandlers::Receive(MessageInternal, MessageEndpointId from,
                                    TypeKey* key, const void* message) {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   auto it = handlers_.find(key);
   if (it == handlers_.end()) {
     return false;
@@ -40,10 +40,10 @@ bool MessageStackHandlers::Receive(MessageInternal, MessageEndpointId from,
   // handlers. If it replaced or cleared itself, it is destroyed before the
   // lock is taken again.
   std::shared_ptr<Callback> callback = it->second.callback;
-  mutex_.Unlock();
+  mutex_.unlock();
   bool result = (*callback)(from, message);
   callback.reset();
-  mutex_.Lock();
+  mutex_.lock();
   return result;
 }
 
@@ -76,7 +76,7 @@ MessageStackEndpoint::~MessageStackEndpoint() {
   // more message types with the endpoint.
   std::vector<StackNode> stack;
   {
-    absl::MutexLock lock(&mutex_);
+    absl::MutexLock lock(mutex_);
     stack.swap(stack_);
   }
   for (const auto& node : stack) {
@@ -99,7 +99,7 @@ bool MessageStackEndpoint::Push(MessageStackHandlers* handlers) {
   if (handlers == nullptr || !handlers->SetStack({}, nullptr, this)) {
     return false;
   }
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   stack_.emplace_back(handlers);
   return true;
 }
@@ -108,7 +108,7 @@ bool MessageStackEndpoint::Remove(MessageStackHandlers* handlers) {
   if (handlers == nullptr || !handlers->SetStack({}, this, nullptr)) {
     return false;
   }
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   for (auto& node : stack_) {
     if (node.cached_handlers == handlers &&
         node.handlers.Lock().Get() == handlers) {
@@ -121,7 +121,7 @@ bool MessageStackEndpoint::Remove(MessageStackHandlers* handlers) {
 }
 
 MessageStackEndpoint::Handlers MessageStackEndpoint::GetHandlers(TypeKey* key) {
-  absl::MutexLock lock(&mutex_);
+  absl::MutexLock lock(mutex_);
   auto message_it = messages_.find(key);
   DCHECK(message_it != messages_.end()) << "Unhandled message type";
 
