@@ -1681,3 +1681,67 @@ default `DoCopyFolder`, which lists each folder twice (files, then folders)
 and queries every entry. An override that lists each folder once, copying
 through `DoCopyFile` and setting the folder's attributes last, would do less.
 Measure first: copying is usually bound by the file I/O itself.
+
+## Repeated positional arguments
+
+- **Layers:** cli
+- **Size:** small
+- **Feature workflow:** no
+- **Depends on:** nothing
+- **Requested by:** OZ-3 *oz3dsk patterns*
+- **Background:** `CliArg` in `src/gb/cli/cli.h`, whose flags can repeat
+  (`CliFlag::repeated` and `CliCommandLine::GetAll()`) but whose arguments
+  can't
+
+A command can't take any number of files, as `cp a b c dest` does, since a
+positional argument is given once. On Linux and macOS the shell expands `*`
+before the program sees it, so a tool that takes one file can't be given a
+pattern unquoted: `oz3dsk work.ozd put *.oz3` arrives as several arguments and
+is a usage error. Let a command's last argument (or the last before its
+optional ones) be `repeated`, read with `GetAll()` as a repeated flag is, and
+required at least once unless it is optional. Help shows it as
+`<file>...`. Its validators run on each value.
+
+## Path patterns in a folder
+
+- **Layers:** file, cli
+- **Size:** small
+- **Feature workflow:** no
+- **Depends on:** nothing
+- **Requested by:** OZ-3 *oz3dsk patterns*
+- **Background:** `PathMatchesPattern` in `src/gb/file/path.h`, and
+  `FileSystem::ListFiles`, which take a folder and a pattern separately
+
+A program that takes a path with a pattern in its file name, such as
+`src/*.txt`, has to split it into a folder and a pattern itself, decide what
+counts as a pattern (`*` today), list the folder, and check on its command line
+that the folder exists. OZ-3's `oz3dsk put` does all of this by hand, so it goes
+stale if Game Bits' patterns change (say, to add `?`). Add:
+- `IsPathPattern(path)` beside `PathMatchesPattern`, true if a path holds
+  pattern characters.
+- `FileSystem::ListFiles` of a path whose file name is a pattern, or a
+  `ListMatchingFiles(path)`, listing the files in its folder that match, the
+  current folder for a pattern alone, in a stable order. Whether `*` matches a
+  leading dot is decided here: a shell's patterns don't, so `*` leaves out
+  `.gitignore` unless the pattern starts with a dot.
+- A `gb_cli` validator, `kCliFileOrPatternExists` in `cli_path.h`, which
+  accepts an existing file, or a pattern in an existing folder.
+
+## Path patterns ignoring case where the host does
+
+- **Layers:** file
+- **Size:** small
+- **Feature workflow:** no
+- **Depends on:** nothing
+- **Requested by:** OZ-3 *oz3dsk patterns*
+- **Background:** `PathMatchesPattern` in `src/gb/file/path.h`, a pure text
+  match, which `LocalFileProtocol::DoList` and `FileProtocol`'s default listing
+  use
+
+Windows, and macOS by default, find files in any case, but listing local files
+with a pattern matches in the pattern's case, so on Windows `*.OZ3` doesn't
+list `hello.oz3`, though opening `HELLO.OZ3` opens it. Give
+`PathMatchesPattern` a case option, and have `LocalFileProtocol` match as its
+platform's file system does: ignoring case on Windows and macOS, and in case on
+Linux. Protocols that already ignore case, such as OZ-3's disk protocol, which
+upper-cases the pattern, are unchanged.
