@@ -280,6 +280,11 @@ std::string JoinPath(std::string_view path_a, std::string_view path_b,
 // useful if it is.
 bool PathMatchesPattern(std::string_view path, std::string_view pattern);
 
+// Returns true if the path holds any of the characters that have a meaning of
+// their own in a pattern passed to PathMatchesPattern ('*'), so it is a pattern
+// rather than a path to match as it is written.
+bool IsPathPattern(std::string_view path);
+
 // Normalizes the path according to the specified flags.
 //
 // A generic normalized path is structured as follows. Optional parts of the

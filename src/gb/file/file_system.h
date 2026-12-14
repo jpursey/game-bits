@@ -165,6 +165,20 @@ class FileSystem final {
     return ListFiles(path, {}, mode);
   }
 
+  // Lists the files that `path` names, where its file name may be a pattern
+  // (see PathMatchesPattern()), as a program takes "src/*.txt" on its command
+  // line: the files in its folder (the current folder, for a file name alone)
+  // whose names match the file name. A file name that isn't a pattern matches
+  // only itself.
+  //
+  // As in a shell, a file whose name starts with '.' only matches a pattern
+  // that starts with '.' too, so "*" leaves out ".gitignore". Only the file
+  // name may be a pattern: a '*' in the folder is part of the folder's name.
+  //
+  // Returns the full paths (including protocol prefix) of the files, sorted by
+  // name, or none if the folder doesn't exist or can't be listed.
+  std::vector<std::string> ListMatchingFiles(std::string_view path);
+
   // Creates a folder.
   //
   // If mode is FolderMode::kRecursive, this will attempt to create any missing

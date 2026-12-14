@@ -117,6 +117,32 @@ absl::Status ValidateFolderExists(const ValidatedContext& context,
   return absl::OkStatus();
 }
 
+absl::Status ValidateFileOrPatternExists(const ValidatedContext& context,
+                                         const std::string_view& path) {
+  if (!IsPathPattern(path)) {
+    return ValidateFileExists(context, path);
+  }
+  const absl::StatusOr<std::string> file_path = GetFilePath(context, path);
+  if (!file_path.ok()) {
+    return file_path.status();
+  }
+  const std::string normalized_path = NormalizePath(*file_path);
+  std::string_view pattern;
+  const std::string_view folder =
+      RemoveFilename(std::string_view(normalized_path), &pattern);
+  if (!IsPathPattern(pattern) || IsPathPattern(folder)) {
+    return absl::InvalidArgumentError(
+        absl::StrCat("\"", path, "\" has a pattern outside its file name"));
+  }
+
+  // A pattern alone is in the current folder, which is empty.
+  if (!context.GetPtr<FileSystem>()->IsValidFolder(folder)) {
+    return absl::InvalidArgumentError(
+        absl::StrCat("\"", path, "\"'s folder doesn't exist"));
+  }
+  return absl::OkStatus();
+}
+
 absl::Status ValidateFileWritable(const ValidatedContext& context,
                                   const std::string_view& path) {
   const absl::StatusOr<std::string> path_in_file_system =
@@ -212,6 +238,11 @@ const CliValidator<std::string_view> kCliFileExists = {
 
 const CliValidator<std::string_view> kCliFolderExists = {
     .validate = ValidateFolderExists,
+    .constraints = {&kConstraintCliFileSystem, &kConstraintCliFileProtocol},
+};
+
+const CliValidator<std::string_view> kCliFileOrPatternExists = {
+    .validate = ValidateFileOrPatternExists,
     .constraints = {&kConstraintCliFileSystem, &kConstraintCliFileProtocol},
 };
 

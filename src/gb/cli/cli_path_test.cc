@@ -119,6 +119,41 @@ TEST_F(CliPathTest, FolderExists) {
             "\"/missing\" doesn't exist");
 }
 
+TEST_F(CliPathTest, FileOrPatternExists) {
+  EXPECT_TRUE(Validate(kCliFileOrPatternExists, "/data/input.txt").ok());
+  EXPECT_TRUE(Validate(kCliFileOrPatternExists, "/data/*.txt").ok());
+  EXPECT_TRUE(Validate(kCliFileOrPatternExists, "/data/*.bin").ok());
+  EXPECT_TRUE(Validate(kCliFileOrPatternExists, "C:\\src\\*").ok());
+  EXPECT_EQ(Validate(kCliFileOrPatternExists, "/data").message(),
+            "\"/data\" isn't a file");
+  EXPECT_EQ(Validate(kCliFileOrPatternExists, "/data/missing.txt").message(),
+            "\"/data/missing.txt\" doesn't exist");
+  EXPECT_EQ(Validate(kCliFileOrPatternExists, "/missing/*.txt").message(),
+            "\"/missing/*.txt\"'s folder doesn't exist");
+  EXPECT_EQ(Validate(kCliFileOrPatternExists, "/data/input.txt/*").message(),
+            "\"/data/input.txt/*\"'s folder doesn't exist");
+  EXPECT_EQ(Validate(kCliFileOrPatternExists, "/d*/input.txt").message(),
+            "\"/d*/input.txt\" has a pattern outside its file name");
+  EXPECT_EQ(Validate(kCliFileOrPatternExists, "/d*/*.txt").message(),
+            "\"/d*/*.txt\" has a pattern outside its file name");
+}
+
+TEST_F(CliPathTest, FileOrPatternExistsForARelativePath) {
+  EXPECT_TRUE(Validate(kCliFileOrPatternExists, "input.txt").ok());
+  EXPECT_TRUE(Validate(kCliFileOrPatternExists, "*.txt").ok());
+  EXPECT_TRUE(Validate(kCliFileOrPatternExists, "../data/*").ok());
+  EXPECT_EQ(Validate(kCliFileOrPatternExists, "missing/*").message(),
+            "\"missing/*\"'s folder doesn't exist");
+}
+
+TEST_F(CliPathTest, FileOrPatternExistsUsesTheContextsProtocol) {
+  context_.SetValue<std::string>(kKeyCliFileProtocol, "mem");
+  EXPECT_TRUE(Validate(kCliFileOrPatternExists, "/*.txt").ok());
+  EXPECT_EQ(Validate(kCliFileOrPatternExists, "/data/*.txt").message(),
+            "\"/data/*.txt\"'s folder doesn't exist");
+  EXPECT_TRUE(Validate(kCliFileOrPatternExists, "file:/data/*.txt").ok());
+}
+
 TEST_F(CliPathTest, FileWritable) {
   EXPECT_TRUE(Validate(kCliFileWritable, "/data/output.bin").ok());
   EXPECT_TRUE(Validate(kCliFileWritable, "/data/input.txt").ok());
@@ -220,7 +255,8 @@ TEST_F(CliPathTest, ValidatorsWithAnEmptyProtocol) {
 TEST_F(CliPathTest, ValidatorsWithAMissingProtocol) {
   context_.SetValue<std::string>(kKeyCliFileProtocol, "missing");
   for (const CliValidator<std::string_view>* validator :
-       {&kCliPathExists, &kCliFileExists, &kCliFolderExists, &kCliFileWritable,
+       {&kCliPathExists, &kCliFileExists, &kCliFolderExists,
+        &kCliFileOrPatternExists, &kCliFileWritable,
         &kCliFileWritableOrFolder}) {
     const absl::Status status = Validate(*validator, "/data/input.txt");
     EXPECT_TRUE(absl::IsFailedPrecondition(status)) << status;
@@ -228,6 +264,8 @@ TEST_F(CliPathTest, ValidatorsWithAMissingProtocol) {
               "paths are opened with the \"missing\" protocol, which the file "
               "system doesn't have");
   }
+  const absl::Status status = Validate(kCliFileOrPatternExists, "/data/*");
+  EXPECT_TRUE(absl::IsFailedPrecondition(status)) << status;
 }
 
 TEST_F(CliPathTest, ValidatorsWithNoDefaultProtocol) {

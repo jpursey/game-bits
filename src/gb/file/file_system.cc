@@ -212,6 +212,24 @@ std::vector<std::string> FileSystem::ListFiles(std::string_view path,
   return protocol->List(protocol_name, path, pattern, mode, PathType::kFile);
 }
 
+std::vector<std::string> FileSystem::ListMatchingFiles(std::string_view path) {
+  const std::string normalized_path = NormalizePath(path);
+  std::string_view pattern;
+  const std::string_view folder =
+      RemoveFilename(std::string_view(normalized_path), &pattern);
+  if (pattern.empty() || pattern == "..") {
+    return {};
+  }
+  std::vector<std::string> paths = ListFiles(folder, pattern);
+  if (!pattern.starts_with('.')) {
+    std::erase_if(paths, [](std::string_view file_path) {
+      return RemoveFolder(file_path).starts_with('.');
+    });
+  }
+  std::sort(paths.begin(), paths.end());
+  return paths;
+}
+
 bool FileSystem::CreateFolder(std::string_view path, FolderMode mode) {
   auto [normalized_path, protocol_name, protocol] = GetNormalizedPath(path);
   if (normalized_path.empty()) {
