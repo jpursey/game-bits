@@ -55,6 +55,9 @@ struct CliArgFields {
 
   // Whether the argument may be left out.
   bool optional = false;
+
+  // Whether the argument takes every word left.
+  bool repeated = false;
 };
 
 // Two lists iterated as one: the items of `first`, then those of `second`.
@@ -135,7 +138,7 @@ void AppendCliValidatorConstraints(const CliAnyArg& arg,
 std::string GetCliPathName(absl::Span<const CliCommand* const> path);
 
 // Appends the arguments of `command` to `usage`, as help's usage line shows
-// them: " <input> [<output>]".
+// them: " <input> [<output>]", or " <input> <file>..." with a repeated one.
 void AppendCliArgUsage(const CliCommand* command, std::string* usage);
 
 // Returns how the commands in `path` are written on the command line, with the

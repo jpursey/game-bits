@@ -120,6 +120,10 @@ absl::Status ValidateValueFields(const CliFlag<T>& flag) {
 
 template <typename T>
 absl::Status ValidateValueFields(const CliArg<T>& arg) {
+  if (arg.repeated && arg.default_value.has_value()) {
+    return absl::InvalidArgumentError(
+        "is repeated, so can't have a default value");
+  }
   const absl::Status status = ValidateValidators<T>(arg.validators);
   if (!status.ok()) {
     return status;
@@ -254,10 +258,26 @@ absl::Status CliCommandValidator::ValidateFlags() const {
 absl::Status CliCommandValidator::ValidateArgs() const {
   absl::flat_hash_set<std::string_view> names;
   bool after_optional = false;
+  bool after_repeated = false;
   for (const CliAnyArg& arg : path_.back()->args) {
     const internal::CliArgFields fields = internal::GetCliArgFields(arg);
     if (fields.name.empty()) {
       return Error("argument has no name");
+    }
+
+    // A repeated argument takes every word left.
+    if (after_repeated) {
+      return Error(
+          absl::StrCat("argument <", fields.name, "> follows a repeated one"));
+    }
+    if (fields.repeated) {
+      // A command's subcommand follows its arguments, so it must always take
+      // the same number of words for them.
+      if (!internal::GetCliCommands(path_.back()).empty()) {
+        return Error(absl::StrCat("repeated argument <", fields.name,
+                                  "> is in a command with commands"));
+      }
+      after_repeated = true;
     }
     const absl::Status status = std::visit(
         [](const auto* typed) { return ValidateValueFields(*typed); }, arg);

@@ -1682,26 +1682,6 @@ and queries every entry. An override that lists each folder once, copying
 through `DoCopyFile` and setting the folder's attributes last, would do less.
 Measure first: copying is usually bound by the file I/O itself.
 
-## Repeated positional arguments
-
-- **Layers:** cli
-- **Size:** small
-- **Feature workflow:** no
-- **Depends on:** nothing
-- **Requested by:** OZ-3 *oz3dsk patterns*
-- **Background:** `CliArg` in `src/gb/cli/cli.h`, whose flags can repeat
-  (`CliFlag::repeated` and `CliCommandLine::GetAll()`) but whose arguments
-  can't
-
-A command can't take any number of files, as `cp a b c dest` does, since a
-positional argument is given once. On Linux and macOS the shell expands `*`
-before the program sees it, so a tool that takes one file can't be given a
-pattern unquoted: `oz3dsk work.ozd put *.oz3` arrives as several arguments and
-is a usage error. Let a command's last argument (or the last before its
-optional ones) be `repeated`, read with `GetAll()` as a repeated flag is, and
-required at least once unless it is optional. Help shows it as
-`<file>...`. Its validators run on each value.
-
 ## Path patterns in a folder
 
 - **Layers:** file, cli

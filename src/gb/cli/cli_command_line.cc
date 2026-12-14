@@ -234,7 +234,11 @@ absl::Status CliParser::ParseWord(std::string_view word) {
     return ValueError(absl::StrCat("<", fields.name, ">"), value.status());
   }
   values_[fields.definition].push_back(*std::move(value));
-  ++next_arg_;
+
+  // A repeated argument is the last, and takes every word left.
+  if (!fields.repeated) {
+    ++next_arg_;
+  }
   return absl::OkStatus();
 }
 
@@ -263,7 +267,7 @@ absl::Status CliParser::ValidateComplete() const {
   if (next_arg_ < static_cast<int>(command->args.size())) {
     const internal::CliArgFields fields =
         internal::GetCliArgFields(command->args.begin()[next_arg_]);
-    if (!fields.optional) {
+    if (!fields.optional && !values_.contains(fields.definition)) {
       return Error(absl::StrCat("missing <", fields.name, ">"));
     }
   }
@@ -317,6 +321,17 @@ absl::Status CliParser::ValueError(std::string_view label,
   }
   return absl::FailedPreconditionError(absl::StrCat(
       internal::GetCliPathName(path_), ": ", label, ": ", status.message()));
+}
+
+// Returns `values`, which are all of type T, as a list of T.
+template <typename T>
+std::vector<T> GetTypedValues(absl::Span<const internal::CliValue> values) {
+  std::vector<T> result;
+  result.reserve(values.size());
+  for (const internal::CliValue& value : values) {
+    result.push_back(*std::get_if<T>(&value));
+  }
+  return result;
 }
 
 }  // namespace
@@ -381,20 +396,26 @@ std::vector<T> CliCommandLine::GetAll(const CliFlag<T>& flag) const {
   const absl::Span<const internal::CliValue> values = Find(&flag);
   CHECK(flag.repeated) << "GetAll() called for flag \"--" << flag.name
                        << "\", which isn't repeated";
-  std::vector<T> result;
-  for (const internal::CliValue& value : values) {
-    result.push_back(*std::get_if<T>(&value));
-  }
-  return result;
+  return GetTypedValues<T>(values);
 }
 
 template <typename T>
 std::optional<T> CliCommandLine::Get(const CliArg<T>& arg) const {
   const absl::Span<const internal::CliValue> values = Find(&arg);
+  CHECK(!arg.repeated) << "Get() called for repeated argument <" << arg.name
+                       << ">, which needs GetAll()";
   if (values.empty()) {
     return arg.default_value;
   }
   return *std::get_if<T>(&values.front());
+}
+
+template <typename T>
+std::vector<T> CliCommandLine::GetAll(const CliArg<T>& arg) const {
+  const absl::Span<const internal::CliValue> values = Find(&arg);
+  CHECK(arg.repeated) << "GetAll() called for argument <" << arg.name
+                      << ">, which isn't repeated";
+  return GetTypedValues<T>(values);
 }
 
 template std::optional<std::string_view> CliCommandLine::Get(
@@ -414,6 +435,12 @@ template std::optional<std::string_view> CliCommandLine::Get(
 template std::optional<int64_t> CliCommandLine::Get(
     const CliArg<int64_t>& arg) const;
 template std::optional<double> CliCommandLine::Get(
+    const CliArg<double>& arg) const;
+template std::vector<std::string_view> CliCommandLine::GetAll(
+    const CliArg<std::string_view>& arg) const;
+template std::vector<int64_t> CliCommandLine::GetAll(
+    const CliArg<int64_t>& arg) const;
+template std::vector<double> CliCommandLine::GetAll(
     const CliArg<double>& arg) const;
 
 absl::Span<const internal::CliValue> CliCommandLine::Find(

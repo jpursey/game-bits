@@ -29,7 +29,7 @@ namespace internal {
 using CliValue = std::variant<bool, std::string_view, int64_t, double>;
 
 // The values given for each flag and argument, by definition, in the order
-// they were given. Only a repeated flag has more than one.
+// they were given. Only a repeated flag or argument has more than one.
 using CliValueMap = absl::flat_hash_map<const void*, std::vector<CliValue>>;
 
 }  // namespace internal
@@ -148,10 +148,19 @@ class CliCommandLine {
   // Returns an argument's value if it was given, else its default value, else
   // std::nullopt. A required argument is always given.
   //
-  // The argument must belong to the command that runs, and the command line
-  // must not ask for help (CHECK).
+  // The argument must belong to the command that runs, must not be repeated
+  // (use GetAll()), and the command line must not ask for help (CHECK).
   template <typename T>
   std::optional<T> Get(const CliArg<T>& arg) const;
+
+  // Returns a repeated argument's values, in the order they were given, or
+  // none if it wasn't given. A required repeated argument always has at least
+  // one.
+  //
+  // The argument must belong to the command that runs, must be repeated, and
+  // the command line must not ask for help (CHECK).
+  template <typename T>
+  std::vector<T> GetAll(const CliArg<T>& arg) const;
 
  private:
   friend absl::StatusOr<CliCommandLine> ParseCommandLine(

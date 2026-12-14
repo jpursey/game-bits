@@ -552,6 +552,92 @@ TEST(ParseCommandLineTest, ArgValidatorFails) {
 }
 
 //==============================================================================
+// Repeated arguments
+//==============================================================================
+
+const CliArg<std::string_view> kImageFile = {.name = "image"};
+const CliArg<std::string_view> kFiles = {
+    .name = "file",
+    .repeated = true,
+    .validators = {&kNoSpaces},
+};
+const CliCommand kPut = {
+    .name = "put",
+    .flags = {&kVerbose},
+    .args = {&kImageFile, &kFiles},
+    .run = RunNothing,
+};
+const CliArg<int64_t> kSizes = {
+    .name = "size",
+    .optional = true,
+    .repeated = true,
+};
+const CliCommand kSum = {.name = "sum", .args = {&kSizes}, .run = RunNothing};
+
+TEST(ParseCommandLineTest, RepeatedArgValuesInOrder) {
+  const std::vector<std::string_view> args = {"work.ozd", "a", "-", "b", "c"};
+  absl::StatusOr<CliCommandLine> command_line = ParseCommandLine(&kPut, args);
+  ASSERT_TRUE(command_line.ok()) << command_line.status();
+  EXPECT_THAT(command_line->Get(kImageFile),
+              Optional(std::string_view("work.ozd")));
+  EXPECT_THAT(command_line->GetAll(kFiles), ElementsAre("a", "-", "b", "c"));
+}
+
+TEST(ParseCommandLineTest, RepeatedArgGivenOnce) {
+  const std::vector<std::string_view> args = {"work.ozd", "a"};
+  absl::StatusOr<CliCommandLine> command_line = ParseCommandLine(&kPut, args);
+  ASSERT_TRUE(command_line.ok()) << command_line.status();
+  EXPECT_THAT(command_line->GetAll(kFiles), ElementsAre("a"));
+}
+
+TEST(ParseCommandLineTest, FlagsBetweenRepeatedArgs) {
+  const std::vector<std::string_view> args = {"work.ozd", "a", "-v", "b"};
+  absl::StatusOr<CliCommandLine> command_line = ParseCommandLine(&kPut, args);
+  ASSERT_TRUE(command_line.ok()) << command_line.status();
+  EXPECT_TRUE(command_line->Get(kVerbose));
+  EXPECT_THAT(command_line->GetAll(kFiles), ElementsAre("a", "b"));
+}
+
+TEST_F(CliCommandLineRunTest, HelpWithoutRequiredRepeatedArg) {
+  absl::StatusOr<CliCommandLine> command_line = Parse(&kPut, {"--help"});
+  ASSERT_TRUE(command_line.ok()) << command_line.status();
+  EXPECT_THAT(RunForHelp(*command_line), StartsWith("Usage: put"));
+}
+
+TEST(ParseCommandLineTest, RepeatedArgAfterDoubleDash) {
+  const std::vector<std::string_view> args = {"work.ozd", "a", "--", "-b",
+                                              "--c"};
+  absl::StatusOr<CliCommandLine> command_line = ParseCommandLine(&kPut, args);
+  ASSERT_TRUE(command_line.ok()) << command_line.status();
+  EXPECT_THAT(command_line->GetAll(kFiles), ElementsAre("a", "-b", "--c"));
+}
+
+TEST(ParseCommandLineTest, MissingRequiredRepeatedArg) {
+  EXPECT_EQ(ParseError(&kPut, {"work.ozd"}), "put: missing <file>");
+}
+
+TEST(ParseCommandLineTest, RepeatedArgValidatesEachValue) {
+  EXPECT_EQ(ParseError(&kPut, {"work.ozd", "a", "b c"}),
+            "put: <file>: contains a space");
+}
+
+TEST(ParseCommandLineTest, OptionalRepeatedNumberArg) {
+  const std::vector<std::string_view> args = {"3", "-1", "7"};
+  absl::StatusOr<CliCommandLine> command_line = ParseCommandLine(&kSum, args);
+  ASSERT_TRUE(command_line.ok()) << command_line.status();
+  EXPECT_THAT(command_line->GetAll(kSizes), ElementsAre(3, -1, 7));
+  EXPECT_EQ(ParseError(&kSum, {"3", "x"}),
+            "sum: <size>: \"x\" is not an integer");
+}
+
+TEST(ParseCommandLineTest, OptionalRepeatedArgNotGiven) {
+  const std::vector<std::string_view> args = {};
+  absl::StatusOr<CliCommandLine> command_line = ParseCommandLine(&kSum, args);
+  ASSERT_TRUE(command_line.ok()) << command_line.status();
+  EXPECT_THAT(command_line->GetAll(kSizes), IsEmpty());
+}
+
+//==============================================================================
 // Commands
 //==============================================================================
 
@@ -1422,6 +1508,20 @@ TEST(ParseCommandLineDeathTest, GetAllForFlagThatIsNotRepeated) {
       ParseCommandLine(&kConvert, args);
   ASSERT_TRUE(command_line.ok()) << command_line.status();
   EXPECT_DEATH_IF_SUPPORTED(command_line->GetAll(kOutput), "isn't repeated");
+}
+
+TEST(ParseCommandLineDeathTest, GetForRepeatedArg) {
+  const std::vector<std::string_view> args = {"work.ozd", "a"};
+  absl::StatusOr<CliCommandLine> command_line = ParseCommandLine(&kPut, args);
+  ASSERT_TRUE(command_line.ok()) << command_line.status();
+  EXPECT_DEATH_IF_SUPPORTED(command_line->Get(kFiles), "needs GetAll");
+}
+
+TEST(ParseCommandLineDeathTest, GetAllForArgThatIsNotRepeated) {
+  const std::vector<std::string_view> args = {"work.ozd", "a"};
+  absl::StatusOr<CliCommandLine> command_line = ParseCommandLine(&kPut, args);
+  ASSERT_TRUE(command_line.ok()) << command_line.status();
+  EXPECT_DEATH_IF_SUPPORTED(command_line->GetAll(kImageFile), "isn't repeated");
 }
 
 TEST(ParseCommandLineDeathTest, GetAllOutsideCommandPath) {
