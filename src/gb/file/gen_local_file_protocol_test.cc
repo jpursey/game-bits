@@ -35,5 +35,17 @@ TEST(GenLocalFileProtocolTest, WindowsNamesAreAllowed) {
                            "file:/aux.txt", "file:/prn", "file:/prn/file"));
 }
 
+// Names are found only in their own case, so a pattern matches in case too.
+TEST(GenLocalFileProtocolTest, ListMatchesPatternInCase) {
+  FileSystem file_system;
+  ASSERT_TRUE(file_system.Register(LocalFileProtocol::CreateTemp("gbtest")));
+  ASSERT_TRUE(file_system.WriteFile("file:/lower.oz3", "file"));
+  ASSERT_TRUE(file_system.WriteFile("file:/UPPER.OZ3", "file"));
+  EXPECT_THAT(file_system.List("file:/", "*.oz3"),
+              UnorderedElementsAre("file:/lower.oz3"));
+  EXPECT_THAT(file_system.List("file:/", "*.OZ3"),
+              UnorderedElementsAre("file:/UPPER.OZ3"));
+}
+
 }  // namespace
 }  // namespace gb

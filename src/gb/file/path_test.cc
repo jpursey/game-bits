@@ -960,6 +960,19 @@ TEST(PathTest, PathMatchesPatternWithRepeatedParts) {
   EXPECT_FALSE(PathMatchesPattern("xab", "x*ab*ab"));
 }
 
+TEST(PathTest, PathMatchesPatternCase) {
+  EXPECT_FALSE(PathMatchesPattern("hello.oz3", "*.OZ3"));
+  EXPECT_FALSE(PathMatchesPattern("Hello.oz3", "h*", PathCase::kMatch));
+  EXPECT_TRUE(PathMatchesPattern("hello.oz3", "*.OZ3", PathCase::kIgnore));
+  EXPECT_TRUE(PathMatchesPattern("HELLO.OZ3", "*.oz3", PathCase::kIgnore));
+  EXPECT_TRUE(PathMatchesPattern("HeLLo.oz3", "h*L*.Oz3", PathCase::kIgnore));
+  EXPECT_FALSE(PathMatchesPattern("hello.oz3", "*.OZ4", PathCase::kIgnore));
+
+  // Only ASCII letters ignore case.
+  EXPECT_TRUE(PathMatchesPattern("\xC3\xA9", "\xC3\xA9", PathCase::kIgnore));
+  EXPECT_FALSE(PathMatchesPattern("\xC3\xA9", "\xC3\x89", PathCase::kIgnore));
+}
+
 TEST(PathTest, JoinPathUnderHostOfSecondPath) {
   EXPECT_EQ(JoinPath("", "//b/y"), "//b/y");
   EXPECT_EQ(JoinPath("/", "//b/y"), "//b/y");

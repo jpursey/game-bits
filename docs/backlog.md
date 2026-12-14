@@ -1568,7 +1568,9 @@ from the program's own folder. It works in a page too, where both folders are
 - **Size:** small
 - **Feature workflow:** no
 - **Depends on:** none
-- **Background:** `FileProtocol::GetCanonicalPath()` in `file_protocol.h`
+- **Background:** `FileProtocol::GetCanonicalPath()` in `file_protocol.h`,
+  and `PathCase` and `internal::GetLocalPathCase()` in `path.h` and
+  `platform_file.h`
 
 `LocalFileProtocol::GetCanonicalPath()` only maps a drive's paths to the
 `"file"` name's paths, so two paths for the same folder that differ in case
@@ -1581,6 +1583,14 @@ case in the path itself can't match Windows: NTFS compares names with an
 uppercase table of its own, and a folder can be made case-sensitive. A link
 under a rooted protocol that leads outside its root falls back to the path
 as written.
+
+List patterns have the same gap. On Windows, `LocalFileProtocol` matches a
+pattern ignoring case (`PathCase::kIgnore`), but only for ASCII letters, so
+`*.É` doesn't list `café.é`, though Windows opens `CAFÉ.É` as it. Have
+Windows compare names as it does itself, with `CompareStringOrdinal()`
+ignoring case, which upper-cases each UTF-16 unit as NTFS's table does,
+behind a platform function beside `GetLocalPathCase()` that
+`PathMatchesPattern()` can be given. Linux and the web still match in case.
 
 ## File system errors as absl::Status
 
@@ -1681,22 +1691,3 @@ default `DoCopyFolder`, which lists each folder twice (files, then folders)
 and queries every entry. An override that lists each folder once, copying
 through `DoCopyFile` and setting the folder's attributes last, would do less.
 Measure first: copying is usually bound by the file I/O itself.
-
-## Path patterns ignoring case where the host does
-
-- **Layers:** file
-- **Size:** small
-- **Feature workflow:** no
-- **Depends on:** nothing
-- **Requested by:** OZ-3 *oz3dsk patterns*
-- **Background:** `PathMatchesPattern` in `src/gb/file/path.h`, a pure text
-  match, which `LocalFileProtocol::DoList` and `FileProtocol`'s default listing
-  use
-
-Windows, and macOS by default, find files in any case, but listing local files
-with a pattern matches in the pattern's case, so on Windows `*.OZ3` doesn't
-list `hello.oz3`, though opening `HELLO.OZ3` opens it. Give
-`PathMatchesPattern` a case option, and have `LocalFileProtocol` match as its
-platform's file system does: ignoring case on Windows and macOS, and in case on
-Linux. Protocols that already ignore case, such as OZ-3's disk protocol, which
-upper-cases the pattern, are unchanged.

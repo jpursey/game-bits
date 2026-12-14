@@ -12,6 +12,7 @@
 
 #include "absl/time/time.h"
 #include "gb/file/file_types.h"
+#include "gb/file/path.h"
 
 namespace gb::internal {
 
@@ -48,6 +49,10 @@ std::filesystem::path GetNonUtf8Name();
 // Returns true if the operating system allows every name in the UTF-8 `path`,
 // with '/' separators, as the name of a file or folder.
 bool IsAllowedLocalPath(std::string_view path);
+
+// Returns whether the operating system's file system finds a name in the case
+// it is written in, or in any case.
+PathCase GetLocalPathCase();
 
 //------------------------------------------------------------------------------
 // Current path

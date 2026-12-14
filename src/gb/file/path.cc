@@ -300,7 +300,9 @@ bool IsPathPattern(std::string_view path) {
   return absl::StrContains(path, '*');
 }
 
-bool PathMatchesPattern(std::string_view path, std::string_view pattern) {
+namespace {
+
+bool DoPathMatchesPattern(std::string_view path, std::string_view pattern) {
   std::string_view::size_type path_pos = 0;
   std::string_view::size_type pattern_pos = 0;
 
@@ -345,6 +347,17 @@ bool PathMatchesPattern(std::string_view path, std::string_view pattern) {
     path_pos = find_pos + subpattern.size();
   }
   return path_pos == path.size();
+}
+
+}  // namespace
+
+bool PathMatchesPattern(std::string_view path, std::string_view pattern,
+                        PathCase path_case) {
+  if (path_case == PathCase::kIgnore) {
+    return DoPathMatchesPattern(absl::AsciiStrToLower(path),
+                                absl::AsciiStrToLower(pattern));
+  }
+  return DoPathMatchesPattern(path, pattern);
 }
 
 namespace {
