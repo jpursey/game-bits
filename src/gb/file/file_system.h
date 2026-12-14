@@ -173,7 +173,7 @@ class FileSystem final {
   //
   // As in a shell, a file whose name starts with '.' only matches a pattern
   // that starts with '.' too, so "*" leaves out ".gitignore". Only the file
-  // name may be a pattern: a '*' in the folder is part of the folder's name.
+  // name may be a pattern: a path with a pattern in its folder lists nothing.
   //
   // Returns the full paths (including protocol prefix) of the files, sorted by
   // name, or none if the folder doesn't exist or can't be listed.

@@ -297,7 +297,7 @@ std::string JoinPath(std::string_view path_a, std::string_view path_b,
 }
 
 bool IsPathPattern(std::string_view path) {
-  return path.find('*') != std::string_view::npos;
+  return absl::StrContains(path, '*');
 }
 
 bool PathMatchesPattern(std::string_view path, std::string_view pattern) {

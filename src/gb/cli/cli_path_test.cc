@@ -122,6 +122,8 @@ TEST_F(CliPathTest, FolderExists) {
 TEST_F(CliPathTest, FileOrPatternExists) {
   EXPECT_TRUE(Validate(kCliFileOrPatternExists, "/data/input.txt").ok());
   EXPECT_TRUE(Validate(kCliFileOrPatternExists, "/data/*.txt").ok());
+
+  // A pattern need not match any file.
   EXPECT_TRUE(Validate(kCliFileOrPatternExists, "/data/*.bin").ok());
   EXPECT_TRUE(Validate(kCliFileOrPatternExists, "C:\\src\\*").ok());
   EXPECT_EQ(Validate(kCliFileOrPatternExists, "/data").message(),
@@ -132,6 +134,8 @@ TEST_F(CliPathTest, FileOrPatternExists) {
             "\"/missing/*.txt\"'s folder doesn't exist");
   EXPECT_EQ(Validate(kCliFileOrPatternExists, "/data/input.txt/*").message(),
             "\"/data/input.txt/*\"'s folder doesn't exist");
+
+  // A pattern in the folder fails whether the file name is a pattern or not.
   EXPECT_EQ(Validate(kCliFileOrPatternExists, "/d*/input.txt").message(),
             "\"/d*/input.txt\" has a pattern outside its file name");
   EXPECT_EQ(Validate(kCliFileOrPatternExists, "/d*/*.txt").message(),
@@ -255,8 +259,7 @@ TEST_F(CliPathTest, ValidatorsWithAnEmptyProtocol) {
 TEST_F(CliPathTest, ValidatorsWithAMissingProtocol) {
   context_.SetValue<std::string>(kKeyCliFileProtocol, "missing");
   for (const CliValidator<std::string_view>* validator :
-       {&kCliPathExists, &kCliFileExists, &kCliFolderExists,
-        &kCliFileOrPatternExists, &kCliFileWritable,
+       {&kCliPathExists, &kCliFileExists, &kCliFolderExists, &kCliFileWritable,
         &kCliFileWritableOrFolder}) {
     const absl::Status status = Validate(*validator, "/data/input.txt");
     EXPECT_TRUE(absl::IsFailedPrecondition(status)) << status;
@@ -266,6 +269,9 @@ TEST_F(CliPathTest, ValidatorsWithAMissingProtocol) {
   }
   const absl::Status status = Validate(kCliFileOrPatternExists, "/data/*");
   EXPECT_TRUE(absl::IsFailedPrecondition(status)) << status;
+  EXPECT_EQ(status.message(),
+            "paths are opened with the \"missing\" protocol, which the file "
+            "system doesn't have");
 }
 
 TEST_F(CliPathTest, ValidatorsWithNoDefaultProtocol) {

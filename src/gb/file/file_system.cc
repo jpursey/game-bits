@@ -217,7 +217,7 @@ std::vector<std::string> FileSystem::ListMatchingFiles(std::string_view path) {
   std::string_view pattern;
   const std::string_view folder =
       RemoveFilename(std::string_view(normalized_path), &pattern);
-  if (pattern.empty() || pattern == "..") {
+  if (pattern.empty() || pattern == ".." || IsPathPattern(folder)) {
     return {};
   }
   std::vector<std::string> paths = ListFiles(folder, pattern);

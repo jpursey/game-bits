@@ -876,6 +876,9 @@ TEST(FileSystemTest, ListMatchingFiles) {
   EXPECT_THAT(file_system.ListMatchingFiles("/src/*.png"), IsEmpty());
   EXPECT_THAT(file_system.ListMatchingFiles("/missing/*"), IsEmpty());
   EXPECT_THAT(file_system.ListMatchingFiles("/s*/a.txt"), IsEmpty());
+  ASSERT_TRUE(file_system.CreateFolder("/s*"));
+  ASSERT_TRUE(file_system.WriteFile("/s*/a.txt", ""));
+  EXPECT_THAT(file_system.ListMatchingFiles("/s*/a.txt"), IsEmpty());
   EXPECT_THAT(file_system.ListMatchingFiles("other:/src/*"), IsEmpty());
   EXPECT_THAT(file_system.ListMatchingFiles(""), IsEmpty());
   EXPECT_THAT(file_system.ListMatchingFiles("/"), IsEmpty());
