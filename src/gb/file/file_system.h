@@ -168,8 +168,8 @@ class FileSystem final {
   // Lists the files that `path` names, where its file name may be a pattern
   // (see PathMatchesPattern()), as a program takes "src/*.txt" on its command
   // line: the files in its folder (the current folder, for a file name alone)
-  // whose names match the file name. A file name that isn't a pattern matches
-  // only itself.
+  // whose names match the file name. A file name that isn't a pattern names
+  // just that file, which is looked up as GetPathInfo() does.
   //
   // As in a shell, a file whose name starts with '.' only matches a pattern
   // that starts with '.' too, so "*" leaves out ".gitignore". Only the file

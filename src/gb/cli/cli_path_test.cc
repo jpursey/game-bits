@@ -140,6 +140,22 @@ TEST_F(CliPathTest, FileOrPatternExists) {
             "\"/d*/input.txt\" has a pattern outside its file name");
   EXPECT_EQ(Validate(kCliFileOrPatternExists, "/d*/*.txt").message(),
             "\"/d*/*.txt\" has a pattern outside its file name");
+
+  // A pattern in a segment that normalizing removes leaves a path to a file.
+  EXPECT_TRUE(Validate(kCliFileOrPatternExists, "/data/*/../input.txt").ok());
+  EXPECT_EQ(Validate(kCliFileOrPatternExists, "/data/*/..").message(),
+            "\"/data/*/..\" isn't a file");
+}
+
+TEST_F(CliPathTest, FileOrPatternExistsForAProtocolThatCantList) {
+  EXPECT_TRUE(file_system_.Register(
+      std::make_unique<MemoryFileProtocol>(kReadWriteFileProtocolFlags -
+                                           FileProtocolFlag::kList),
+      "nolist"));
+  AddFile("nolist:/data/input.txt");
+  EXPECT_TRUE(Validate(kCliFileOrPatternExists, "nolist:/data/input.txt").ok());
+  EXPECT_EQ(Validate(kCliFileOrPatternExists, "nolist:/data/*").message(),
+            "\"nolist:/data/*\"'s folder can't be listed");
 }
 
 TEST_F(CliPathTest, FileOrPatternExistsForARelativePath) {

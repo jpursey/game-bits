@@ -217,8 +217,18 @@ std::vector<std::string> FileSystem::ListMatchingFiles(std::string_view path) {
   std::string_view pattern;
   const std::string_view folder =
       RemoveFilename(std::string_view(normalized_path), &pattern);
-  if (pattern.empty() || pattern == ".." || IsPathPattern(folder)) {
+  if (IsPathPattern(folder)) {
     return {};
+  }
+
+  // A file name that isn't a pattern is looked up rather than listed, so it is
+  // found as the protocol finds files (in any case, where it ignores case).
+  if (!IsPathPattern(pattern)) {
+    if (!IsValidFile(normalized_path)) {
+      return {};
+    }
+    const NormalizedPath file_path = GetNormalizedPath(normalized_path);
+    return {absl::StrCat(file_path.protocol_name, ":", file_path.path)};
   }
   std::vector<std::string> paths = ListFiles(folder, pattern);
   if (!pattern.starts_with('.')) {

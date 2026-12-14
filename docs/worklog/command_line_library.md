@@ -348,8 +348,9 @@ they are written:
 - `kCliFileOrPatternExists` accepts an existing file, as `kCliFileExists`
   does, or a path whose file name is a pattern (`src/*.txt`, or `*.txt` in the
   current folder) in an existing folder, as `FileSystem::ListMatchingFiles()`
-  lists: `"x"'s folder doesn't exist`, or `"x" has a pattern outside its file
-  name`. The pattern needn't match any file. It reads the context as the others
+  lists: `"x"'s folder doesn't exist`, `"x"'s folder can't be listed`, or
+  `"x" has a pattern outside its file name`. The pattern needn't match any
+  file. It reads the context as the others
   do.
 - `kCliFileWritable` validates that a file can be written at a path without
   creating any folders, which is what a program's output paths need:

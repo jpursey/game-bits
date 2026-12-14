@@ -119,9 +119,6 @@ absl::Status ValidateFolderExists(const ValidatedContext& context,
 
 absl::Status ValidateFileOrPatternExists(const ValidatedContext& context,
                                          const std::string_view& path) {
-  if (!IsPathPattern(path)) {
-    return ValidateFileExists(context, path);
-  }
   const absl::StatusOr<std::string> file_path = GetFilePath(context, path);
   if (!file_path.ok()) {
     return file_path.status();
@@ -130,15 +127,27 @@ absl::Status ValidateFileOrPatternExists(const ValidatedContext& context,
   std::string_view pattern;
   const std::string_view folder =
       RemoveFilename(std::string_view(normalized_path), &pattern);
-  if (!IsPathPattern(pattern) || IsPathPattern(folder)) {
+  if (IsPathPattern(folder)) {
     return absl::InvalidArgumentError(
         absl::StrCat("\"", path, "\" has a pattern outside its file name"));
   }
 
+  // A path without a pattern names a file, as does one whose pattern was in a
+  // segment that normalizing removed ("src/*/..").
+  if (!IsPathPattern(pattern)) {
+    return ValidateFileExists(context, path);
+  }
+
   // A pattern alone is in the current folder, which is empty.
-  if (!context.GetPtr<FileSystem>()->IsValidFolder(folder)) {
+  FileSystem* file_system = context.GetPtr<FileSystem>();
+  if (!file_system->IsValidFolder(folder)) {
     return absl::InvalidArgumentError(
         absl::StrCat("\"", path, "\"'s folder doesn't exist"));
+  }
+  if (!GetProtocolFlags(*file_system, normalized_path)
+           .IsSet(FileProtocolFlag::kList)) {
+    return absl::InvalidArgumentError(
+        absl::StrCat("\"", path, "\"'s folder can't be listed"));
   }
   return absl::OkStatus();
 }

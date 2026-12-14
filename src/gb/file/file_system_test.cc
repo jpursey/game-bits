@@ -871,6 +871,8 @@ TEST(FileSystemTest, ListMatchingFiles) {
               ElementsAre("mem:/src/a.txt"));
   EXPECT_THAT(file_system.ListMatchingFiles("\\src\\.\\c*"),
               ElementsAre("mem:/src/c.bin"));
+  EXPECT_THAT(file_system.ListMatchingFiles("/src/*/../a.txt"),
+              ElementsAre("mem:/src/a.txt"));
   EXPECT_THAT(file_system.ListMatchingFiles("/src/missing.txt"), IsEmpty());
   EXPECT_THAT(file_system.ListMatchingFiles("/src/sub.txt"), IsEmpty());
   EXPECT_THAT(file_system.ListMatchingFiles("/src/*.png"), IsEmpty());
