@@ -76,6 +76,15 @@ extern const CliValidator<std::string_view> kCliPathExists;
 extern const CliValidator<std::string_view> kCliFileExists;
 extern const CliValidator<std::string_view> kCliFolderExists;
 
+// Validates that a path given on the command line is an existing file, as
+// kCliFileExists does, or a path whose file name is a pattern (see
+// IsPathPattern()) in an existing folder, as FileSystem::ListMatchingFiles()
+// takes: "src/*.txt", or "*.txt" in the current folder, whose protocol can
+// list it. The pattern need not match any file. Only the file name may be a
+// pattern. This reads the context as the validators above do, and fails
+// parsing the same way.
+extern const CliValidator<std::string_view> kCliFileOrPatternExists;
+
 // Validates that a file can be written at a path given on the command line,
 // in kConstraintCliFileSystem, without creating any folders: the path names a
 // file rather than a folder (it has a file name, doesn't end with a separator,

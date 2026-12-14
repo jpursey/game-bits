@@ -940,6 +940,15 @@ TEST(PathTest, JoinPath) {
   // clang-format on
 }
 
+TEST(PathTest, IsPathPattern) {
+  EXPECT_FALSE(IsPathPattern(""));
+  EXPECT_FALSE(IsPathPattern("a/b.txt"));
+  EXPECT_FALSE(IsPathPattern("a?.txt"));
+  EXPECT_TRUE(IsPathPattern("*"));
+  EXPECT_TRUE(IsPathPattern("a/*.txt"));
+  EXPECT_TRUE(IsPathPattern("a*/b.txt"));
+}
+
 TEST(PathTest, PathMatchesPatternWithRepeatedParts) {
   EXPECT_TRUE(PathMatchesPattern("a/b/c.png", "*/*/*.png"));
   EXPECT_FALSE(PathMatchesPattern("a/b.png", "*/*/*.png"));

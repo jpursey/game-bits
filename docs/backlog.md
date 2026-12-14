@@ -1682,31 +1682,6 @@ and queries every entry. An override that lists each folder once, copying
 through `DoCopyFile` and setting the folder's attributes last, would do less.
 Measure first: copying is usually bound by the file I/O itself.
 
-## Path patterns in a folder
-
-- **Layers:** file, cli
-- **Size:** small
-- **Feature workflow:** no
-- **Depends on:** nothing
-- **Requested by:** OZ-3 *oz3dsk patterns*
-- **Background:** `PathMatchesPattern` in `src/gb/file/path.h`, and
-  `FileSystem::ListFiles`, which take a folder and a pattern separately
-
-A program that takes a path with a pattern in its file name, such as
-`src/*.txt`, has to split it into a folder and a pattern itself, decide what
-counts as a pattern (`*` today), list the folder, and check on its command line
-that the folder exists. OZ-3's `oz3dsk put` does all of this by hand, so it goes
-stale if Game Bits' patterns change (say, to add `?`). Add:
-- `IsPathPattern(path)` beside `PathMatchesPattern`, true if a path holds
-  pattern characters.
-- `FileSystem::ListFiles` of a path whose file name is a pattern, or a
-  `ListMatchingFiles(path)`, listing the files in its folder that match, the
-  current folder for a pattern alone, in a stable order. Whether `*` matches a
-  leading dot is decided here: a shell's patterns don't, so `*` leaves out
-  `.gitignore` unless the pattern starts with a dot.
-- A `gb_cli` validator, `kCliFileOrPatternExists` in `cli_path.h`, which
-  accepts an existing file, or a pattern in an existing folder.
-
 ## Path patterns ignoring case where the host does
 
 - **Layers:** file

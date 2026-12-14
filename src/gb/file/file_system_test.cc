@@ -844,6 +844,60 @@ TEST(FileSystemTest, ListFiles) {
   EXPECT_EQ(state.invalid_call_count, 0);
 }
 
+TEST(FileSystemTest, ListMatchingFiles) {
+  FileSystem file_system;
+  ASSERT_TRUE(file_system.Register(
+      std::make_unique<CurrentPathProtocol>(kReadWriteFileProtocolFlags +
+                                            FileProtocolFlag::kCurrentPath),
+      "mem"));
+  ASSERT_TRUE(file_system.SetDefaultProtocol("mem"));
+  ASSERT_TRUE(file_system.CreateFolder("/src/sub.txt", FolderMode::kRecursive));
+  for (std::string_view path :
+       {"/src/b.txt", "/src/a.txt", "/src/c.bin", "/src/.hidden.txt",
+        "/src/sub.txt/d.txt", "/top.txt"}) {
+    ASSERT_TRUE(file_system.WriteFile(path, ""));
+  }
+
+  EXPECT_THAT(file_system.ListMatchingFiles("/src/*.txt"),
+              ElementsAre("mem:/src/a.txt", "mem:/src/b.txt"));
+  EXPECT_THAT(
+      file_system.ListMatchingFiles("mem:/src/*"),
+      ElementsAre("mem:/src/a.txt", "mem:/src/b.txt", "mem:/src/c.bin"));
+  EXPECT_THAT(file_system.ListMatchingFiles("/src/.*"),
+              ElementsAre("mem:/src/.hidden.txt"));
+  EXPECT_THAT(file_system.ListMatchingFiles("/src/.hidden.txt"),
+              ElementsAre("mem:/src/.hidden.txt"));
+  EXPECT_THAT(file_system.ListMatchingFiles("/src/a.txt"),
+              ElementsAre("mem:/src/a.txt"));
+  EXPECT_THAT(file_system.ListMatchingFiles("\\src\\.\\c*"),
+              ElementsAre("mem:/src/c.bin"));
+  EXPECT_THAT(file_system.ListMatchingFiles("/src/*/../a.txt"),
+              ElementsAre("mem:/src/a.txt"));
+  EXPECT_THAT(file_system.ListMatchingFiles("/src/missing.txt"), IsEmpty());
+  EXPECT_THAT(file_system.ListMatchingFiles("/src/sub.txt"), IsEmpty());
+  EXPECT_THAT(file_system.ListMatchingFiles("/src/*.png"), IsEmpty());
+  EXPECT_THAT(file_system.ListMatchingFiles("/missing/*"), IsEmpty());
+  EXPECT_THAT(file_system.ListMatchingFiles("/s*/a.txt"), IsEmpty());
+  ASSERT_TRUE(file_system.CreateFolder("/s*"));
+  ASSERT_TRUE(file_system.WriteFile("/s*/a.txt", ""));
+  EXPECT_THAT(file_system.ListMatchingFiles("/s*/a.txt"), IsEmpty());
+  EXPECT_THAT(file_system.ListMatchingFiles("other:/src/*"), IsEmpty());
+  EXPECT_THAT(file_system.ListMatchingFiles(""), IsEmpty());
+  EXPECT_THAT(file_system.ListMatchingFiles("/"), IsEmpty());
+
+  // A file name alone, or a relative path, is in the current folder.
+  EXPECT_THAT(file_system.ListMatchingFiles("*"), ElementsAre("mem:/top.txt"));
+  ASSERT_TRUE(file_system.SetCurrentFolder("/src"));
+  EXPECT_THAT(file_system.ListMatchingFiles("b*"),
+              ElementsAre("mem:/src/b.txt"));
+  EXPECT_THAT(file_system.ListMatchingFiles("mem:b*"),
+              ElementsAre("mem:/src/b.txt"));
+  EXPECT_THAT(file_system.ListMatchingFiles("sub.txt/*"),
+              ElementsAre("mem:/src/sub.txt/d.txt"));
+  EXPECT_THAT(file_system.ListMatchingFiles("../*.txt"),
+              ElementsAre("mem:/top.txt"));
+}
+
 TEST(FileSystemTest, CreateFolder) {
   TestProtocol::State state;
   FileSystem file_system;
