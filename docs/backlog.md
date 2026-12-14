@@ -1681,22 +1681,3 @@ default `DoCopyFolder`, which lists each folder twice (files, then folders)
 and queries every entry. An override that lists each folder once, copying
 through `DoCopyFile` and setting the folder's attributes last, would do less.
 Measure first: copying is usually bound by the file I/O itself.
-
-## Path patterns ignoring case where the host does
-
-- **Layers:** file
-- **Size:** small
-- **Feature workflow:** no
-- **Depends on:** nothing
-- **Requested by:** OZ-3 *oz3dsk patterns*
-- **Background:** `PathMatchesPattern` in `src/gb/file/path.h`, a pure text
-  match, which `LocalFileProtocol::DoList` and `FileProtocol`'s default listing
-  use
-
-Windows, and macOS by default, find files in any case, but listing local files
-with a pattern matches in the pattern's case, so on Windows `*.OZ3` doesn't
-list `hello.oz3`, though opening `HELLO.OZ3` opens it. Give
-`PathMatchesPattern` a case option, and have `LocalFileProtocol` match as its
-platform's file system does: ignoring case on Windows and macOS, and in case on
-Linux. Protocols that already ignore case, such as OZ-3's disk protocol, which
-upper-cases the pattern, are unchanged.

@@ -136,7 +136,8 @@ class FileSystem final {
   //
   // If the pattern is empty, this will return all matching paths. If a pattern
   // is specified, any '*' in the pattern is treated as zero or more path
-  // characters.
+  // characters. Letters match as the protocol finds names: in case, unless the
+  // protocol ignores case (such as LocalFileProtocol on Windows).
   //
   // If the folder mode is recursive and 'path' is a folder, then all
   // sub-folders of 'path' will also be listed.

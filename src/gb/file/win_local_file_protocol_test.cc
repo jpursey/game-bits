@@ -32,6 +32,7 @@ namespace fs = std::filesystem;
 
 using ::testing::ElementsAre;
 using ::testing::IsEmpty;
+using ::testing::UnorderedElementsAre;
 
 constexpr int kFileSize = 100000;
 constexpr int kLockedOffset = kFileSize / 2;
@@ -75,6 +76,19 @@ class WinLocalFileProtocolTest : public ::testing::Test {
   HANDLE handle_ = INVALID_HANDLE_VALUE;
   OVERLAPPED locked_range_ = {};
 };
+
+// Windows finds names in any case, so a pattern matches in any case too.
+TEST(WinLocalFileProtocolCaseTest, ListMatchesPatternInAnyCase) {
+  FileSystem file_system;
+  ASSERT_TRUE(file_system.Register(LocalFileProtocol::CreateTemp("gbtest")));
+  ASSERT_TRUE(file_system.WriteFile("file:/lower.oz3", "file"));
+  ASSERT_TRUE(file_system.WriteFile("file:/UPPER.OZ3", "file"));
+  ASSERT_TRUE(file_system.WriteFile("file:/other.txt", "file"));
+  EXPECT_THAT(file_system.List("file:/", "*.oz3"),
+              UnorderedElementsAre("file:/lower.oz3", "file:/UPPER.OZ3"));
+  EXPECT_THAT(file_system.List("file:/", "*.OZ3"),
+              UnorderedElementsAre("file:/lower.oz3", "file:/UPPER.OZ3"));
+}
 
 TEST_F(WinLocalFileProtocolTest, ReadFails) {
   // A read before the locked part succeeds, and one into it fails.

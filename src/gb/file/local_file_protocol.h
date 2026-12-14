@@ -33,6 +33,10 @@ namespace gb {
 // file or folder is invalid, as is a root with one, and listing skips such
 // names and anything in them.
 //
+// A pattern to list matches names in case, or ignoring case, as the operating
+// system finds them: ignoring the case of ASCII letters on Windows, and in case
+// elsewhere.
+//
 // Only directories and regular files are supported. Links (symbolic links and
 // junctions) are followed, so a link appears as the file or folder it links to,
 // except that recursive listing doesn't descend into a linked folder, and

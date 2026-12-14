@@ -13,4 +13,8 @@ namespace gb::internal {
 // that name doesn't open it.
 std::filesystem::path GetNonUtf8Name() { return {}; }
 
+// Emscripten's in-memory file system, and Node's file system on Linux, find
+// names only in their own case.
+PathCase GetLocalPathCase() { return PathCase::kMatch; }
+
 }  // namespace gb::internal

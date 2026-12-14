@@ -243,7 +243,8 @@ std::vector<std::string> ListFolder(Iterator it, std::string_view root,
       continue;
     }
     if (!pattern.empty() &&
-        !PathMatchesPattern(RemoveFolder(entry_path), pattern)) {
+        !PathMatchesPattern(RemoveFolder(entry_path), pattern,
+                            internal::GetLocalPathCase())) {
       continue;
     }
 

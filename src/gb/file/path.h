@@ -254,6 +254,12 @@ inline bool IsRootPath(std::string_view path,
   return IsPathAbsolute(path, flags) && RemoveRoot(path, flags).empty();
 }
 
+// Whether the letters in a path match only in the same case, or in either.
+enum class PathCase {
+  kMatch,   // Letters match only in the same case.
+  kIgnore,  // ASCII letters match in either case.
+};
+
 // Appends path_b to path_a, separating with a path separator.
 //
 // If path flags contain protocol and or host flags, then path_a and path_b must
@@ -277,8 +283,10 @@ std::string JoinPath(std::string_view path_a, std::string_view path_b,
 //
 // Matching is a pure text match, and so does not technically require
 // normalization of the path, although for most practical purposes it is likely
-// useful if it is.
-bool PathMatchesPattern(std::string_view path, std::string_view pattern);
+// useful if it is. With PathCase::kIgnore, ASCII letters match in either case;
+// other characters always match only themselves.
+bool PathMatchesPattern(std::string_view path, std::string_view pattern,
+                        PathCase path_case = PathCase::kMatch);
 
 // Returns true if the path holds any of the characters that have a meaning of
 // their own in a pattern passed to PathMatchesPattern ('*'), so it is a pattern

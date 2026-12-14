@@ -92,6 +92,9 @@ bool IsAllowedLocalPath(std::string_view path) {
   return absl::c_none_of(absl::StrSplit(path, '/'), IsDeviceName);
 }
 
+// Windows finds a name in any case.
+PathCase GetLocalPathCase() { return PathCase::kIgnore; }
+
 //------------------------------------------------------------------------------
 // Current path
 //------------------------------------------------------------------------------

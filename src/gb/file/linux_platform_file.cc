@@ -15,4 +15,7 @@ std::filesystem::path GetNonUtf8Name() {
   return std::filesystem::path(std::string(1, '\xFF'));
 }
 
+// Linux file systems find names only in their own case.
+PathCase GetLocalPathCase() { return PathCase::kMatch; }
+
 }  // namespace gb::internal
