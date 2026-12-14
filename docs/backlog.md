@@ -1568,7 +1568,9 @@ from the program's own folder. It works in a page too, where both folders are
 - **Size:** small
 - **Feature workflow:** no
 - **Depends on:** none
-- **Background:** `FileProtocol::GetCanonicalPath()` in `file_protocol.h`
+- **Background:** `FileProtocol::GetCanonicalPath()` in `file_protocol.h`,
+  and `PathCase` and `internal::GetLocalPathCase()` in `path.h` and
+  `platform_file.h`
 
 `LocalFileProtocol::GetCanonicalPath()` only maps a drive's paths to the
 `"file"` name's paths, so two paths for the same folder that differ in case
@@ -1581,6 +1583,14 @@ case in the path itself can't match Windows: NTFS compares names with an
 uppercase table of its own, and a folder can be made case-sensitive. A link
 under a rooted protocol that leads outside its root falls back to the path
 as written.
+
+List patterns have the same gap. On Windows, `LocalFileProtocol` matches a
+pattern ignoring case (`PathCase::kIgnore`), but only for ASCII letters, so
+`*.É` doesn't list `café.é`, though Windows opens `CAFÉ.É` as it. Have
+Windows compare names as it does itself, with `CompareStringOrdinal()`
+ignoring case, which upper-cases each UTF-16 unit as NTFS's table does,
+behind a platform function beside `GetLocalPathCase()` that
+`PathMatchesPattern()` can be given. Linux and the web still match in case.
 
 ## File system errors as absl::Status
 
