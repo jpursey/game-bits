@@ -563,6 +563,7 @@ const CliArg<std::string_view> kFiles = {
 };
 const CliCommand kPut = {
     .name = "put",
+    .flags = {&kVerbose},
     .args = {&kImageFile, &kFiles},
     .run = RunNothing,
 };
@@ -587,6 +588,20 @@ TEST(ParseCommandLineTest, RepeatedArgGivenOnce) {
   absl::StatusOr<CliCommandLine> command_line = ParseCommandLine(&kPut, args);
   ASSERT_TRUE(command_line.ok()) << command_line.status();
   EXPECT_THAT(command_line->GetAll(kFiles), ElementsAre("a"));
+}
+
+TEST(ParseCommandLineTest, FlagsBetweenRepeatedArgs) {
+  const std::vector<std::string_view> args = {"work.ozd", "a", "-v", "b"};
+  absl::StatusOr<CliCommandLine> command_line = ParseCommandLine(&kPut, args);
+  ASSERT_TRUE(command_line.ok()) << command_line.status();
+  EXPECT_TRUE(command_line->Get(kVerbose));
+  EXPECT_THAT(command_line->GetAll(kFiles), ElementsAre("a", "b"));
+}
+
+TEST_F(CliCommandLineRunTest, HelpWithoutRequiredRepeatedArg) {
+  absl::StatusOr<CliCommandLine> command_line = Parse(&kPut, {"--help"});
+  ASSERT_TRUE(command_line.ok()) << command_line.status();
+  EXPECT_THAT(RunForHelp(*command_line), StartsWith("Usage: put"));
 }
 
 TEST(ParseCommandLineTest, RepeatedArgAfterDoubleDash) {

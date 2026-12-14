@@ -208,9 +208,9 @@ absl::StatusOr<CliCommandLine> ParseCommandLine(
 - A bare word is the command's next positional argument until all of them are
   given, then the next subcommand's name if it has subcommands. So an
   argument is never taken for a subcommand's name, and the help command
-  follows the arguments too (`oz3dsk work.ozd help format`). After `--`,
-  every word is a
-  positional argument. `-` alone is a positional argument, and so is a word
+  follows the arguments too (`oz3dsk work.ozd help format`). A repeated
+  last argument takes every word left. After `--`, every word is a positional
+  argument. `-` alone is a positional argument, and so is a word
   starting with `-` then a digit or `.`, so negative numbers can be given.
 - A command's flags are accepted anywhere after its name, including after its
   subcommands' names, and can be read by the command that runs.
