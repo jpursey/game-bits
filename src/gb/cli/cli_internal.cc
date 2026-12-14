@@ -7,6 +7,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <string_view>
 #include <variant>
 #include <vector>
 
@@ -44,7 +45,12 @@ CliFlagFields GetFields(const CliFlag<T>& flag) {
 
 template <typename T>
 CliArgFields GetFields(const CliArg<T>& arg) {
-  return {.definition = &arg, .name = arg.name, .optional = arg.optional};
+  return {
+      .definition = &arg,
+      .name = arg.name,
+      .optional = arg.optional,
+      .repeated = arg.repeated,
+  };
 }
 
 //==============================================================================
@@ -242,10 +248,11 @@ std::string GetCliPathName(absl::Span<const CliCommand* const> path) {
 void AppendCliArgUsage(const CliCommand* command, std::string* usage) {
   for (const CliAnyArg& arg : command->args) {
     const CliArgFields fields = GetCliArgFields(arg);
+    const std::string_view repeat = fields.repeated ? "..." : "";
     if (fields.optional) {
-      absl::StrAppend(usage, " [<", fields.name, ">]");
+      absl::StrAppend(usage, " [<", fields.name, ">", repeat, "]");
     } else {
-      absl::StrAppend(usage, " <", fields.name, ">");
+      absl::StrAppend(usage, " <", fields.name, ">", repeat);
     }
   }
 }

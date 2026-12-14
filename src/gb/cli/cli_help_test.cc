@@ -378,6 +378,43 @@ TEST(FormatCliHelpTest, RepeatedFlags) {
             "  -h, --help                 Writes help for this command.\n");
 }
 
+TEST(FormatCliHelpTest, RepeatedArgs) {
+  static const CliArg<std::string_view> kImage = {
+      .name = "image",
+      .help = "The disk image.",
+  };
+  static const CliArg<std::string_view> kFiles = {
+      .name = "file",
+      .help = "A file to put on the disk.",
+      .repeated = true,
+  };
+  static const CliArg<std::string_view> kNames = {
+      .name = "name",
+      .help = "A name to list.",
+      .optional = true,
+      .repeated = true,
+  };
+  static const CliCommand kPut = {.name = "put", .args = {&kImage, &kFiles}};
+  static const CliCommand kList = {.name = "list", .args = {&kNames}};
+  EXPECT_EQ(GetHelp(&kPut, {"--help"}),
+            "Usage: put [<flags>] <image> <file>...\n"
+            "\n"
+            "Arguments:\n"
+            "  <image>     The disk image.\n"
+            "  <file>...   A file to put on the disk.\n"
+            "\n"
+            "Flags:\n"
+            "  -h, --help  Writes help for this command.\n");
+  EXPECT_EQ(GetHelp(&kList, {"--help"}),
+            "Usage: list [<flags>] [<name>...]\n"
+            "\n"
+            "Arguments:\n"
+            "  <name>...   A name to list.\n"
+            "\n"
+            "Flags:\n"
+            "  -h, --help  Writes help for this command.\n");
+}
+
 TEST(FormatCliHelpTest, FloatingPointDefaultsAreExact) {
   static const CliFlag<double> kA = {.name = "a", .default_value = 0.1234567};
   static const CliFlag<double> kB = {.name = "b", .default_value = 1234567.0};

@@ -136,6 +136,14 @@ A program with nothing in its context calls `RunCommandLine(&kProgram, args)`.
 - **Positional arguments:** a `CliArg<T>` has a name, shown in help as
   `<name>`, help, choices, and validators. Optional arguments
   (`.optional = true`) follow the required ones, and may have a default.
+- **Repeated arguments:** a command's last argument may be `.repeated = true`,
+  taking every word left as a list, as `cp a b c` or the files a shell expands
+  a pattern to (`oz3dsk work.ozd put *.oz3`). Each value is parsed and
+  validated on its own. A required one must be given at least once, and an
+  optional one may be left out. Like a repeated flag, it has no default. A
+  command with subcommands can't have one, as its arguments must always take
+  the same number of words. Help shows it as `<file>...`, or `[<file>...]` if
+  it is optional.
 - **Value types:** `std::string_view`, `int64_t`, and `double`, and `bool` for
   flags only. Any other type fails to compile. A string value points into the
   arguments, which must outlive it.
@@ -150,13 +158,14 @@ A program with nothing in its context calls `RunCommandLine(&kProgram, args)`.
   the program finds one: empty or duplicate names (a flag's names are unique
   across its command and those above it), a name starting with `-`, a short
   name that is `-`, `.`, a digit, or not visible ASCII, a flag named `--help`
-  or `-h`, an optional argument before a required one, an optional argument
-  on a command with subcommands, a bool flag with a value name, default,
-  validators, `.optional = false`, or `.repeated = true`, a required or
-  repeated flag with a default, choices on a type other than a string, a
-  choice that is empty, a duplicate, or starts with `-`, a null constraint on
-  a command, and a null validator, one with no function, or one with a
-  constraint that is null or isn't an input.
+  or `-h`, an optional argument before a required one, an optional or
+  repeated argument on a command with subcommands, an argument after a
+  repeated one, a bool flag with a value name, default, validators,
+  `.optional = false`, or `.repeated = true`, a required flag with a default,
+  a repeated flag or argument with a default, choices on a type other than a
+  string, a choice that is empty, a duplicate, or starts with `-`, a null
+  constraint on a command, and a null validator, one with no function, or one
+  with a constraint that is null or isn't an input.
 
 ### Validators
 
@@ -233,6 +242,7 @@ class CliCommandLine {
   template <typename T> std::optional<T> Get(const CliFlag<T>& flag) const;
   template <typename T> std::vector<T> GetAll(const CliFlag<T>& flag) const;
   template <typename T> std::optional<T> Get(const CliArg<T>& arg) const;
+  template <typename T> std::vector<T> GetAll(const CliArg<T>& arg) const;
 };
 ```
 
@@ -240,11 +250,11 @@ class CliCommandLine {
   move-only. A context passed as a `Context*` must outlive it.
 - `Get()` returns the given value, else the default, else `std::nullopt`. A
   required argument is always set, and a bool flag reads as a plain `bool`.
-  `GetAll()` returns a repeated flag's values in the order they were given,
-  empty if it wasn't given. Each CHECKs on a flag or argument outside the
-  command path, and on the values of a request for help. `Get()` CHECKs on a
-  repeated flag, as it would drop values, and `GetAll()` on a flag that isn't
-  repeated, which would ignore its default.
+  `GetAll()` returns a repeated flag's or argument's values in the order they
+  were given, empty if it wasn't given. Each CHECKs on a flag or argument
+  outside the command path, and on the values of a request for help. `Get()`
+  CHECKs on a repeated flag or argument, as it would drop values, and
+  `GetAll()` on one that isn't repeated, which would ignore its default.
 - `Run()` writes the command's help if it was asked for, or the command has no
   run function, and returns true. Otherwise it validates the context against
   `CliContract` and the constraints of every command in the path, and calls

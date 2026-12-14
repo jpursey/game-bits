@@ -231,6 +231,16 @@ struct CliArg {
   // them.
   bool optional = false;
 
+  // Whether the argument takes every word left after the arguments before it,
+  // as a list (`<file>...`), such as the files a shell expands a pattern to.
+  // Only a command's last argument can be repeated, and a command with
+  // subcommands can't have one. Each value is validated on its own. A repeated
+  // argument's values are read with CliCommandLine::GetAll(), not Get(). A
+  // required repeated argument must be given at least once. A repeated
+  // argument can't have a default value, as it has no values if it isn't
+  // given.
+  bool repeated = false;
+
   // The values a string argument accepts, if it only accepts some. Each must
   // be unique. Only a string argument can have choices.
   CliChoices choices;

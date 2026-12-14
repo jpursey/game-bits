@@ -151,7 +151,7 @@ Entry GetEntry(const CliFlag<T>& flag) {
 template <typename T>
 Entry GetEntry(const CliArg<T>& arg) {
   Entry entry = {
-      .name = absl::StrCat("<", arg.name, ">"),
+      .name = absl::StrCat("<", arg.name, ">", arg.repeated ? "..." : ""),
       .paragraphs = GetParagraphs(arg.help),
       .choices = arg.choices,
   };

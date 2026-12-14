@@ -475,6 +475,67 @@ TEST(ValidateCliCommandTest, RequiredAfterOptional) {
             "prog: required argument <required> follows an optional one");
 }
 
+TEST(ValidateCliCommandTest, ValidRepeatedArgs) {
+  static const CliArg<std::string_view> kRequiredFiles = {.name = "file",
+                                                          .repeated = true};
+  static const CliArg<double> kOptionalSizes = {
+      .name = "size",
+      .optional = true,
+      .repeated = true,
+  };
+  static const CliCommand kRequiredProgram = {
+      .name = "prog",
+      .args = {&kRequired, &kRequiredFiles},
+  };
+  static const CliCommand kOptionalProgram = {
+      .name = "prog",
+      .args = {&kRequired, &kOptional, &kOptionalSizes},
+  };
+  EXPECT_TRUE(ValidateCliCommand(&kRequiredProgram).ok());
+  EXPECT_TRUE(ValidateCliCommand(&kOptionalProgram).ok());
+}
+
+TEST(ValidateCliCommandTest, RepeatedArgWithDefault) {
+  static const CliArg<int64_t> kRepeatedArg = {
+      .name = "a",
+      .optional = true,
+      .repeated = true,
+      .default_value = 1,
+  };
+  static const CliCommand kProgram = {.name = "prog", .args = {&kRepeatedArg}};
+  EXPECT_EQ(ValidateCliCommand(&kProgram).message(),
+            "prog: argument <a> is repeated, so can't have a default value");
+}
+
+TEST(ValidateCliCommandTest, ArgAfterRepeated) {
+  static const CliArg<std::string_view> kRepeatedArg = {.name = "file",
+                                                        .repeated = true};
+  static const CliCommand kRequiredProgram = {
+      .name = "prog",
+      .args = {&kRepeatedArg, &kRequired},
+  };
+  static const CliCommand kOptionalProgram = {
+      .name = "prog",
+      .args = {&kRepeatedArg, &kOptional},
+  };
+  EXPECT_EQ(ValidateCliCommand(&kRequiredProgram).message(),
+            "prog: argument <required> follows a repeated one");
+  EXPECT_EQ(ValidateCliCommand(&kOptionalProgram).message(),
+            "prog: argument <optional> follows a repeated one");
+}
+
+TEST(ValidateCliCommandTest, RepeatedArgAndCommands) {
+  static const CliArg<std::string_view> kRepeatedArg = {.name = "file",
+                                                        .repeated = true};
+  static const CliCommand kProgram = {
+      .name = "prog",
+      .args = {&kRepeatedArg},
+      .commands = {&kSub},
+  };
+  EXPECT_EQ(ValidateCliCommand(&kProgram).message(),
+            "prog: repeated argument <file> is in a command with commands");
+}
+
 //==============================================================================
 // Added flags and commands
 //
